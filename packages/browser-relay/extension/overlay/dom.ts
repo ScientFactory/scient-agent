@@ -5,8 +5,9 @@
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-/** The omp π glyph, as drawn by collab-web's `OmpMark`, in a 64×64 box. */
-const OMP_MARK_PATH = "M10 14h44v9H43v33h-9V23h-9v22h-9V23H10z";
+// scient(SA-BRAND): begin - Embed the Scient overlay icon on arbitrary pages.
+declare const SCIENT_RELAY_ICON: string;
+// scient(SA-BRAND): end
 
 /** Create an HTML element with a class and children. */
 export function el<K extends keyof HTMLElementTagNameMap>(
@@ -50,32 +51,14 @@ export function icon(...shapes: SVGElement[]): SVGSVGElement {
 	);
 }
 
-let markCount = 0;
-
-/**
- * The omp mark with its pink → violet → cyan gradient, cropped to the glyph so it fills its box at 14px. Gradient
- * ids are unique within the shadow root.
- */
-export function ompMark(): SVGSVGElement {
-	const id = `omp-mark-${++markCount}`;
-	const stop = (offset: string, color: string) => svg("stop", { offset, "stop-color": color });
-	return svg(
-		"svg",
-		{ class: "mark", viewBox: "9 12 46 46", "aria-hidden": "true" },
-		svg(
-			"defs",
-			{},
-			svg(
-				"linearGradient",
-				{ id, x1: "0", y1: "0", x2: "1", y2: "1" },
-				stop("0", "oklch(0.7 0.24 340)"),
-				stop(".5", "oklch(0.62 0.21 295)"),
-				stop("1", "oklch(0.81 0.14 200)"),
-			),
-		),
-		svg("path", { fill: `url(#${id})`, d: OMP_MARK_PATH }),
-	);
+// scient(SA-BRAND): begin - Keep the overlay API and use the Scient toolbar artwork.
+export function ompMark(): HTMLImageElement {
+	const mark = el("img", "mark");
+	mark.alt = "";
+	mark.src = SCIENT_RELAY_ICON;
+	return mark;
 }
+// scient(SA-BRAND): end
 
 /** Longest a wait for painted frames may take; rAF never fires in a tab that stops rendering mid-wait. */
 const FRAME_WAIT_LIMIT_MS = 250;
