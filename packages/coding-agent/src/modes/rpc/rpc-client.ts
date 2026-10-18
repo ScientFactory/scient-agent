@@ -60,6 +60,9 @@ import type {
 	RpcSubagentSnapshot,
 	RpcSubagentSubscriptionLevel,
 } from "./rpc-types";
+// scient(SA-AUTH): begin - A host sees and signs out stored sign-ins.
+import type { RpcLoginProvider } from "../../scient/sign-in-providers";
+// scient(SA-AUTH): end
 
 /** Distributive Omit that works with union types */
 type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never;
@@ -1397,12 +1400,12 @@ export class RpcClient {
 	/**
 	 * Get list of OAuth providers available for login, with their current authentication status.
 	 */
-	async getLoginProviders(): Promise<Array<{ id: string; name: string; available: boolean; authenticated: boolean }>> {
+	// scient(SA-AUTH): begin - A host sees and signs out stored sign-ins.
+	async getLoginProviders(): Promise<RpcLoginProvider[]> {
 		const response = await this.#send({ type: "get_login_providers" });
-		return this.#getData<{
-			providers: Array<{ id: string; name: string; available: boolean; authenticated: boolean }>;
-		}>(response).providers;
+		return this.#getData<{ providers: RpcLoginProvider[] }>(response).providers;
 	}
+	// scient(SA-AUTH): end
 
 	/**
 	 * Trigger OAuth login for the given provider.
@@ -1471,10 +1474,12 @@ export class RpcClient {
 	 * longer stored. `remainingSource` names what still authenticates the provider (another stored credential,
 	 * env var, config).
 	 */
-	async logout(providerId: string, credentialId: number): Promise<{ remainingSource?: string }> {
+	// scient(SA-AUTH): begin - A host signs out every stored sign-in of an entry when it names no credential.
+	async logout(providerId: string, credentialId?: number): Promise<{ remainingSource?: string; providerId?: string; signOutError?: string }> {
 		const response = await this.#send({ type: "logout", providerId, credentialId });
-		return this.#getData<{ remainingSource?: string }>(response);
+		return this.#getData<{ remainingSource?: string; providerId?: string; signOutError?: string }>(response);
 	}
+	// scient(SA-AUTH): end
 
 	/**
 	 * Replace the host-owned custom tools exposed to the RPC session.
