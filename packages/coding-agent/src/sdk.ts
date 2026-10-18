@@ -878,6 +878,10 @@ export interface CreateAgentSessionOptions {
 	 * @internal
 	 */
 	preloadedExtensions?: LoadExtensionsResult;
+	// scient(SA-RPC-START): begin - Only the CLI's admitted model extension can bind in a restricted probe.
+	/** @internal */
+	restrictedHostModelExtension?: LoadExtensionsResult;
+	// scient(SA-RPC-START): end
 	/**
 	 * Extension sources whose binding waits until the session's first
 	 * {@link AgentSession.loadDeferredExtensions} call (the CLI starts it once the
@@ -3353,12 +3357,17 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		// the flag and pre-resolved the result already reflects that choice.
 		let extensionPaths: string[];
 		let extensionsResult: LoadExtensionsResult;
-		if (!restrictToolNames && options.preloadedExtensions) {
+		// scient(SA-RPC-START): begin - Bind the explicit model extension without widening tool admission.
+		const preloadedExtensions = restrictToolNames
+			? options.restrictedHostModelExtension
+			: options.preloadedExtensions;
+		if (preloadedExtensions) {
 			extensionsResult = {
-				...options.preloadedExtensions,
-				extensions: [...options.preloadedExtensions.extensions],
-				preparedExtensions: options.preloadedExtensions.preparedExtensions?.slice(),
+				...preloadedExtensions,
+				extensions: [...preloadedExtensions.extensions],
+				preparedExtensions: preloadedExtensions.preparedExtensions?.slice(),
 			};
+			// scient(SA-RPC-START): end
 			// Capture paths for downstream forwarding; filter inline-factory
 			// entries (`<inline-N>`) — those are per-session, not source paths.
 			extensionPaths = extensionsResult.extensions.map(ext => ext.resolvedPath).filter(isFilesystemSourcePath);
