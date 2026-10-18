@@ -203,18 +203,26 @@ describe("embedded addon extraction", () => {
 		expect(await Bun.file(targetPath).text()).toBe("shared addon");
 	});
 
-	it("uses an addon already extracted into a version directory it cannot touch, and fails only when extraction is needed", async () => {
-		// Read-only natives dir (container image, immutable system) pre-provisioned with this build's addon.
-		const present = await embeddedFile("modern", "pi_natives.linux-x64-modern.node", "f00d", "provisioned addon");
-		const missing = await embeddedFile("baseline", "pi_natives.linux-x64-baseline.node", "beef", "baseline addon");
-		extract(present);
-		vi.spyOn(nodeFs, "utimesSync").mockImplementation(() => {
-			throw Object.assign(new Error(`EROFS: read-only file system, utime '${testDir}'`), { code: "EROFS" });
-		});
-		expect(extract(present)).toEqual([]);
-		expect(() => extract(missing)).toThrow("EROFS");
-		expect(await fs.exists(embeddedAddonPath(testDir, missing))).toBe(false);
-	});
+	// scient(SA-NATIVE-CACHE): begin - Exercise read-only behavior at both cache levels.
+	it.each(["version directory", "build directory"])(
+		"uses a cached addon when it cannot touch the %s and fails only when extraction is needed",
+		async blocked => {
+			// Read-only natives dir (container image, immutable system) pre-provisioned with this build's addon.
+			const present = await embeddedFile("modern", "pi_natives.linux-x64-modern.node", "f00d", "provisioned addon");
+			const missing = await embeddedFile("baseline", "pi_natives.linux-x64-baseline.node", "beef", "baseline addon");
+			extract(present);
+			const utimes = nodeFs.utimesSync;
+			vi.spyOn(nodeFs, "utimesSync").mockImplementation((directory, atime, mtime) => {
+				const isVersionDir = directory === testDir;
+				if (isVersionDir !== (blocked === "version directory")) return utimes(directory, atime, mtime);
+				throw Object.assign(new Error(`EROFS: read-only file system, utime '${testDir}'`), { code: "EROFS" });
+			});
+			expect(extract(present)).toEqual([]);
+			expect(() => extract(missing)).toThrow("EROFS");
+			expect(await fs.exists(embeddedAddonPath(testDir, missing))).toBe(false);
+		},
+	);
+	// scient(SA-NATIVE-CACHE): end
 
 	it("rejects a zstd frame whose size disagrees with the manifest", async () => {
 		const file = { ...(await embeddedFile("default", "pi_natives.linux-arm64.node", "e1", "addon")), size: 6 };
@@ -228,7 +236,9 @@ describe("embedded addon extraction", () => {
 		const current = await embeddedFile("baseline", "pi_natives.win32-x64-baseline.node", "aaaa", "current");
 		const older = await embeddedFile("baseline", "pi_natives.win32-x64-baseline.node", "bbbb", "older");
 		extract(current, older);
-		const longAgo = new Date(Date.now() - 60 * 60_000);
+		// scient(SA-NATIVE-CACHE): begin - Age this cache past the retention period.
+		const longAgo = new Date(0);
+		// scient(SA-NATIVE-CACHE): end
 		nodeFs.utimesSync(path.dirname(embeddedAddonPath(testDir, older)), longAgo, longAgo);
 		// Unhashed files belong to node_modules staging, not to extraction.
 		const staged = path.join(testDir, "pi_natives.win32-x64-baseline.node");
