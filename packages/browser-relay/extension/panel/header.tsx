@@ -1,5 +1,7 @@
 /** The 44px header: mark, session switcher, New chat and the More menu. */
-import { OmpMark } from "@oh-my-pi/collab-web/src/components/shell/OmpMark";
+// scient(SA-BRAND): begin - Use the relay's own symbol in the side panel.
+import { ScientMark as OmpMark } from "../scient/ScientMark";
+// scient(SA-BRAND): end
 import { formatCompactAge } from "@oh-my-pi/pi-utils/format";
 import { Check, ChevronDown, Ellipsis, FolderPlus, Plus } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
