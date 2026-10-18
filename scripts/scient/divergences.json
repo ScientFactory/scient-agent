@@ -107,6 +107,7 @@
 			"upstream": [
 				"packages/coding-agent/src/cli.ts",
 				"packages/coding-agent/src/commands/completions.ts",
+				"packages/coding-agent/test/profile-cli.test.ts",
 				"packages/mnemopi/test/optional-embeddings.test.ts",
 				"packages/utils/src/dirs.ts"
 			],
