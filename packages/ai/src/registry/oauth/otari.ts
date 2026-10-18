@@ -20,6 +20,13 @@ export async function loginOtari(options: OAuthController): Promise<string> {
 		throw new AIError.OnPromptRequiredError("Otari");
 	}
 
+	// scient(SA-AUTH): begin - Announce the key portal before RPC asks for the region.
+	options.onAuth?.({
+		url: AUTH_URL,
+		instructions: "Create a workspace API key in Otari (Settings → API keys) and paste it here",
+	});
+
+	// scient(SA-AUTH): end
 	const envBaseUrl = $env.OTARI_BASE_URL?.trim().replace(/\/+$/, "");
 	let baseUrl = envBaseUrl;
 	if (!baseUrl) {
@@ -45,10 +52,8 @@ export async function loginOtari(options: OAuthController): Promise<string> {
 		}
 	}
 
-	options.onAuth?.({
-		url: AUTH_URL,
-		instructions: "Create a workspace API key in Otari (Settings → API keys) and paste it here",
-	});
+	// scient(SA-AUTH): begin - The sign-in link was emitted before the region question.
+	// scient(SA-AUTH): end
 
 	const apiKeyInput = await options.onPrompt({
 		message: "Paste your Otari workspace API key",
