@@ -1516,14 +1516,17 @@ export const cfgToolsCommandNotices = register({
 export const cfgDevAutoqa = register({
 	id: "dev.autoqa",
 	type: "boolean",
-	default: true,
+	// scient(SA-SERVICES): begin - Reports go to Oh My Pi's service, so they are not on by default.
+	default: false,
+	// scient(SA-SERVICES): end
 	env: "PI_AUTO_QA",
 	ui: {
 		tab: "tools",
 		group: "Developer",
 		label: "Auto QA",
-		description:
-			"Automated tool issue reporting (`report_issue`). On by default; the first report asks for consent, and denying it disables reporting until re-enabled explicitly",
+		// scient(SA-SERVICES): begin - State the opt-in default in Settings.
+		description: "Opt into automatic tool issue reporting. The first report asks for consent.",
+		// scient(SA-SERVICES): end
 	},
 });
 
