@@ -139,7 +139,6 @@
 				"packages/ai/bunfig.toml",
 				"packages/browser-relay/bunfig.toml",
 				"packages/catalog/bunfig.toml",
-				"packages/coding-agent/bunfig.toml",
 				"packages/collab-web/bunfig.toml",
 				"packages/mnemopi/bunfig.toml",
 				"packages/natives/bunfig.toml",
@@ -156,6 +155,7 @@
 				"crates/natives/src/oauth_callback/linux.rs",
 				"packages/coding-agent/src/tools/browser/relay/native-host-manifest.ts",
 				"packages/coding-agent/src/tools/browser/storage-state.ts",
+				"packages/coding-agent/bunfig.toml",
 				"packages/metaharness/bunfig.toml",
 				"packages/utils/src/dirs.ts",
 				"packages/utils/src/env.ts"
