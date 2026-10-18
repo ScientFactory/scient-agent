@@ -122,7 +122,8 @@ async function linkAlias(alias: string, target: string, relative = false): Promi
 }
 
 describe("update command plugin dispatch", () => {
-	it("routes -l to plugin upgrade and other flags to the app updater", async () => {
+	// scient(SA-SERVICES): begin - Only plugin update flags are available.
+	it("routes -l to plugin upgrade", async () => {
 		const config: CliConfig = { bin: "omp", version: "0.0.0-test", commands: new Map() };
 		const pluginSpy = spyOn(pluginCli, "runPluginCommand").mockResolvedValue(undefined);
 		const updateSpy = spyOn(updateCli, "runUpdateCommand").mockResolvedValue({ kind: "current" });
@@ -130,12 +131,19 @@ describe("update command plugin dispatch", () => {
 		await new Update(["-l"], config).run();
 		expect(pluginSpy).toHaveBeenCalledWith({ action: "upgrade", args: [], flags: {} });
 		expect(updateSpy).not.toHaveBeenCalled();
+	});
 
-		pluginSpy.mockClear();
-		await new Update(["--check", "--force"], config).run();
-		expect(updateSpy).toHaveBeenCalledWith({ force: true, check: true, channel: undefined });
+	it("refuses normal update flags instead of running the app updater", async () => {
+		const pluginSpy = spyOn(pluginCli, "runPluginCommand").mockResolvedValue(undefined);
+		const updateSpy = spyOn(updateCli, "runUpdateCommand").mockResolvedValue({ kind: "current" });
+
+		const command = new Update(["--check", "--force"], { bin: "scient-agent", version: "0.0.0-test", commands: new Map() });
+		await expect(command.run()).rejects.toThrow("does not update itself");
+
+		expect(updateSpy).not.toHaveBeenCalled();
 		expect(pluginSpy).not.toHaveBeenCalled();
 	});
+	// scient(SA-SERVICES): end
 });
 
 describe("parseReportedVersion", () => {
