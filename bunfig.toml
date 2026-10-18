@@ -14,7 +14,9 @@ saveTextLockfile = true
 
 [test]
 # Keep the shell's PI_CONFIG_FILES overlays out of test processes (packages/coding-agent/test/preload.ts).
-preload = ["./packages/coding-agent/test/preload.ts"]
+# scient(SA-ROOT): begin - tests never inherit a host-assigned agent root.
+preload = ["./packages/coding-agent/test/preload.ts", "./scripts/scient/test-preload.ts"]
+# scient(SA-ROOT): end
 # bun test does NOT honor .gitignore; prune build outputs and scratch
 # dirs so a root-level `bun test` doesn't walk into them.
 #
