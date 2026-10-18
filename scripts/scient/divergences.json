@@ -170,9 +170,17 @@
 		},
 		"SA-RPC-START": {
 			"status": "active",
-			"contract": "Over RPC the agent starts without a model; a host signs in and picks one afterwards. An explicit unresolvable --model still ends the run.",
-			"upstream": ["packages/coding-agent/src/main.ts"],
-			"verification": ["bun scripts/scient/isolation-check.ts <binary>"]
+			"contract": "Over RPC the agent starts without a model; a host signs in and picks one afterwards. An explicit unresolvable --model still ends the run. Desktop's restricted RPC UI probe can load its single explicit custom-model extension while model tool admission, ambient extension discovery and all other restricted behavior stay the same.",
+			"upstream": [
+				"packages/coding-agent/src/cli/args.ts",
+				"packages/coding-agent/src/main.ts",
+				"packages/coding-agent/src/sdk.ts"
+			],
+			"owned": ["packages/coding-agent/test/scient/host-custom-model-extension.test.ts"],
+			"verification": [
+				"bun scripts/scient/isolation-check.ts <binary>",
+				"bun --cwd=packages/coding-agent test test/scient/host-custom-model-extension.test.ts"
+			]
 		},
 		"SA-AUTH": {
 			"status": "active",

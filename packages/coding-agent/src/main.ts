@@ -1935,8 +1935,13 @@ export async function buildSessionOptions(
 	}
 
 	// Trusted extension paths are an exact allowlist for extension modules.
-	if (parsed.trustedExtensions && parsed.trustedExtensions.length > 0) {
-		const trustedPaths = parsed.trustedExtensions.map(trustedPath => {
+	// scient(SA-RPC-START): begin - Resolve the host's explicit model extension as one module file.
+	const trustedExtensions = parsed.hostCustomModelExtension
+		? [parsed.hostCustomModelExtension]
+		: (parsed.trustedExtensions ?? []);
+	if (trustedExtensions.length > 0) {
+		const trustedPaths = trustedExtensions.map(trustedPath => {
+			// scient(SA-RPC-START): end
 			let resolvedPath: string;
 			let stat: fsSync.Stats;
 			try {
@@ -2678,11 +2683,15 @@ export async function runRootCommand(
 				parsedArgs.unrecognizedFlags.length === 0 &&
 				!parsedArgs.tools?.length &&
 				!(parsedArgs.continue || parsedArgs.resume || parsedArgs.fork || parsedArgs.restore || foreignSource);
-			const extensionsResult = parsedArgs.trustedExtensions?.length
+			// scient(SA-RPC-START): begin - Bind the exact host file without scanning any other extension roots.
+			const useExplicitExtensions =
+				Boolean(parsedArgs.trustedExtensions?.length) || parsedArgs.hostCustomModelExtension !== undefined;
+			const extensionsResult = useExplicitExtensions
 				? { ...(await loadTrustedSessionExtensions(sessionOptions, cwd, eventBus)), deferredPaths: [] }
 				: await sdk.loadSessionExtensions(sessionOptions, cwd, settingsInstance, eventBus, {
 						deferStartupSafe: deferStartupSafeExtensions,
 					});
+			// scient(SA-RPC-START): end
 			const extensionFlagSink: ExtensionFlagSink = {
 				getFlags: () => ExtensionRunner.aggregateFlags(extensionsResult.extensions),
 				setFlagValue: (name, value) => {
@@ -2699,7 +2708,9 @@ export async function runRootCommand(
 				}
 				throw error;
 			}
-			if ((parsedArgs.trustedExtensions?.length ?? 0) > 0 && extensionsResult.errors.length > 0) {
+			// scient(SA-RPC-START): begin - Fail early if the host extension could not register models.
+			if (useExplicitExtensions && extensionsResult.errors.length > 0) {
+				// scient(SA-RPC-START): end
 				throw new Error(
 					`Trusted extension failed to load: ${extensionsResult.errors.map(item => item.error).join("; ")}`,
 				);
@@ -2794,7 +2805,11 @@ export async function runRootCommand(
 			const startupContext = {
 				eventBus,
 				subagentEventBus,
-				preloadedExtensions: extensionsResult,
+				// scient(SA-RPC-START): begin - Pass the host extension separately from ordinary preloaded extensions.
+				...(parsedArgs.hostCustomModelExtension
+					? { restrictedHostModelExtension: extensionsResult }
+					: { preloadedExtensions: extensionsResult }),
+				// scient(SA-RPC-START): end
 				deferredExtensionPaths: extensionsResult.deferredPaths,
 				// Validation waits for background refresh and the first interactive frame.
 				deferRetryFallbackValidation: true,
@@ -2957,7 +2972,11 @@ export async function runRootCommand(
 				notifs.push({ kind: "error", message: modelRegistryError.message });
 			}
 
-			if (!isInteractive && !session.model) {
+			// scient(SA-RPC-START): begin - Over RPC a host signs in and picks a model after startup.
+			// A model named with --model that cannot be resolved still ends the run below.
+			const hostPicksModelLater = (mode === "rpc" || mode === "rpc-ui") && !parsedArgs.model;
+			if (!isInteractive && !session.model && !hostPicksModelLater) {
+				// scient(SA-RPC-START): end
 				if (modelRegistryError) {
 					process.stderr.write(`${chalk.red(modelRegistryError.message)}\n\n`);
 				}
