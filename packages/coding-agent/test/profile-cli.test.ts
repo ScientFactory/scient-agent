@@ -11,8 +11,12 @@ import {
 	getAgentDir,
 	setAgentDir,
 	setProfile,
-	VERSION,
+	// scient(SA-PRODUCT): begin - The CLI reports the product version. Removes the upstream version import.
+	// scient(SA-PRODUCT): end
 } from "@oh-my-pi/pi-utils/dirs";
+// scient(SA-PRODUCT): begin - Compare against the product version reported by the CLI.
+import { PRODUCT_VERSION } from "@oh-my-pi/pi-utils/scient/product";
+// scient(SA-PRODUCT): end
 import { Snowflake } from "@oh-my-pi/pi-utils/snowflake";
 import { runCli } from "../src/cli";
 import * as profileAliasCli from "../src/cli/profile-alias";
@@ -103,7 +107,9 @@ describe("global --profile flag", () => {
 		}
 		await runCli(argv);
 		expect(process.exitCode).toBe(0);
-		expect(write.mock.calls.map(([chunk]) => String(chunk)).join("")).toContain(`${APP_NAME}/${VERSION}`);
+		// scient(SA-PRODUCT): begin - Expect the Scient Agent version.
+		expect(write.mock.calls.map(([chunk]) => String(chunk)).join("")).toContain(`${APP_NAME}/${PRODUCT_VERSION}`);
+		// scient(SA-PRODUCT): end
 		expect(getActiveProfile()).toBe("work");
 		const agent = path.join(os.homedir(), configDir, "profiles", "work", "agent");
 		expect(getAgentDir()).toBe(agent);
@@ -167,7 +173,9 @@ describe("global --profile flag", () => {
 		);
 		const output = outSpy.mock.calls.map(call => String(call[0] ?? "")).join("\n");
 		expect(output).toContain("Created omp-work");
-		expect(output).not.toContain(`${APP_NAME}/${VERSION}`);
+		// scient(SA-PRODUCT): begin - Expect the Scient Agent version.
+		expect(output).not.toContain(`${APP_NAME}/${PRODUCT_VERSION}`);
+		// scient(SA-PRODUCT): end
 	});
 
 	it("rejects missing profile values without dispatching", async () => {
