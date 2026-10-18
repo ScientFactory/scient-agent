@@ -22,6 +22,9 @@ import {
 	type TableFlagFields,
 } from "./flag-tables";
 import { CliUsageError } from "./usage-error";
+// scient(SA-RPC-START): begin - Identify the Desktop host that supplies an explicit model extension.
+import { hostShowsPages } from "../scient/host-pages";
+// scient(SA-RPC-START): end
 
 export type Mode = "text" | "json" | "rpc" | "acp" | "rpc-ui";
 
@@ -43,6 +46,9 @@ export interface Args extends TableFlagFields {
 	join?: string;
 	models?: string[];
 	tools?: string[];
+	// scient(SA-RPC-START): begin - An explicit models-only extension for Desktop's restricted probes.
+	hostCustomModelExtension?: string;
+	// scient(SA-RPC-START): end
 	skills?: string[];
 	/** `--only-mcp <names>`: ephemeral `mcp.allowedServers` override — load only these MCP servers. */
 	onlyMcp?: string[];
@@ -294,8 +300,30 @@ export function parseArgs(inputArgs: string[], extensionFlags?: Map<string, { ty
 			throw new CliUsageError(`--trusted-extension requires an absolute path: ${trustedPath}`);
 		}
 	}
+	// scient(SA-RPC-START): begin - Keep the shipped Desktop custom-model probe working in restricted RPC.
+	const [hostExtension, ...extraExtensions] = result.extensions ?? [];
+	if (
+		result.noTools &&
+		result.mode === "rpc-ui" &&
+		result.noSession &&
+		result.noExtensions &&
+		result.noSkills &&
+		result.noRules &&
+		hostShowsPages() &&
+		hostExtension &&
+		extraExtensions.length === 0 &&
+		path.isAbsolute(hostExtension) &&
+		path.basename(hostExtension) === "scient-custom-models.mjs" &&
+		!result.hooks?.length &&
+		trustedFlagCount === 0
+	) {
+		result.hostCustomModelExtension = hostExtension;
+	}
+	// scient(SA-RPC-START): end
 	// A --no-tools session loads no extensions; an explicit one would be silently ignored.
-	if (result.noTools && (extensionCount > 0 || trustedFlagCount > 0)) {
+	// scient(SA-RPC-START): begin - Only the checked host extension is allowed.
+	if (result.noTools && !result.hostCustomModelExtension && (extensionCount > 0 || trustedFlagCount > 0)) {
+		// scient(SA-RPC-START): end
 		throw new CliUsageError("--no-tools cannot be combined with --extension, -e, --hook, or --trusted-extension");
 	}
 	if (result.systemPrompt !== undefined && result.systemPromptTemplate !== undefined) {
