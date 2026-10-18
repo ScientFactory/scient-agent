@@ -1724,10 +1724,15 @@ export async function buildSessionOptions(
 	if (parsed.noContextFiles) options.noContextFiles = true;
 
 	// Trusted extension paths are an exact allowlist for extension modules.
-	if (parsed.trustedExtensions && parsed.trustedExtensions.length > 0) {
+	// scient(SA-RPC-START): begin - Bind the Desktop models-only probe to its explicit file.
+	const trustedExtensions = parsed.hostCustomModelExtension
+		? [parsed.hostCustomModelExtension]
+		: (parsed.trustedExtensions ?? []);
+	if (trustedExtensions.length > 0) {
 		options.disableExtensionDiscovery = true;
-		options.additionalExtensionPaths = resolveTrustedExtensionPaths(parsed.trustedExtensions);
+		options.additionalExtensionPaths = resolveTrustedExtensionPaths(trustedExtensions);
 	} else {
+		// scient(SA-RPC-START): end
 		const cliExtensionPaths = [...(parsed.extensions ?? []), ...(parsed.hooks ?? [])];
 		if (cliExtensionPaths.length > 0) options.additionalExtensionPaths = cliExtensionPaths;
 		if (parsed.noExtensions) options.disableExtensionDiscovery = true;
@@ -2298,11 +2303,15 @@ export async function runRootCommand(
 			parsedArgs.unrecognizedFlags.length === 0 &&
 			!parsedArgs.tools?.length &&
 			!(parsedArgs.continue || parsedArgs.resume || parsedArgs.fork || parsedArgs.restore || foreignSource);
-		const extensionsResult = parsedArgs.trustedExtensions?.length
+		// scient(SA-RPC-START): begin - Load only the explicit model extension for the Desktop probe.
+		const useExplicitExtensions =
+			Boolean(parsedArgs.trustedExtensions?.length) || parsedArgs.hostCustomModelExtension !== undefined;
+		const extensionsResult = useExplicitExtensions
 			? { ...(await loadTrustedSessionExtensions(sessionOptions, cwd, eventBus)), deferredPaths: [] }
 			: await loadSessionExtensions(sessionOptions, cwd, settingsInstance, eventBus, {
 					deferStartupSafe: deferStartupSafeExtensions,
 				});
+		// scient(SA-RPC-START): end
 		const extensionFlagSink: ExtensionFlagSink = {
 			getFlags: () => aggregateExtensionFlags(extensionsResult.extensions),
 			setFlagValue: (name, value) => {
@@ -2312,7 +2321,9 @@ export async function runRootCommand(
 		const initialArgs = applyExtensionFlags(extensionFlagSink, rawArgs) ?? parsedArgs;
 		normalizeContinueSessionArgs(initialArgs, rawArgs);
 		await exitOnSessionResolutionError(() => validateSessionPersistenceArgs(initialArgs));
-		if (parsedArgs.trustedExtensions?.length) assertTrustedExtensionsLoaded(extensionsResult.errors);
+		// scient(SA-RPC-START): begin - Report failures loading the explicit model extension.
+		if (useExplicitExtensions) assertTrustedExtensionsLoaded(extensionsResult.errors);
+		// scient(SA-RPC-START): end
 		for (const message of formatExtensionLoadNotifications(extensionsResult.errors)) startupNotice(message);
 		// With the real extension flag set known, fail fast on unknown flags and invalid enum values: an
 		// unrecognized token would otherwise leak a positional as the prompt and start a real session (#2459).
@@ -2393,7 +2404,11 @@ export async function runRootCommand(
 		const startupContext = {
 			eventBus,
 			subagentEventBus,
-			preloadedExtensions: extensionsResult,
+			// scient(SA-RPC-START): begin - Pass the host extension separately from ordinary preloaded extensions.
+			...(parsedArgs.hostCustomModelExtension
+				? { restrictedHostModelExtension: extensionsResult }
+				: { preloadedExtensions: extensionsResult }),
+			// scient(SA-RPC-START): end
 			deferredExtensionPaths: extensionsResult.deferredPaths,
 			deferRetryFallbackValidation: true,
 			deferInteractiveStartupWork: isInteractive,
@@ -2573,7 +2588,10 @@ export async function runRootCommand(
 		for (const warning of modelRegistry.drainConfigWarnings()) startupWarning(warning);
 		if (modelRegistryError) notifs.push({ kind: "error", message: modelRegistryError.message });
 
-		if (!isInteractive && !session.model) {
+		// scient(SA-RPC-START): begin - Over RPC a host signs in and picks a model after startup.
+		const hostPicksModelLater = (mode === "rpc" || mode === "rpc-ui") && !parsedArgs.model;
+		if (!isInteractive && !session.model && !hostPicksModelLater) {
+			// scient(SA-RPC-START): end
 			if (modelRegistryError) process.stderr.write(`${chalk.red(modelRegistryError.message)}\n\n`);
 			process.stderr.write(`${chalk.red(modelFallbackMessage || "No models available.")}\n`);
 			const availableModels = modelRegistry.getAvailable();
