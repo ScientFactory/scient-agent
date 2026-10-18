@@ -147,7 +147,13 @@ describe("logout account selector", () => {
 			)!;
 			const second = rows.find(row => row.id !== first.id)!;
 			const session = {
-				modelRegistry: { authStorage, refreshProvider: async () => {} },
+				// scient(SA-AUTH): begin - The cleared provider alone refreshes.
+				modelRegistry: {
+					authStorage,
+					refreshDiscoverableProviders: async () => {},
+					reapplySignInProjections: () => {},
+				},
+				// scient(SA-AUTH): end
 				sessionId: "logout-test",
 				refreshScopedModels: async () => {},
 			};

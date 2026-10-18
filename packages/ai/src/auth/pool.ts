@@ -807,6 +807,15 @@ export class CredentialPool implements CredentialsApi {
 		await this.reload();
 	}
 
+	// scient(SA-AUTH): begin - A broker's sign-ins stay with the broker.
+	/** Only a broker-backed store re-fetches a snapshot. */
+	get heldByBroker(): boolean {
+		// A store that lends external sign-ins beside its own re-reads them too; it knows whether a broker holds its own.
+		const held = (this.#store as { readonly heldByBroker?: boolean }).heldByBroker;
+		return held ?? this.#store.refreshSnapshot !== undefined;
+	}
+
+	// scient(SA-AUTH): end
 	/**
 	 * Disable the credential with the given id and emit a
 	 * {@link CredentialDisabledEvent}. Used by the auth-broker server to honour
