@@ -28,6 +28,9 @@ function clickLabel(term: TestTerminal, label: string): void {
 
 describe("settings section sidebar", () => {
 	it("does not toggle the selected section's first setting", () => {
+		// scient(SA-SERVICES): begin - Auto QA is off by default; this test watches it stay on.
+		cfgDevAutoqa.set(settings, true);
+		// scient(SA-SERVICES): end
 		const term = mountSettingsWindow();
 		for (let i = 0; i < 7; i++) term.press("right");
 		expect(cfgDevAutoqa.get(settings)).toBe(true);
