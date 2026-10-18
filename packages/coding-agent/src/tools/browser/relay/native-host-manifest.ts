@@ -27,6 +27,9 @@ export interface RelayNativeHostOptions {
  * otherwise the host unpacks a second addon and runs panel sessions against another agent dir.
  */
 const LAUNCHER_ENV = [
+	// scient(SA-ROOT): begin - A host-assigned root holds the installing agent's sign-ins and state.
+	"SCIENT_AGENT_ROOT",
+	// scient(SA-ROOT): end
 	"SCIENT_AGENT_CONFIG_DIR",
 	"SCIENT_AGENT_NATIVES_DIR",
 	"XDG_CONFIG_HOME",

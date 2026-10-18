@@ -13,6 +13,9 @@ saveTextLockfile = true
 ".lark" = "text"
 
 [test]
+# scient(SA-ROOT): begin - tests never inherit a host-assigned agent root.
+preload = ["./scripts/scient/test-preload.ts"]
+# scient(SA-ROOT): end
 # bun test does NOT honor .gitignore; prune robomp's repo clones and
 # scratch dirs so a root-level `bun test` doesn't walk into them.
 #
