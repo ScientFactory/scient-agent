@@ -160,7 +160,9 @@ describe("embedded addon extraction", () => {
 		const older = await embeddedFile("pi_natives.win32-x64.node", "bbbb", "older");
 		extract(current);
 		extract(older);
-		const longAgo = new Date(Date.now() - 60 * 60_000);
+		// scient(SA-NATIVE-CACHE): begin - Age this cache past the retention period.
+		const longAgo = new Date(0);
+		// scient(SA-NATIVE-CACHE): end
 		nodeFs.utimesSync(path.dirname(embeddedAddonPath(testDir, older)), longAgo, longAgo);
 		// Unhashed files belong to node_modules staging, not to extraction.
 		const staged = path.join(testDir, "pi_natives.win32-x64.node");
