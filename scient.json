@@ -1,0 +1,9 @@
+{
+	"name": "scient-agent",
+	"version": "0.1.11",
+	"upstream": {
+		"name": "oh-my-pi",
+		"version": "19.4.8",
+		"commit": "72d16a4da381d0a95df762298decd38a9cb060c1"
+	}
+}
