@@ -233,7 +233,9 @@ const migrationCases: MigrationCase[] = [
 	],
 	[
 		{ dev: { autoqa: { consent: "granted" } }, todo: { reminders: { max: 5 } } },
-		{ "dev.autoqaConsent": "granted", "dev.autoqa": true, "todo.remindersMax": 5, "todo.reminders": true },
+		// scient(SA-SERVICES): begin - Migrated consent does not change the opt-in default.
+		{ "dev.autoqaConsent": "granted", "dev.autoqa": false, "todo.remindersMax": 5, "todo.reminders": true },
+		// scient(SA-SERVICES): end
 		undefined,
 		["dev.autoqa", "todo.reminders"],
 	],
