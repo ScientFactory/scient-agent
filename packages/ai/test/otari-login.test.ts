@@ -24,13 +24,19 @@ test.each([
 	await withEnv({ OTARI_BASE_URL: override }, async () => {
 		const { fetch, requests } = captureFetch(() => Response.json({ data: [] }));
 		const prompts: string[] = [];
+		// scient(SA-AUTH): begin - Send the key portal before asking for input.
+		const events: string[] = [];
 		const credential = await loginWith("otari", {
 			fetch,
+			onAuth: () => events.push("auth"),
 			onPrompt: async prompt => {
+				events.push("input");
 				prompts.push(prompt.message);
 				return answers[prompts.length - 1] ?? "";
 			},
 		});
+		expect(events).toEqual(["auth", ...answers.map(() => "input")]);
+		// scient(SA-AUTH): end
 		expectBearerProbe(requests, `${baseUrl}/models`, "tk_test");
 		if (typeof credential !== "string") throw new Error("Expected Otari API-key credential");
 		if (override || baseUrl === us) expect(credential).toBe("tk_test");
