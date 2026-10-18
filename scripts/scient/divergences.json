@@ -184,7 +184,7 @@
 		},
 		"SA-AUTH": {
 			"status": "active",
-			"contract": "A host sees each sign-in's kind, whether it is stored and the store it shares; sign-out over RPC removes it or fails; a broker's sign-ins stay with the broker; a sign-in completed in another process reaches a running session.",
+			"contract": "A host sees each sign-in's kind, whether it is stored and the store it shares; sign-out over RPC removes it or fails; a broker's sign-ins stay with the broker; a sign-in completed in another process reaches a running session. Otari emits its key portal before the region prompt, which lets RPC hosts handle the full sequence.",
 			"owned": [
 				"packages/coding-agent/src/scient/sign-in-providers.ts",
 				"packages/coding-agent/src/scient/reload-sign-ins.ts",
@@ -194,13 +194,18 @@
 			"upstream": [
 				"packages/ai/src/auth/pool.ts",
 				"packages/ai/src/auth/types.ts",
+				"packages/ai/src/registry/oauth/otari.ts",
+				"packages/ai/test/otari-login.test.ts",
 				"packages/coding-agent/src/config/model-registry.ts",
 				"packages/coding-agent/src/modes/rpc/rpc-client.ts",
 				"packages/coding-agent/src/modes/rpc/rpc-mode.ts",
 				"packages/coding-agent/src/modes/rpc/rpc-types.ts",
 				"packages/coding-agent/src/modes/rpc/wire/commands.ts",
 				"packages/coding-agent/src/modes/rpc/wire/state.ts",
-				"packages/coding-agent/src/slash-commands/helpers/logout.ts"
+				"packages/coding-agent/src/slash-commands/helpers/logout.ts",
+				"packages/coding-agent/src/thread/services/auth-protocol.ts",
+				"packages/coding-agent/src/thread/services/auth-remote.ts",
+				"packages/coding-agent/src/thread/services/auth.ts"
 			],
 			"verification": [
 				"bun --cwd=packages/coding-agent test test/scient/sign-in-providers.test.ts test/scient/reload-sign-ins.test.ts"

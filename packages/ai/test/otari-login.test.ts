@@ -42,11 +42,18 @@ describe("Otari login", () => {
 	test("US (default) validates against the US gateway and stores a plain key", async () => {
 		const calls: Array<{ url: string; authorization: string }> = [];
 		const prompts = ["", " tk_us "];
+		// scient(SA-AUTH): begin - The RPC host must see the key portal before the first input.
+		const events: string[] = [];
 		const credential = await loginOtari({
-			onAuth: () => {},
-			onPrompt: async () => prompts.shift() ?? "",
+			onAuth: () => events.push("auth"),
+			onPrompt: async () => {
+				events.push("input");
+				return prompts.shift() ?? "";
+			},
 			fetch: recordingFetch(calls),
 		});
+		expect(events).toEqual(["auth", "input", "input"]);
+		// scient(SA-AUTH): end
 
 		expect(credential).toBe("tk_us");
 		expect(calls).toEqual([{ url: "https://api.otari.ai/api/v1/models", authorization: "Bearer tk_us" }]);
