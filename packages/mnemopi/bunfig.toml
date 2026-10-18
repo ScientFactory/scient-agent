@@ -1,0 +1,3 @@
+# Scient (SA-ROOT): tests never inherit a host-assigned agent root.
+[test]
+preload = ["../../scripts/scient/test-preload.ts"]
