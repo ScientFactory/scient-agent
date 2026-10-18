@@ -267,20 +267,38 @@ describe("issue 823: standalone-binary native loader path resolution", () => {
 			expect(await Bun.file(targetPath).text()).toBe("shared addon");
 		});
 
-		it("uses an addon already extracted into a version directory it cannot touch, and fails only when extraction is needed", async () => {
-			// Read-only natives dir (container image, immutable system) pre-provisioned with this build's addon.
-			testDir = await fs.mkdtemp(path.join(os.tmpdir(), "natives-embedded-readonly-"));
-			const present = await embeddedFile("modern", "pi_natives.linux-x64-modern.node", "f00d", "provisioned addon");
-			const missing = await embeddedFile("baseline", "pi_natives.linux-x64-baseline.node", "beef", "baseline addon");
-			extractEmbeddedAddons({ files: [present], targetDir: testDir });
-			spyOn(nodeFs, "utimesSync").mockImplementation(() => {
-				throw Object.assign(new Error(`EROFS: read-only file system, utime '${testDir}'`), { code: "EROFS" });
-			});
+		// scient(SA-NATIVE-CACHE): begin - Exercise the same read-only behavior at both cache levels.
+		it.each(["version directory", "build directory"])(
+			"uses a cached addon when it cannot touch the %s and fails only when extraction is needed",
+			async blocked => {
+				// Read-only natives dir (container image, immutable system) pre-provisioned with this build's addon.
+				testDir = await fs.mkdtemp(path.join(os.tmpdir(), "natives-embedded-readonly-"));
+				const present = await embeddedFile(
+					"modern",
+					"pi_natives.linux-x64-modern.node",
+					"f00d",
+					"provisioned addon",
+				);
+				const missing = await embeddedFile(
+					"baseline",
+					"pi_natives.linux-x64-baseline.node",
+					"beef",
+					"baseline addon",
+				);
+				extractEmbeddedAddons({ files: [present], targetDir: testDir });
+				const utimes = nodeFs.utimesSync;
+				spyOn(nodeFs, "utimesSync").mockImplementation((directory, atime, mtime) => {
+					const isVersionDir = directory === testDir;
+					if (isVersionDir !== (blocked === "version directory")) return utimes(directory, atime, mtime);
+					throw Object.assign(new Error(`EROFS: read-only file system, utime '${testDir}'`), { code: "EROFS" });
+				});
 
-			expect(extractEmbeddedAddons({ files: [present], targetDir: testDir })).toEqual([]);
-			expect(() => extractEmbeddedAddons({ files: [missing], targetDir: testDir })).toThrow("EROFS");
-			expect(await fs.exists(embeddedAddonPath(testDir, missing))).toBe(false);
-		});
+				expect(extractEmbeddedAddons({ files: [present], targetDir: testDir })).toEqual([]);
+				expect(() => extractEmbeddedAddons({ files: [missing], targetDir: testDir })).toThrow("EROFS");
+				expect(await fs.exists(embeddedAddonPath(testDir, missing))).toBe(false);
+			},
+		);
+		// scient(SA-NATIVE-CACHE): end
 
 		it("rejects a zstd frame whose size disagrees with the manifest", async () => {
 			testDir = await fs.mkdtemp(path.join(os.tmpdir(), "natives-embedded-zstd-"));
@@ -297,6 +315,9 @@ describe("issue 823: standalone-binary native loader path resolution", () => {
 			const current = await embeddedFile("baseline", "pi_natives.win32-x64-baseline.node", "aaaa", "current");
 			const older = await embeddedFile("baseline", "pi_natives.win32-x64-baseline.node", "bbbb", "older");
 			extractEmbeddedAddons({ files: [current, older], targetDir: testDir });
+			// scient(SA-NATIVE-CACHE): begin - Make the other build old enough for cleanup.
+			await fs.utimes(path.dirname(embeddedAddonPath(testDir, older)), 0, 0);
+			// scient(SA-NATIVE-CACHE): end
 			// Unhashed files belong to node_modules staging, not to extraction.
 			const staged = path.join(testDir, "pi_natives.win32-x64-baseline.node");
 			await Bun.write(staged, "staged");
