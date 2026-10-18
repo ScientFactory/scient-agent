@@ -416,9 +416,11 @@ export const rpcCommands: readonly RpcCommandSpec[] = [
 	},
 	{
 		name: "logout",
-		doc: "Remove one stored credential, revoking it at the provider when one supports it; fails when it is no longer stored. `remainingSource` names auth that still applies; `signOutError` says why the provider's sign-out failed (the credential is removed regardless).",
-		params: { providerId: "string", credentialId: "number.integer" },
-		result: { "remainingSource?": "string", "signOutError?": "string" },
+		// scient(SA-AUTH): begin - A host signs out every stored sign-in of an entry when it names no credential.
+		doc: "Remove one stored credential, or all stored provider sign-ins when credentialId is omitted. `remainingSource` names auth that still applies after account-specific sign-out. `signOutError` reports provider-side revocation failures.",
+		params: { providerId: "string", "credentialId?": "number.integer" },
+		result: { "remainingSource?": "string", "providerId?": "string", "signOutError?": "string" },
+		// scient(SA-AUTH): end
 	},
 
 	{
