@@ -2,6 +2,9 @@ import * as fs from "node:fs";
 import type { Writable } from "node:stream";
 import { isRecord, logger, TempDir, toError } from "@oh-my-pi/pi-utils";
 import type { BunFile } from "bun";
+// scient(SA-RPC-SPOOL): begin - The spool folder is named for its process, so a stale one is removed.
+import { spoolFolderPrefix, startStaleSpoolSweep } from "../../scient/rpc-spool";
+// scient(SA-RPC-SPOOL): end
 
 const READ_BYTES = 64 * 1024;
 // Undelivered bytes on disk; fits a maximum (64 MiB) v2 logical frame, about 87 MiB of chunk lines.
@@ -128,6 +131,9 @@ export class RpcOutputWriter {
 		sink.on("error", this.#onError);
 		sink.on("close", this.#onClose);
 		process.once("exit", this.#onExit);
+		// scient(SA-RPC-SPOOL): begin - Remove the spools of agents that were killed.
+		startStaleSpoolSweep();
+		// scient(SA-RPC-SPOOL): end
 	}
 
 	write(frames: Iterable<string>): void {
@@ -235,7 +241,9 @@ export class RpcOutputWriter {
 			throw new Error(`RPC output spool limit of ${this.#maxSpoolBytes} undelivered bytes exceeded`);
 		let spool = this.#spools.at(-1);
 		if (!spool || spool.written >= this.#segmentBytes) {
-			const dir = TempDir.createSync("@omp-rpc-output-");
+			// scient(SA-RPC-SPOOL): begin - The folder names Scient Agent and this process.
+			const dir = TempDir.createSync(spoolFolderPrefix("@omp-rpc-output-"));
+			// scient(SA-RPC-SPOOL): end
 			try {
 				const file = dir.join("output");
 				const handle = Bun.file(file);
