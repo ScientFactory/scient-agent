@@ -118,6 +118,14 @@ export const cfgDisabledProviders = register({
 	default: EMPTY_STRING_ARRAY,
 	pathScoped: { valuesKey: "providers" },
 });
+// scient(SA-DISCOVERY): begin - Preserve explicitly configured foreign sources.
+export const cfgEnabledProviders = register({
+	id: "enabledProviders",
+	type: "array",
+	default: EMPTY_STRING_ARRAY,
+	pathScoped: { valuesKey: "providers" },
+});
+// scient(SA-DISCOVERY): end
 
 export const cfgModelRoleStorage = register({
 	id: "modelRoleStorage",
