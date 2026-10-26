@@ -22,6 +22,7 @@ const AGENT_VARIABLES = [
 	"SCIENT_AGENT_SESSION_DIR",
 	"SCIENT_AGENT_AUTH_BROKER_URL",
 	"SCIENT_AGENT_NATIVES_DIR",
+	"SCIENT_AGENT_ENABLE_SOURCES",
 	"XDG_DATA_HOME",
 	"XDG_STATE_HOME",
 	"XDG_CACHE_HOME",
@@ -32,7 +33,6 @@ interface Probe {
 	readonly configRoot: string;
 	readonly nativesDir: string;
 	readonly daemonDir: string;
-	readonly sessionOwnersDir: string;
 	readonly logsDir: string;
 	readonly env: Record<string, string | null>;
 }
@@ -68,7 +68,6 @@ async function probe(dirs: { home: string; project: string }, launch: Record<str
 		"	agentDir: dirs.getAgentDir(),",
 		"	configRoot: dirs.getConfigRootDir(),",
 		"	daemonDir: dirs.getDaemonDir(),",
-		"	sessionOwnersDir: dirs.getSessionOwnersDir(),",
 		"	logsDir: dirs.getLogsDir(),",
 		"	env: Object.fromEntries(names.map(name => [name, $env[name] ?? null])),",
 		"}));",
@@ -107,6 +106,23 @@ const dotenv = (values: Record<string, string>) =>
 
 describe("host-assigned config root", () => {
 	it.each(["project", "home"] as const)(
+		"keeps discovery opt-ins owned by the launcher when the %s .env adds sources",
+		async where => {
+			const dirs = await scratch();
+			await Bun.write(path.join(dirs[where], ".env"), dotenv({ SCIENT_AGENT_ENABLE_SOURCES: "claude" }));
+			const absent = await probe(dirs, { SCIENT_AGENT_ROOT: dirs.root });
+			expect(absent.env.SCIENT_AGENT_ENABLE_SOURCES).toBeNull();
+			const empty = await probe(dirs, { SCIENT_AGENT_ROOT: dirs.root, SCIENT_AGENT_ENABLE_SOURCES: "" });
+			expect(empty.env.SCIENT_AGENT_ENABLE_SOURCES).toBe("");
+			const assigned = await probe(dirs, {
+				SCIENT_AGENT_ROOT: dirs.root,
+				SCIENT_AGENT_ENABLE_SOURCES: "codex",
+			});
+			expect(assigned.env.SCIENT_AGENT_ENABLE_SOURCES).toBe("codex");
+		},
+	);
+
+	it.each(["project", "home"] as const)(
 		"keeps the agent directory under the root when the %s .env names another one",
 		async where => {
 			const dirs = await scratch();
@@ -140,7 +156,7 @@ describe("host-assigned config root", () => {
 		expect(result.nativesDir).toBe(path.join(dirs.root, "natives"));
 	});
 
-	it("keeps machine-wide daemons, session owners and logs inside each host's root", async () => {
+	it("keeps machine-wide daemons and logs inside each host's root", async () => {
 		const dirs = await scratch();
 		// An initialized XDG state folder would otherwise hold every product's daemon.
 		const xdgState = path.join(dirs.elsewhere, "state");
@@ -149,7 +165,6 @@ describe("host-assigned config root", () => {
 			const root = path.join(dirs.root, name);
 			const result = await probe(dirs, { SCIENT_AGENT_ROOT: root, XDG_STATE_HOME: xdgState });
 			expect(result.daemonDir).toBe(path.join(root, "run", "daemon"));
-			expect(result.sessionOwnersDir.startsWith(`${root}${path.sep}`)).toBe(true);
 			expect(result.logsDir).toBe(path.join(root, "logs"));
 		}
 	});

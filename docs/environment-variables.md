@@ -7,6 +7,16 @@ This reference is derived from current code paths in:
 - `packages/utils/src/**` and `packages/tui/src/**` where those vars directly affect coding-agent runtime
 
 It documents only active behavior.
+<!-- scient(SA-DISCOVERY): begin - Host-only additions to discovery opt-ins. -->
+
+## Host discovery sources
+
+`SCIENT_AGENT_ENABLE_SOURCES` opts into the foreign plugin sources in addition to the `enabledProviders` setting, without replacing or persisting it: `claude-plugins` loads Claude Code's installed plugins under `~/.claude/plugins`, and `codex-plugins` loads the skills and MCP servers of the Codex plugins installed and enabled in `$CODEX_HOME/config.toml` (default `~/.codex`) from Codex's plugin cache. Separate ids with commas or whitespace; other entries are ignored. `*` and `all` enable both, `claude` enables `claude-plugins`, and `disabledProviders` takes precedence. `--runtime-info` lists the plugin sources the executable can load in `enableSources`.
+
+`SCIENT_AGENT_CODEX_REMOTE_PLUGINS` lists, as a JSON array of `<name>@<marketplace>` ids, the Codex plugins installed from OpenAI's online catalogs that are turned on. Codex keeps those with the ChatGPT account rather than in `config.toml`, so a host that reads Codex's own listing passes them here, and `codex-plugins` loads them from Codex's plugin cache like the plugins `config.toml` lists. An id `config.toml` also lists follows `config.toml`; a value that is not a JSON list of strings is ignored with a warning. `--runtime-info` lists it in `hostEnvironment`.
+
+This uses the same environment loading rules as other `SCIENT_AGENT_*` variables: when a host sets `SCIENT_AGENT_ROOT`, project and home `.env` files cannot set it (a `.env` inside the host root can). Standalone use retains the normal `.env` loading rules below. The additions affect discovery only; settings never acquire them.
+<!-- scient(SA-DISCOVERY): end -->
 
 ## Resolution model and precedence
 

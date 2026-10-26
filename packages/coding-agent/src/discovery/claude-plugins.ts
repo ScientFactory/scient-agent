@@ -46,7 +46,9 @@ async function allowedRoots(
 	ctx: LoadContext,
 	surface: "skills" | "mcp" | "other",
 ): Promise<{ roots: ClaudePluginRoot[]; warnings: string[] }> {
-	const { roots, warnings } = await listClaudePluginRoots(ctx.home, ctx.cwd);
+	// scient(SA-DISCOVERY): begin - Respect the capability load’s opt-in.
+	const { roots, warnings } = await listClaudePluginRoots(ctx.home, ctx.cwd, ctx);
+	// scient(SA-DISCOVERY): end
 	const flags = await Promise.all(roots.map(root => legacyProviderAllowed(root.path, surface)));
 	return { roots: roots.filter((_, i) => flags[i]), warnings };
 }
