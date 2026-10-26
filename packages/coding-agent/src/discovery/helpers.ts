@@ -37,6 +37,13 @@ import { normalizeToolNames } from "../tools/builtin-names";
 
 import { realpathIfExists, resolveContainedPath } from "./contained-path";
 import { buildPluginDirRoot } from "./plugin-dir-roots";
+// scient(SA-DISCOVERY): begin - Claude Code's own registry joins the plugin roots on opt-in.
+import {
+	appendClaudeRegistryRoots,
+	type ClaudeRegistry,
+	resolveClaudeRegistry,
+} from "../scient/claude-plugin-registry";
+// scient(SA-DISCOVERY): end
 
 /**
  * Project config directory of each config source.
@@ -956,7 +963,10 @@ export function getExtensionNameFromPath(extensionPath: string): string {
  * Entry for an installed plugin (Claude Code `installed_plugins.json` format).
  */
 export interface ClaudePluginEntry {
-	scope?: "user" | "project";
+	// scient(SA-DISCOVERY): begin - Claude Code records project-local installations.
+	scope?: "user" | "project" | "local";
+	projectPath?: string;
+	// scient(SA-DISCOVERY): end
 	installPath: string;
 	version: string;
 	installedAt: string;
@@ -990,7 +1000,9 @@ export interface ClaudePluginRoot {
 	/** Whether this is a user or project scope plugin */
 	scope: "user" | "project";
 	/** Registry or explicit CLI source that supplied this root. */
-	origin: "omp" | "plugin-dir";
+	// scient(SA-DISCOVERY): begin - Distinguish opted-in Claude installs from Scient's registry.
+	origin: "omp" | "plugin-dir" | "claude";
+	// scient(SA-DISCOVERY): end
 }
 
 /**
@@ -1287,17 +1299,35 @@ export async function isSupersededPluginPath(filePath: string, home: string, cwd
 export function listClaudePluginRoots(
 	home: string,
 	cwd?: string,
+	// scient(SA-DISCOVERY): begin - Honor explicit source selection in the capability load.
+	ctx?: LoadContext,
+	// scient(SA-DISCOVERY): end
 ): Promise<{ roots: ClaudePluginRoot[]; warnings: string[] }> {
-	return readPluginRoots(home, cwd, false);
+	// scient(SA-DISCOVERY): begin - Honor explicit source selection in the capability load.
+	return readPluginRoots(home, cwd, false, ctx);
+	// scient(SA-DISCOVERY): end
 }
 
 /** {@link listClaudePluginRoots}; with `revalidate`, a cached result whose registry files changed is read again. */
-async function readPluginRoots(home: string, cwd: string | undefined, revalidate: boolean): Promise<PluginRootsResult> {
+// scient(SA-DISCOVERY): begin - Carry the capability context to the registry gate.
+async function readPluginRoots(
+	home: string,
+	cwd: string | undefined,
+	revalidate: boolean,
+	ctx?: LoadContext,
+): Promise<PluginRootsResult> {
+	// scient(SA-DISCOVERY): end
 	const { ompRegistryPath, resolvedProjectPath, files } = await resolvePluginRegistryFiles(home, cwd);
-	const cacheKey = `${ompRegistryPath}:${resolvedProjectPath ?? ""}`;
+	// scient(SA-DISCOVERY): begin - An opt-out must not reuse cached foreign roots or touch their files.
+	const foreign = await resolveClaudeRegistry(home, cwd, resolvedProjectPath, ctx);
+	if (foreign) files.push(foreign.registryPath, ...foreign.settingsPaths);
+	const cacheKey = JSON.stringify([files, foreign?.project]);
+	// scient(SA-DISCOVERY): end
 	const cached = pluginRootsCache.get(cacheKey);
 	if (cached) {
-		if (!revalidate || !(await isStaleRootsEntry(cached))) return cached.result;
+		// scient(SA-DISCOVERY): begin - Honor edits to Claude Code's enable/disable settings.
+		if ((!revalidate && !foreign) || !(await isStaleRootsEntry(cached))) return cached.result;
+		// scient(SA-DISCOVERY): end
 		if (pluginRootsCache.get(cacheKey) === cached) pluginRootsCache.delete(cacheKey);
 		// A concurrent caller that found the same stale entry may already have replaced it.
 		const current = pluginRootsCache.get(cacheKey);
@@ -1310,7 +1340,9 @@ async function readPluginRoots(home: string, cwd: string | undefined, revalidate
 	// Cache the in-flight promise so concurrent callers share one computation.
 	const result = (async () => {
 		await signatures;
-		const loaded = await loadClaudePluginRoots(ompRegistryPath, resolvedProjectPath);
+		// scient(SA-DISCOVERY): begin - Add foreign roots to the shared plugin projection.
+		const loaded = await loadClaudePluginRoots(ompRegistryPath, resolvedProjectPath, foreign);
+		// scient(SA-DISCOVERY): end
 		await recordRegisteredPluginRoots(loaded.roots);
 		return loaded;
 	})();
@@ -1357,7 +1389,9 @@ function pushRegistryRoots(
 				plugin: pluginName,
 				version: entry.version || "unknown",
 				path: entry.installPath,
-				scope: options.scope ?? entry.scope ?? "user",
+				// scient(SA-DISCOVERY): begin - A local installation is project confined.
+				scope: options.scope ?? (entry.scope === "local" ? "project" : (entry.scope ?? "user")),
+				// scient(SA-DISCOVERY): end
 				origin: "omp",
 			});
 		}
@@ -1367,6 +1401,9 @@ function pushRegistryRoots(
 async function loadClaudePluginRoots(
 	ompRegistryPath: string,
 	resolvedProjectPath: string | null,
+	// scient(SA-DISCOVERY): begin - The foreign registry is present only after explicit discovery opt-in.
+	foreign?: ClaudeRegistry,
+	// scient(SA-DISCOVERY): end
 ): Promise<PluginRootsResult> {
 	const roots: ClaudePluginRoot[] = [];
 	const warnings: string[] = [];
@@ -1405,6 +1442,16 @@ async function loadClaudePluginRoots(
 		}
 	}
 
+	// scient(SA-DISCOVERY): begin - Add opted-in Claude Code installs; native registries own their plugin IDs.
+	if (foreign)
+		await appendClaudeRegistryRoots(
+			foreign,
+			[ompRegistryPath, resolvedProjectPath],
+			roots,
+			warnings,
+			pushRegistryRoots,
+		);
+	// scient(SA-DISCOVERY): end
 	// Project entries shadow user entries for the same plugin ID.
 	if (projectRoots.length > 0) {
 		const projectIds = new Set(projectRoots.map(r => r.id));

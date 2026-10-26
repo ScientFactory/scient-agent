@@ -7,6 +7,14 @@ This reference is derived from current code paths in:
 - `packages/utils/src/**` and `packages/tui/src/**` where those vars directly affect coding-agent runtime
 
 It documents only active behavior.
+<!-- scient(SA-DISCOVERY): begin - Host-only additions to discovery opt-ins. -->
+
+## Host discovery sources
+
+`SCIENT_AGENT_ENABLE_SOURCES` opts into the foreign plugin sources in addition to the `enabledProviders` setting, without replacing or persisting it: `claude-plugins` loads Claude Code's installed plugins under `~/.claude/plugins`, and `codex-plugins` loads the skills and MCP servers of the Codex plugins installed and enabled in `$CODEX_HOME/config.toml` (default `~/.codex`) from Codex's plugin cache. Separate ids with commas or whitespace; other entries are ignored. `*` and `all` enable both, `claude` enables `claude-plugins`, and `disabledProviders` takes precedence. `--runtime-info` lists the plugin sources the executable can load in `enableSources`.
+
+This uses the same environment loading rules as other `SCIENT_AGENT_*` variables: when a host sets `SCIENT_AGENT_ROOT`, project and home `.env` files cannot set it (a `.env` inside the host root can). Standalone use retains the normal `.env` loading rules below. The additions affect discovery only; settings never acquire them.
+<!-- scient(SA-DISCOVERY): end -->
 
 ## Resolution model and precedence
 

@@ -414,7 +414,12 @@ For `bash.patterns`, `bashInterceptor.patterns`, and `toolInterceptor.rules`, a 
 
 ## Provider and source disabling
 
-Discovery never reads other tools' home-directory config (`~/.claude`, `~/.codex`, `~/.config/opencode`, …); only their project-level files load. Native OMP and `.agents` roots—including native marketplace plugins—load by default. Users who had opted into those user-level sources with the old `enabledProviders` setting get a one-time migration dialog on the first interactive launch that copies or symlinks what they were inheriting into `~/.scient-agent/agent`.
+<!-- scient(SA-DISCOVERY): begin - Scient hosts may still opt into supported foreign home sources. -->
+
+Claude Code's and Codex's installed plugins (`claude-plugins`, `codex-plugins`) load only on explicit opt-in through `enabledProviders`; `claude` includes `claude-plugins`, and `*`/`all` include both.
+
+A host can add them with the launch variable `SCIENT_AGENT_ENABLE_SOURCES`, for example `claude-plugins,codex-plugins`. Ids separated by commas or whitespace are unioned with `enabledProviders` for discovery; other entries are ignored, and `disabledProviders` still wins. These additions are not settings and are never copied into the user's config. Removing an opt-in from settings does not remove a host addition; use `disabledProviders` to block it.
+<!-- scient(SA-DISCOVERY): end -->
 
 `disabledProviders` is a single shared id namespace that gates two different subsystems, before any credential check:
 
