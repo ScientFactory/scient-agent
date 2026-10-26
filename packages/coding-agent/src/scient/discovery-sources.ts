@@ -1,0 +1,27 @@
+import { $env } from "@oh-my-pi/pi-utils";
+import { boundSettings, isProviderEnabled } from "../capability";
+import type { LoadContext } from "../capability/types";
+import { cfgEnabledProviders } from "../config/model-settings";
+
+/** Foreign plugin registries that load only on opt-in; `--runtime-info` reports them as `enableSources`. */
+export type PluginSource = "claude-plugins" | "codex-plugins";
+
+/**
+ * Whether an opt-in plugin source loads. It is opted in by the `enabledProviders` setting
+ * or by the host's `SCIENT_AGENT_ENABLE_SOURCES` (ids separated by commas or whitespace),
+ * which is added for discovery only and never written to settings. `*` and `all` opt in
+ * every source, `claude` opts in `claude-plugins`, and `disabledProviders` wins. A load
+ * that names the source, or includes disabled items, always sees it.
+ */
+export function isUserSourceEnabled(source: PluginSource, ctx?: LoadContext): boolean {
+	if (!isProviderEnabled(source)) return false;
+	if (ctx?.explicitProviders?.has(source) || ctx?.includeOptOutUserSources) return true;
+	const settings = boundSettings();
+	const enabled = [
+		...(settings ? cfgEnabledProviders.get(settings) : []),
+		...($env.SCIENT_AGENT_ENABLE_SOURCES ?? "").split(/[\s,]+/),
+	];
+	return enabled.some(
+		id => id === source || id === "*" || id === "all" || (id === "claude" && source === "claude-plugins"),
+	);
+}
