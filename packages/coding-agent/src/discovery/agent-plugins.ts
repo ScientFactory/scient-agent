@@ -59,7 +59,9 @@ interface CandidateRoot {
  */
 async function listCandidateRoots(ctx: LoadContext): Promise<CandidateRoot[]> {
 	const [marketplace, extensionRoots] = await Promise.all([
-		listClaudePluginRoots(ctx.home, ctx.cwd),
+		// scient(SA-DISCOVERY): begin - Respect the capability load’s opt-in.
+		listClaudePluginRoots(ctx.home, ctx.cwd, ctx),
+		// scient(SA-DISCOVERY): end
 		listOmpExtensionRoots(ctx),
 	]);
 	const seen = new Set<string>();
