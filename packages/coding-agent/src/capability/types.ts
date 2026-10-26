@@ -35,6 +35,10 @@ export interface LoadContext {
 	home: string;
 	/** Git repository root (directory containing .git), or null if not in a repo */
 	repoRoot: string | null;
+	// scient(SA-DISCOVERY): begin - Preserve explicitly configured foreign sources.
+	explicitProviders?: ReadonlySet<string>;
+	includeOptOutUserSources?: boolean;
+	// scient(SA-DISCOVERY): end
 	/**
 	 * Native user config dir for this load. Unset means the process-global
 	 * `getAgentDir()`; an SDK session created with its own `agentDir` passes it
