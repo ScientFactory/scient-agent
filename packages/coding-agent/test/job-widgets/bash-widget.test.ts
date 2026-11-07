@@ -7,6 +7,9 @@ import { snapshotJobs } from "../../src/async/job-control";
 import { AsyncJobManager } from "../../src/async/job-manager";
 import { Settings } from "../../src/config/settings";
 import { type JobWidgetAuthorRequest, JobWidgets } from "../../src/job-widgets";
+// scient(SA-SHELL-TRACE): begin - The redirect test opts into the running command's trace.
+import { cfgDisplayShellVisualization } from "../../src/modes/settings";
+// scient(SA-SHELL-TRACE): end
 import { inspectAsyncJob } from "../../src/session/async-job-views";
 import { SessionManager } from "../../src/session/session-manager";
 import type { ToolSession } from "../../src/tools";
@@ -155,6 +158,9 @@ describe("bash job widgets", () => {
 	// A command that redirects everything prints nothing of its own: without the file as a stream, a job
 	// inspector shows "no output" for as long as it runs, and its widget has no line to read.
 	it("offers the file a command redirects its output into as a stream, beside the running command's trace", async () => {
+		// scient(SA-SHELL-TRACE): begin - Scient records the trace this test inspects only when visualization is on.
+		cfgDisplayShellVisualization.set(session.settings, true);
+		// scient(SA-SHELL-TRACE): end
 		const temp = TempDir.createSync("omp-redirect-");
 		try {
 			const dir = await fs.realpath(temp.path());
