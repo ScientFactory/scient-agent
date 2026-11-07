@@ -135,7 +135,7 @@
 		"display.collapseCompacted": true,
 		"display.pinnedAgents": "collapsed",
 		"display.requestStatusDelaySeconds": 60,
-		"display.shellVisualization": true,
+		"display.shellVisualization": false,
 		"display.shimmer": "classic",
 		"display.smoothStreaming": true,
 		"display.stepSummaries": false,
