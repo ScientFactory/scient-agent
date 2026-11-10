@@ -397,7 +397,9 @@ export default function(pi) {
 		}
 	}, 30_000);
 
-	it("submits the ask tool's whole form without opt-in, independently of extension ask dialogs", async () => {
+	// scient(SA-ASK-FORM): begin - Exercise the host opt-in handoff.
+	it("submits the whole form by default and the ask card after opt-in", async () => {
+	// scient(SA-ASK-FORM): end
 		await using temp = await TempDir.create("@rpc-ask-dialog-");
 		const extensionPath = temp.join("scripted-ask.ts");
 		// Scripted model: a user message ending in ask arguments as JSON becomes an ask call; a tool result ends the turn.
@@ -443,7 +445,9 @@ export default function (pi) {
 		);
 		const rpc = rpcClient(child, frame => {
 			if (frame.method === "select") return { value: "Postgres" };
-			if (frame.method === "ask") return { cancelled: true };
+			// scient(SA-ASK-FORM): begin - Exercise the host opt-in handoff.
+			if (frame.method === "ask") return { answers: [{ id: "db", selectedOptions: ["Postgres"] }] };
+			// scient(SA-ASK-FORM): end
 			if (frame.method === "form") return { data: { db: "pg" } };
 			return undefined;
 		});
@@ -481,8 +485,13 @@ export default function (pi) {
 		const uiRequests = rpc.frames.filter(
 			frame => frame.type === "extension_ui_request" && ["select", "ask", "form"].includes(String(frame.method)),
 		);
-		expect(uiRequests.map(frame => frame.method)).toEqual(["form", "form"]);
-		expect(uiRequests).toEqual([expect.objectContaining({ html }), expect.objectContaining({ html })]);
+		// scient(SA-ASK-FORM): begin - Exercise the host opt-in handoff.
+		expect(uiRequests.map(frame => frame.method)).toEqual(["form", "ask"]);
+		expect(uiRequests).toMatchObject([
+			{ html },
+			{ questions: [{ id: "db", options: [{ label: "Postgres" }, { label: "SQLite" }], recommended: 1 }] },
+		]);
+		// scient(SA-ASK-FORM): end
 		const answered = expect.objectContaining({
 			details: {
 				answers: [{ name: "db", question: "Which database?", answer: "Postgres" }],
