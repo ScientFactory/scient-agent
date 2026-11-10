@@ -445,7 +445,9 @@ export default function(pi) {
 		30_000,
 	);
 
-	it("submits the ask tool's whole form without opt-in, independently of extension ask dialogs", async () => {
+	// scient(SA-ASK-FORM): begin - Exercise the host opt-in handoff.
+	it("submits the whole form by default and the ask card after opt-in", async () => {
+	// scient(SA-ASK-FORM): end
 		await using temp = await TempDir.create("rpc-ask-dialog-");
 		const extensionPath = temp.join("scripted-ask.ts");
 		// Scripted model: a user message ending in ask arguments as JSON becomes an ask call; a tool result ends the turn.
@@ -491,7 +493,20 @@ export default function (pi) {
 		);
 		const rpc = rpcClient(child, frame => {
 			if (frame.method === "select") return { value: "Postgres" };
-			if (frame.method === "ask") return { cancelled: true };
+			// scient(SA-ASK-FORM): begin - Exercise the host opt-in handoff.
+			if (frame.method === "ask") {
+				return {
+					answers: [
+						{ id: "db", selectedOptions: ["Postgres"] },
+						{ id: "deck:0", selectedOptions: ["Keep"] },
+						{ id: "deck:1", selectedOptions: ["Remove"] },
+						{ id: "deck:2", selectedOptions: ["Skip"] },
+					].filter(answer =>
+						(frame.questions as Array<{ id: string }>).some(question => question.id === answer.id),
+					),
+				};
+			}
+			// scient(SA-ASK-FORM): end
 			if (frame.method === "form") return { data: { db: "pg" } };
 			return undefined;
 		});
@@ -523,14 +538,31 @@ export default function (pi) {
 				data: { enabled: true },
 			});
 			await rpc.request({ type: "prompt", id: "dialog", message }, "prompt_result");
+			// scient(SA-ASK-FORM): begin - An opted-in host must still ask a form that only has swipe cards.
+			const deck =
+				'<form><p>Which should I keep?</p><booldeck yes="Keep" no="Remove"><card name="first"><p>Keep the first?</p></card><card name="second"><p>Keep the second?</p></card><card name="third"><p>Keep the third?</p></card></booldeck></form>';
+			await rpc.request({ type: "prompt", id: "deck", message: JSON.stringify({ html: deck }) }, "prompt_result");
+			// scient(SA-ASK-FORM): end
 		} finally {
 			await rpc.close();
 		}
 		const uiRequests = rpc.frames.filter(
 			frame => frame.type === "extension_ui_request" && ["select", "ask", "form"].includes(String(frame.method)),
 		);
-		expect(uiRequests.map(frame => frame.method)).toEqual(["form", "form"]);
-		expect(uiRequests).toEqual([expect.objectContaining({ html }), expect.objectContaining({ html })]);
+		// scient(SA-ASK-FORM): begin - Exercise the host opt-in handoff.
+		expect(uiRequests.map(frame => frame.method)).toEqual(["form", "ask", "ask"]);
+		expect(uiRequests).toMatchObject([
+			{ html },
+			{ questions: [{ id: "db", options: [{ label: "Postgres" }, { label: "SQLite" }], recommended: 1 }] },
+			{
+				questions: ["first", "second", "third"].map((name, index) => ({
+					id: `deck:${index}`,
+					question: `${index === 0 ? "Which should I keep?\n\n" : ""}Keep the ${name}?`,
+					options: [{ label: "Keep" }, { label: "Remove" }, { label: "Skip" }],
+				})),
+			},
+		]);
+		// scient(SA-ASK-FORM): end
 		const answered = expect.objectContaining({
 			details: {
 				answers: [{ name: "db", question: "Which database?", answer: "Postgres" }],
@@ -538,7 +570,21 @@ export default function (pi) {
 		});
 		expect(
 			rpc.frames.filter(frame => frame.type === "tool_execution_end" && frame.toolName === "ask").map(f => f.result),
-		).toEqual([answered, answered]);
+			// scient(SA-ASK-FORM): begin - Keep both polarities, and leave the skipped card unanswered.
+		).toEqual([
+			answered,
+			answered,
+			expect.objectContaining({
+				details: {
+					answers: [
+						{ name: "first", question: "Keep the first?", answer: "Keep" },
+						{ name: "second", question: "Keep the second?", answer: "Remove" },
+						{ name: "third", question: "Keep the third?", answer: "" },
+					],
+				},
+			}),
+		]);
+		// scient(SA-ASK-FORM): end
 	}, 60_000);
 });
 
