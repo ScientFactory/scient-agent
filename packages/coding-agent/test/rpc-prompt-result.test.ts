@@ -618,7 +618,16 @@ describe("RpcPromptResults", () => {
 			expect(frames).toEqual([
 				outcome("failed", "error", {
 					sessionSettled: false,
-					error: { message, provider: "anthropic", model: "claude-sonnet-4-5", httpStatus, retryable },
+					// scient(SA-FAILURE-KIND): begin - Check the classifier labels alongside the HTTP status.
+					error: {
+						message,
+						provider: "anthropic",
+						model: "claude-sonnet-4-5",
+						httpStatus,
+						retryable,
+						...(httpStatus === 529 ? { kinds: ["transient"] } : {}),
+					},
+					// scient(SA-FAILURE-KIND): end
 				}),
 			]);
 		},
