@@ -109,7 +109,9 @@ import type { CustomMessage } from "./messages";
 import { SESSION_AGENT_NOTICE_TYPE } from "./queued-messages";
 import type { SessionManager } from "./session-manager";
 import { carriesToolChanges, redefinableTools } from "@oh-my-pi/pi-ai/utils/tool-carry";
-import { cfgApplyToolChangesImmediately } from "./context-settings";
+// scient(SA-PROMPT-CACHE): begin - Over RPC tool changes apply at once unless configured.
+import { appliesToolChangesAtOnce } from "../scient/prompt-cache";
+// scient(SA-PROMPT-CACHE): end
 import { cfgDisabledExtensions, cfgSkills, type SkillsSettings } from "../extensibility/settings";
 import {
 	cfgExternalThinking,
@@ -774,6 +776,13 @@ export class SessionTools {
 	 */
 	#promptSurfaceScope = new AsyncLocalStorage<PromptSurface>();
 	#toolRegistryMutationTail: Promise<void> = Promise.resolve();
+	// scient(SA-PROMPT-CACHE): begin - A burst of tool changes renders the prompt once.
+	/** Late extension tool registrations queued or running, so one with others behind it leaves the render to them. */
+	#lateToolRegistrationsQueued = 0;
+	#inLateToolRegistration = false;
+	/** A fold was held for a queued registration; the burst renders it once it drains. */
+	#foldHeld = false;
+	// scient(SA-PROMPT-CACHE): end
 	#rebuildSystemPrompt: SessionToolsOptions["rebuildSystemPrompt"];
 	readonly #modelInstructions: SessionToolsOptions["modelInstructions"];
 	#getMcpServerInstructions: SessionToolsOptions["getMcpServerInstructions"];
@@ -1423,6 +1432,37 @@ export class SessionTools {
 		return operation;
 	}
 
+	// scient(SA-PROMPT-CACHE): begin - A burst of tool changes renders the prompt once.
+	/**
+	 * Runs one tool an extension registers after startup as a {@link runToolRegistryMutation}. Each
+	 * is its own mutation with its own deadline, and connectors add hundreds at once: while others
+	 * wait behind one, its fold is held, and the last of them, or a flush once they drain, renders.
+	 */
+	runLateToolRegistration<T>(mutation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+		this.#lateToolRegistrationsQueued += 1;
+		const operation = this.runToolRegistryMutation(async () => {
+			this.#inLateToolRegistration = true;
+			try {
+				return await mutation();
+			} finally {
+				this.#inLateToolRegistration = false;
+			}
+		}, signal);
+		const settle = () => {
+			this.#lateToolRegistrationsQueued -= 1;
+			// The burst's last registration may not have applied (returned early or aborted).
+			if (this.#lateToolRegistrationsQueued > 0 || !this.#foldHeld) return;
+			this.#foldHeld = false;
+			void this.runToolRegistryMutation(async () => {
+				if (!this.#host.isDisposed()) {
+					await this.#applyActiveToolsByName(this.getEnabledToolNames());
+				}
+			}).catch(error => logger.warn("Held tool change was not applied", { error: String(error) }));
+		};
+		void operation.then(settle, settle);
+		return operation;
+	}
+	// scient(SA-PROMPT-CACHE): end
 	/** Names of every registered tool. */
 	getAllToolNames(): string[] {
 		return Array.from(this.#toolRegistry.keys());
@@ -1957,13 +1997,22 @@ export class SessionTools {
 		const signature = this.#promptSurfaceScope.run(candidate, () =>
 			this.#computeAppliedToolSignature(validToolNames, tools, mountedTools),
 		);
-		const changed = signature !== this.#headSignature;
+		// scient(SA-PROMPT-CACHE): begin - Over RPC tool changes apply at once, measured against the declared tools.
+		const atOnce = appliesToolChangesAtOnce(this.#host.settings);
+		// A head restored from the branch can carry another head's signature: the declared tools decide.
+		const declared = atOnce ? this.#declaredToolChange(validToolNames, tools) : undefined;
+		const changed = signature !== this.#headSignature || declared !== undefined;
 		// `context.applyToolChangesImmediately` trades the cached prefix for tools that apply at once,
 		// where the provider cannot carry the change after the prefix for free.
 		const model = this.#host.model();
-		const immediate =
-			cfgApplyToolChangesImmediately.get(this.#host.settings) === true && !(model && this.#carries(model));
-		const fold = (force || changed) && (this.#headFoldAllowed(force) || immediate);
+		const immediate = atOnce && !(model && this.#carries(model));
+		// A carried change keeps declared tools as declared, so a changed schema needs a full declaration.
+		const due = (force || changed) && (this.#headFoldAllowed(force) || immediate || declared === "schema");
+		// A late tool registration with others waiting behind it holds its fold as drift (see runLateToolRegistration).
+		const held = due && !force && this.#inLateToolRegistration && this.#lateToolRegistrationsQueued > 1;
+		const fold = due && !held;
+		this.#foldHeld = held || (this.#foldHeld && !fold);
+		// scient(SA-PROMPT-CACHE): end
 		// A new model's first head reuses the rendered prompt when nothing it renders from changed.
 		const reusePrompt =
 			foldCause === "model" && !changed && candidate.modelPrompt === this.#promptSurface.modelPrompt;
@@ -2004,6 +2053,10 @@ export class SessionTools {
 			this.#headSignature = signature;
 			if (!this.#rebuildSystemPrompt) this.#promptSurface = candidate;
 			this.#commitHead(undefined, foldCause ?? "roster");
+			// scient(SA-PROMPT-CACHE): begin - A burst of tool changes renders the prompt once.
+		} else if (held) {
+			this.#headDrift = true;
+			// scient(SA-PROMPT-CACHE): end
 		} else if (changed || replaced) {
 			if (changed) this.#headDrift = true;
 			// A replaced tool may differ only in its schema, which the signature leaves out.
@@ -2098,6 +2151,29 @@ export class SessionTools {
 		return !head || !this.#headSent(head) || this.#host.headFoldAllowed(key, head.foldedAtSeq);
 	}
 
+	// scient(SA-PROMPT-CACHE): begin - Over RPC tool changes apply at once, measured against the declared tools.
+	/**
+	 * How the live tools differ from those the committed head declares: `schema` when a declared tool's
+	 * parameters changed, `roster` when tools were enabled or disabled, undefined when they match.
+	 * During a model switch the committed head is still the outgoing model's: reconciliation compares
+	 * the tools with the incoming model's head instead.
+	 */
+	#declaredToolChange(toolNames: readonly string[], tools: readonly AgentTool[]): "schema" | "roster" | undefined {
+		const model = this.#host.model();
+		if (!model || wireModelKey(model) !== this.#headModelKey) return undefined;
+		const head = this.#heads.get(this.#headModelKey);
+		if (!head) return undefined;
+		const reshaped = tools.some(tool => {
+			const declared = head.parameterHashes.get(tool.name);
+			return declared !== undefined && declared !== parameterHash(tool);
+		});
+		if (reshaped) return "schema";
+		const declared = new Set(head.activeToolNames);
+		const live = new Set(toolNames);
+		const same = declared.size === live.size && [...live].every(name => declared.has(name));
+		return same ? undefined : "roster";
+	}
+	// scient(SA-PROMPT-CACHE): end
 	/** Whether a request sent `head`, or captured it and is about to. */
 	#headSent(head: CommittedHead): boolean {
 		const inFlight = this.#inFlightHead;
@@ -2311,6 +2387,13 @@ export class SessionTools {
 				this.#commitHead(undefined, "start");
 				return;
 			}
+			// scient(SA-PROMPT-CACHE): begin - Over RPC a restored warm head takes the live tools at once.
+			if (this.#headDrift && !this.#headFoldAllowed(false) && appliesToolChangesAtOnce(this.#host.settings)) {
+				// Applied as a tool change: it folds only when the tools differ from the head's.
+				await this.#applyActiveToolsByName(this.getEnabledToolNames());
+				return;
+			}
+			// scient(SA-PROMPT-CACHE): end
 			if (!this.#headDrift || !this.#headFoldAllowed(false)) return;
 			await this.#applyActiveToolsByName(this.getEnabledToolNames(), reusable ? "model" : "fold");
 		});
