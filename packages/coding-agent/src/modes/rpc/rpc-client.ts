@@ -179,6 +179,9 @@ const sessionEventTypes: Record<WireSessionEvent["type"], true> = {
 	auto_retry_end: true,
 	cache_warming_start: true,
 	cache_warming_end: true,
+	// scient(SA-PROMPT-CACHE): begin - Notify the host when warming ends on a warm cache.
+	cache_warming_stopped: true,
+	// scient(SA-PROMPT-CACHE): end
 	retry_fallback_applied: true,
 	retry_fallback_succeeded: true,
 	model_changed: true,
