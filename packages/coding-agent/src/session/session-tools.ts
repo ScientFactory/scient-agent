@@ -106,7 +106,9 @@ import type { CustomMessage } from "./messages";
 import { SESSION_AGENT_NOTICE_TYPE } from "./queued-messages";
 import type { SessionManager } from "./session-manager";
 import { carriesToolChanges } from "@oh-my-pi/pi-ai/utils/tool-carry";
-import { cfgApplyToolChangesImmediately } from "./context-settings";
+// scient(SA-PROMPT-CACHE): begin - Over RPC tool changes apply at once unless configured.
+import { appliesToolChangesAtOnce } from "../scient/prompt-cache";
+// scient(SA-PROMPT-CACHE): end
 import { cfgDisabledExtensions, cfgSkills, type SkillsSettings } from "../extensibility/settings";
 import {
 	cfgExternalThinking,
@@ -1878,13 +1880,18 @@ export class SessionTools {
 		const signature = this.#promptSurfaceScope.run(candidate, () =>
 			this.#computeAppliedToolSignature(validToolNames, tools, mountedTools),
 		);
-		const changed = signature !== this.#headSignature;
+		// scient(SA-PROMPT-CACHE): begin - Over RPC tool changes apply at once, measured against the declared tools.
+		const atOnce = appliesToolChangesAtOnce(this.#host.settings);
+		// A head restored from the branch can carry another head's signature: the declared tools decide.
+		const declared = atOnce ? this.#declaredToolChange(validToolNames, tools) : undefined;
+		const changed = signature !== this.#headSignature || declared !== undefined;
 		// `context.applyToolChangesImmediately` trades the cached prefix for tools that apply at once,
 		// where the provider cannot carry the change after the prefix for free.
 		const model = this.#host.model();
-		const immediate =
-			cfgApplyToolChangesImmediately.get(this.#host.settings) === true && !(model && this.#carries(model));
-		const fold = (force || changed) && (this.#headFoldAllowed(force) || immediate);
+		const immediate = atOnce && !(model && this.#carries(model));
+		// A carried change keeps declared tools as declared, so a changed schema needs a full declaration.
+		const fold = (force || changed) && (this.#headFoldAllowed(force) || immediate || declared === "schema");
+		// scient(SA-PROMPT-CACHE): end
 		// A new model's first head reuses the rendered prompt when nothing it renders from changed.
 		const reusePrompt =
 			foldCause === "model" && !changed && candidate.modelPrompt === this.#promptSurface.modelPrompt;
@@ -1981,6 +1988,43 @@ export class SessionTools {
 		return !head || !this.#headSent(head) || this.#host.headFoldAllowed(key, head.foldedAtSeq);
 	}
 
+	// scient(SA-PROMPT-CACHE): begin - Over RPC tool changes apply at once, measured against the declared tools.
+	/**
+	 * How the live tools differ from those the committed head declares: `schema` when a declared tool's
+	 * parameters changed, `roster` when tools were enabled or disabled, undefined when they match.
+	 * During a model switch the committed head is still the outgoing model's: reconciliation compares
+	 * the tools with the incoming model's head instead.
+	 */
+	#declaredToolChange(toolNames: readonly string[], tools: readonly AgentTool[]): "schema" | "roster" | undefined {
+		const model = this.#host.model();
+		if (!model || wireModelKey(model) !== this.#headModelKey) return undefined;
+		const head = this.#heads.get(this.#headModelKey);
+		if (!head) return undefined;
+		const reshaped = tools.some(tool => {
+			const declared = head.parameterHashes.get(tool.name);
+			return declared !== undefined && declared !== parameterHash(tool);
+		});
+		if (reshaped) return "schema";
+		const declared = new Set(head.activeToolNames);
+		const live = new Set(toolNames);
+		const same = declared.size === live.size && [...live].every(name => declared.has(name));
+		return same ? undefined : "roster";
+	}
+
+	/**
+	 * The parameter hashes of a carried head. A withdrawn tool stays declared on standby with the spec
+	 * it was declared with until a full fold, so it keeps that hash: when it returns with other
+	 * parameters, the change is seen.
+	 */
+	#carriedParameterHashes(wire: WireTools | undefined, kept: ReadonlyMap<string, string>): Map<string, string> {
+		const hashes = this.#liveParameterHashes(kept);
+		for (const tool of wire?.standby ?? []) {
+			const declared = kept.get(tool.name);
+			if (declared !== undefined && !hashes.has(tool.name)) hashes.set(tool.name, declared);
+		}
+		return hashes;
+	}
+	// scient(SA-PROMPT-CACHE): end
 	/** Whether a request sent `head`, or captured it and is about to. */
 	#headSent(head: CommittedHead): boolean {
 		const inFlight = this.#inFlightHead;
@@ -2026,7 +2070,9 @@ export class SessionTools {
 				...previous,
 				wire,
 				activeToolNames: this.getActiveToolNames(),
-				parameterHashes: this.#liveParameterHashes(previous.parameterHashes),
+				// scient(SA-PROMPT-CACHE): begin - A tool kept declared on standby keeps the schema it was declared with.
+				parameterHashes: this.#carriedParameterHashes(wire, previous.parameterHashes),
+				// scient(SA-PROMPT-CACHE): end
 				toolsHash: headHashes(previous.systemPrompt, wire).toolsHash,
 			};
 			this.#heads.set(head.modelKey, head);
@@ -2183,6 +2229,13 @@ export class SessionTools {
 				this.#commitHead(undefined, "start");
 				return;
 			}
+			// scient(SA-PROMPT-CACHE): begin - Over RPC a restored warm head takes the live tools at once.
+			if (this.#headDrift && !this.#headFoldAllowed(false) && appliesToolChangesAtOnce(this.#host.settings)) {
+				// Applied as a tool change: it folds only when the tools differ from the head's.
+				await this.#applyActiveToolsByName(this.getEnabledToolNames());
+				return;
+			}
+			// scient(SA-PROMPT-CACHE): end
 			if (!this.#headDrift || !this.#headFoldAllowed(false)) return;
 			await this.#applyActiveToolsByName(this.getEnabledToolNames(), reusable ? "model" : "fold");
 		});
