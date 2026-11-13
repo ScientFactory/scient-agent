@@ -3114,6 +3114,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				this.#recordCacheWarmUsage(message, extensionOverride, refresh);
 			warmer.onRefreshStart = refresh => void this.#emitSessionEvent({ type: "cache_warming_start", ...refresh });
 			warmer.onRefreshEnd = refresh => void this.#emitSessionEvent({ type: "cache_warming_end", ...refresh });
+			// scient(SA-PROMPT-CACHE): begin - A host compacts an idle conversation when warming stops on a warm cache.
+			warmer.onStop = reason =>
+				void this.#emitSessionEvent({ type: "cache_warming_stopped", reason, stoppedAt: Date.now() });
+			// scient(SA-PROMPT-CACHE): end
 			this.subscribeRunState(state => {
 				if (state === "idle") warmer.onAgentSettled();
 			});
@@ -9835,6 +9839,13 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	runToolRegistryMutation<T>(mutation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
 		return this.#tools.runToolRegistryMutation(mutation, signal);
 	}
+	// scient(SA-PROMPT-CACHE): begin - A burst of late tools renders the prompt once.
+
+	/** Runs one tool an extension registers after startup; see {@link SessionTools.runLateToolRegistration}. */
+	runLateToolRegistration<T>(mutation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+		return this.#tools.runLateToolRegistration(mutation, signal);
+	}
+	// scient(SA-PROMPT-CACHE): end
 
 	/** Names of every registered tool. */
 	getAllToolNames(): string[] {

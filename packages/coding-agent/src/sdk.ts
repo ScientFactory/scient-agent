@@ -6608,7 +6608,9 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			// Capture ordinary extension precedence while the listener observes this exact registration.
 			// A later same-name registration may replace the extension map before serialized activation runs.
 			const isEffectiveRegistrant = extensionRunner.getRegisteredTool(name) === registered;
-			const activation = session.runToolRegistryMutation(async () => {
+			// scient(SA-PROMPT-CACHE): begin - A burst of late tools renders the prompt once.
+			const activation = session.runLateToolRegistration(async () => {
+				// scient(SA-PROMPT-CACHE): end
 				activationSignal.throwIfAborted();
 				const existingTool = toolRegistry.get(name);
 				const previousExtensionMcpTool = session.getExtensionMCPTool(name);

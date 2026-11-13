@@ -219,6 +219,9 @@ import { cfgTaskAgentIdleTtlMs, cfgTaskMaxRecursionDepth } from "./task/settings
 import { canSpawnAtDepth } from "./task/types";
 import { cfgSkillsIncludeSkills } from "./extensibility/settings";
 import { cfgWorkspaceAdditionalDirectories } from "./session/context-settings";
+// scient(SA-PROMPT-CACHE): begin - Over RPC the host compacts an idle conversation, and tool changes apply at once.
+import { applyHostToolChangesAtOnce, leaveIdleCompactionToHost } from "./scient/prompt-cache";
+// scient(SA-PROMPT-CACHE): end
 import { ensureTheme, getTerminalAppearance, initTheme, stopThemeWatcher } from "./ui/theme/service";
 
 type RunAcpMode = (createSession: AcpSessionFactory) => Promise<never>;
@@ -1950,6 +1953,10 @@ export async function runRootCommand(
 		if (parsedArgs.offline) cfgOffline.override(settingsInstance, true);
 		if (isRpcMode(parsedArgs.mode)) applyProtocolDefaults("rpc", settingsInstance);
 		else if (parsedArgs.mode === "acp") applyProtocolDefaults("acp", settingsInstance);
+		// scient(SA-PROMPT-CACHE): begin - Over RPC the host compacts an idle conversation, and tool changes apply at once.
+		leaveIdleCompactionToHost(settingsInstance, isRpcMode(parsedArgs.mode));
+		applyHostToolChangesAtOnce(isRpcMode(parsedArgs.mode));
+		// scient(SA-PROMPT-CACHE): end
 
 		const modelRegistry = logger.time(
 			"modelRegistry:init",
