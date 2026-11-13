@@ -1,4 +1,7 @@
 import { scheduler } from "node:timers/promises";
+// scient(SA-USAGE-RESET): begin - "Your usage window resets at <time>" states a reset too.
+import { RESETS_AT_PATTERN } from "./scient/retry-hint";
+// scient(SA-USAGE-RESET): end
 
 // Google's structured metadata uses Go duration strings, including abbreviated durations like `30m`.
 const GOOGLE_RPC_RESET_DELAY_PATTERN =
@@ -29,7 +32,9 @@ const WILL_RESET_AT_PATTERN =
 // a provider-specific offset (Z.AI/Zhipu Beijing time) is applied only through
 // `RetryHintOptions.naiveResetTimezoneOffset`, never inferred from the language.
 const CN_RESET_AT_PATTERN = /将在\s*([0-9]{4}-[0-9]{2}-[0-9]{2}\s+[0-9]{2}:[0-9]{2}:[0-9]{2})\s*重置/;
-const RESET_AT_PATTERNS: readonly RegExp[] = [WILL_RESET_AT_PATTERN, CN_RESET_AT_PATTERN];
+// scient(SA-USAGE-RESET): begin - Read the provider wording “resets at” as a stated reset.
+const RESET_AT_PATTERNS: readonly RegExp[] = [WILL_RESET_AT_PATTERN, CN_RESET_AT_PATTERN, RESETS_AT_PATTERN];
+// scient(SA-USAGE-RESET): end
 // "retry-after-ms=98497000" / "retry-after-ms: 7200000" / "retry-after-ms = 7200000"
 const RETRY_AFTER_MS_BODY_PATTERN = /\bretry-after-ms\s*[:=]\s*([0-9]+)\b/i;
 // "retry-after: <value>", "retry-after=<value>", or JSON `"retry-after": "<value>"`
