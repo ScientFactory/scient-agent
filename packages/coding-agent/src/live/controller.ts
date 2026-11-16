@@ -44,6 +44,9 @@ import {
 } from "./transport";
 import { estimateCodexLiveVoiceCost } from "./usage-cost";
 import type { LivePhase } from "../modes/view-model/apps/live-visualizer";
+// scient(SA-LIVE-HOST-DELEGATION): begin - A host that owns its turns sends spoken requests itself.
+import { HostTurnGate, type LiveDelegate } from "../scient/live-host-delegation";
+// scient(SA-LIVE-HOST-DELEGATION): end
 
 /** Voice turns handed to the coding agent with each delegation: the newest ones within both caps. */
 const DELEGATION_CONTEXT_MAX_TURNS = 12;
@@ -143,6 +146,10 @@ export interface LiveSessionControllerOptions {
 	remoteAudio?: RemoteAudioEndpoints;
 	/** This machine's audio devices (default: the native audio backend's). */
 	hostDevices?: () => HostAudioDevices;
+	// scient(SA-LIVE-HOST-DELEGATION): begin - A host that owns its turns sends spoken requests itself.
+	/** Hands each spoken request to the host instead of starting a turn in `session`. */
+	delegate?: LiveDelegate;
+	// scient(SA-LIVE-HOST-DELEGATION): end
 }
 
 function clampLevel(level: number): number {
@@ -216,6 +223,10 @@ export class LiveSessionController {
 	readonly #voice: string | undefined;
 	readonly #instructionsTemplate: string;
 	readonly #sdpOffer: string | undefined;
+	// scient(SA-LIVE-HOST-DELEGATION): begin - A host that owns its turns sends spoken requests itself.
+	readonly #delegate: LiveDelegate | undefined;
+	readonly #hostTurn = new HostTurnGate();
+	// scient(SA-LIVE-HOST-DELEGATION): end
 
 	#transport: LiveTransport | undefined;
 	/** The custom server set by `live.endpoint`, resolved at start; unset uses {@link #provider}. */
@@ -320,6 +331,9 @@ export class LiveSessionController {
 		this.#requestedRoute = options.route;
 		this.#remoteAudio = options.remoteAudio ?? remoteAudioEndpoints;
 		this.#hostDevices = options.hostDevices ?? listHostAudioDevices;
+		// scient(SA-LIVE-HOST-DELEGATION): begin - A host that owns its turns sends spoken requests itself.
+		this.#delegate = options.delegate;
+		// scient(SA-LIVE-HOST-DELEGATION): end
 	}
 
 	/** The call's media route; undefined before it connects and with a caller-owned `sdpOffer` peer. */
@@ -411,6 +425,39 @@ export class LiveSessionController {
 			throw error;
 		}
 	}
+	// scient(SA-LIVE-HOST-DELEGATION): begin - A host that runs the delegated turn reports its progress and answer.
+
+	/**
+	 * Gives the voice model the host's account of a delegated request's turn: its progress, or with
+	 * `final` its answer, which ends the delegation. The host reports its turns in the order it was
+	 * sent the requests; a report with no request awaiting it is dropped. A report with no text says
+	 * nothing: its request keeps waiting for its answer.
+	 */
+	reportHostWork(text: string, final: boolean): void {
+		const report = text.trim();
+		if (!report) return;
+		const delegationId = this.#hostTurn.reported(final);
+		if (!delegationId) return;
+		const pending = this.#pendingDelegations.some(entry => entry.id === delegationId);
+		if (final && pending) {
+			this.#deliverFinal(delegationId, report, `host:${delegationId}`, "end");
+		} else if (final) {
+			// Moving the call's audio retired the request; its answer still reaches the voice.
+			this.#deliverUpdate(report, `host:${delegationId}`);
+		} else if (pending) {
+			for (const chunk of chunkLiveContext(report)) {
+				this.#queueSend(buildDelegationContextAppend(delegationId, chunk, "commentary"));
+			}
+		}
+		this.#noteActivity();
+	}
+
+	/** The pending delegation the session's answer belongs to: with a host, the one whose turn runs. */
+	#answerTarget(): { id: string; whileBusy: boolean } | undefined {
+		if (!this.#delegate) return this.#pendingDelegations.at(-1);
+		return this.#pendingDelegations.find(entry => entry.id === this.#hostTurn.current);
+	}
+	// scient(SA-LIVE-HOST-DELEGATION): end
 
 	/** Toggles microphone capture while leaving output and the session connected. */
 	toggleMute(): void {
@@ -899,6 +946,16 @@ export class LiveSessionController {
 			contextTurns: details.conversation.length,
 			whileBusy,
 		});
+		// scient(SA-LIVE-HOST-DELEGATION): begin - A host that owns its turns sends spoken requests itself.
+		if (this.#delegate) {
+			// The host runs the request as a turn of its own, which the gate waits for.
+			const pending = this.#pendingDelegations.at(-1);
+			if (pending) pending.whileBusy = false;
+			this.#hostTurn.expect(delegationId, request);
+			this.#delegate(request);
+			return;
+		}
+		// scient(SA-LIVE-HOST-DELEGATION): end
 		// No end-of-call message follows: the model sees the call's end before the next typed prompt,
 		// derived from the transcript at LLM conversion (`convertToLlm`), so it survives a crash or switch.
 		void this.#session
@@ -986,6 +1043,9 @@ export class LiveSessionController {
 
 	#handleSessionEvent(event: AgentSessionEvent): void {
 		if (event.type === "model_changed") this.#assertProviderAllowed();
+		// scient(SA-LIVE-HOST-DELEGATION): begin - A host that owns its turns sends spoken requests itself.
+		if (this.#hostTurn.blocks(event)) return;
+		// scient(SA-LIVE-HOST-DELEGATION): end
 		if (event.type === "tool_execution_start") {
 			this.#activeTools.set(event.toolCallId, { name: event.toolName, intent: event.intent });
 			this.#pushLiveState();
@@ -1024,7 +1084,9 @@ export class LiveSessionController {
 
 	/** An assistant message starts: it answers the newest pending delegation. */
 	#startAnswer(): void {
-		const newest = this.#pendingDelegations.at(-1)?.id;
+		// scient(SA-LIVE-HOST-DELEGATION): begin - With a host, the answer belongs to the request whose turn runs.
+		const newest = this.#answerTarget()?.id;
+		// scient(SA-LIVE-HOST-DELEGATION): end
 		const candidate = this.#candidate;
 		// The run moved on to a newer request, so the answer held for an older one is final.
 		if (candidate && newest !== undefined && newest !== candidate.delegationId) {
@@ -1059,7 +1121,9 @@ export class LiveSessionController {
 			}
 			return;
 		}
-		if (this.#pendingDelegations.at(-1) !== pending) {
+		// scient(SA-LIVE-HOST-DELEGATION): begin - With a host, the answer belongs to the request whose turn runs.
+		if (this.#answerTarget() !== pending) {
+			// scient(SA-LIVE-HOST-DELEGATION): end
 			// Newer requests arrived while this streamed; the run continues for them, so answer this one now.
 			this.#candidate = undefined;
 			this.#deliverFinal(pending.id, text, key, "early");
@@ -1080,7 +1144,9 @@ export class LiveSessionController {
 	}
 
 	#deliverAtEnd(messages: readonly AgentMessage[]): void {
-		const newest = this.#pendingDelegations.at(-1)?.id;
+		// scient(SA-LIVE-HOST-DELEGATION): begin - With a host, the answer belongs to the request whose turn runs.
+		const newest = this.#answerTarget()?.id;
+		// scient(SA-LIVE-HOST-DELEGATION): end
 		if (newest === undefined) return;
 		const candidate = this.#candidate;
 		this.#candidate = undefined;
