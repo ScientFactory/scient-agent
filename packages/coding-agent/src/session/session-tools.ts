@@ -1,3 +1,6 @@
+// scient(SA-CONTEXT): begin - Use the same service projection for notices, eval and rebuilds.
+import { commandServices } from "../scient/command-catalog";
+// scient(SA-CONTEXT): end
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
 	type Agent,
@@ -83,9 +86,11 @@ import { ToolAbortError, ToolError } from "../tools/tool-errors";
 import { checkToolInterception, formatInterceptionDenyReason } from "../tools/tool-interceptor";
 import {
 	isMountableAsToolCommand,
-	listUngroupedToolCommands,
+	// scient(SA-CONTEXT): begin - The service projection lists ungrouped commands.
+	// scient(SA-CONTEXT): end
 	mountedMCPCommands,
-	planToolCommandPromptDocs,
+	// scient(SA-CONTEXT): begin - The service projection plans command docs.
+	// scient(SA-CONTEXT): end
 	type ToolCommandState,
 	toolCommandDocsFor,
 	toolCommandEntries,
@@ -1180,7 +1185,11 @@ export class SessionTools {
 			evalPreludes: this.#host.evalPreludes(),
 			sessionAgents: this.#host.sessionAgents(),
 			// Eval-bound tools stay callable by name; their namespaces advertise them.
-			evalToolNames: this.getEvalBridgeToolNames().filter(name => !this.#evalBoundNames.has(name)),
+			// scient(SA-CONTEXT): begin - Service rows advertise their grouped commands and cover their wire aliases.
+			evalToolNames: commandServices(this.#toolCommands, this.#host.settings).evalToolNames(
+				this.getEvalBridgeToolNames().filter(name => !this.#evalBoundNames.has(name)),
+			),
+			// scient(SA-CONTEXT): end
 			perCallModelAdvertisement: getPerCallModelAdvertisement(
 				this.#host.settings,
 				this.#host.model(),
@@ -1207,12 +1216,16 @@ export class SessionTools {
 
 	/** The bounded mounted-MCP projection the route guidance renders: labels, command names, omission flag. */
 	#mountedMCPRouteSignature(): string {
-		const projection = projectMountedMCPToolCommandGuidance(
-			collectMountedMCPToolRoutes(this.#toolCommands ? listUngroupedToolCommands(this.#toolCommands) : []),
-		);
+		// scient(SA-CONTEXT): begin - Preserve the catalog and route snapshot when a trigger holds this surface.
+		const services = commandServices(this.#toolCommands, this.#host.settings);
+		const projection = projectMountedMCPToolCommandGuidance(collectMountedMCPToolRoutes(services.routes));
+		// scient(SA-CONTEXT): end
 		const commands = this.#toolCommands ? mountedMCPCommands(this.#toolCommands) : [];
 		return (
 			JSON.stringify({
+				// scient(SA-CONTEXT): begin - Refresh when a service row changes.
+				services: services.section,
+				// scient(SA-CONTEXT): end
 				mappings: projection.mappings.map(mapping => [mapping.label, mapping.path] as const),
 				hasOmittedMappings: projection.hasOmittedMappings,
 				commands: commands.map(command => [command.name, command.tree.size] as const),
@@ -2065,18 +2078,11 @@ export class SessionTools {
 	/** Mounted MCP commands the live route projection lists with their catalog summary. */
 	#routedSummaryToolCommandNames(): ReadonlySet<string> {
 		if (!this.#toolCommands) return new Set();
-		const docsPlan = planToolCommandPromptDocs(
-			this.#toolCommands,
-			cfgToolsCommandDocs.get(this.#host.settings),
-			cfgToolsCommandInline.get(this.#host.settings),
+		// scient(SA-CONTEXT): begin - Delivered service rows cover their actual mounted command names.
+		return commandServices(this.#toolCommands, this.#host.settings).summaryListedNames(tools =>
+			projectMountedMCPToolCommandGuidance(collectMountedMCPToolRoutes(tools)),
 		);
-		return new Set(
-			projectMountedMCPToolCommandGuidance(
-				collectMountedMCPToolRoutes(listUngroupedToolCommands(this.#toolCommands)),
-			)
-				.mappings.filter(mapping => docsPlan.catalog.has(mapping.name))
-				.map(mapping => mapping.name),
-		);
+		// scient(SA-CONTEXT): end
 	}
 
 	/**
@@ -3044,7 +3050,10 @@ export class SessionTools {
 		const summaries = new Map(
 			this.#toolCommands ? toolCommandEntries(this.#toolCommands).map(entry => [entry.name, entry.summary]) : [],
 		);
-		const added = addedNames.map(name => ({ name, summary: summaries.get(name) ?? "" }));
+		// scient(SA-CONTEXT): begin - Servers mounted late arrive as one service row each, like the base catalog.
+		const services = commandServices(this.#toolCommands, this.#host.settings, new Set(addedNames));
+		const added = services.remaining(addedNames.map(name => ({ name, summary: summaries.get(name) ?? "" })));
+		// scient(SA-CONTEXT): end
 		const removed = removedNames.map(name => ({ name }));
 		const docs = this.#toolCommands
 			? toolCommandDocsFor(
@@ -3058,7 +3067,9 @@ export class SessionTools {
 			notice: {
 				role: "custom",
 				customType: TOOL_COMMAND_MOUNT_NOTICE_MESSAGE_TYPE,
-				content: prompt.render(toolCommandMountNoticePrompt, { added, removed, docs }),
+				// scient(SA-CONTEXT): begin - The notice carries those rows.
+				content: services.notice(prompt.render(toolCommandMountNoticePrompt, { added, removed, docs })),
+				// scient(SA-CONTEXT): end
 				details: { added: addedNames, removed: removedNames },
 				attribution: "agent",
 				display: false,
