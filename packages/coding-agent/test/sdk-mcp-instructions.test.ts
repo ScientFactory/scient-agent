@@ -33,7 +33,10 @@ const MCP_TOOL_NAME = "mcp__instr_do_thing";
 const DO_THING_ROUTE = '- "do\\u0060thing" → `mcp__instr_do_thing`';
 const MCP_ROUTE_SECTION = "## MCP Tool Commands";
 const INSTRUCTIONS_SECTION = "## MCP Server Instructions";
-const CONTEXT_MODE_ROUTE = '- "ctx_execute" → `mcp__context_mode_ctx_execute`';
+// scient(SA-CONTEXT): begin - With read active, each MCP server is one service row instead of per-command routes.
+const DO_THING_ROW = "- instr (1 tool): mcp__instr_do_thing. Read help://services/instr.";
+const CONTEXT_MODE_ROW = "- context-mode (1 tool): mcp__context_mode_ctx_execute. Read help://services/context-mode.";
+// scient(SA-CONTEXT): end
 const CONTEXT_MODE_MCP_TOOL_NAME = "mcp__context_mode_ctx_execute";
 const USER_APPEND_MARKER = "USER_APPEND_SENTINEL_7d13f2: prefer Bun APIs over Node APIs.";
 
@@ -151,12 +154,14 @@ describe("createAgentSession MCP server instructions (deferred UI)", () => {
 	it("folds server instructions and routes into the prompt once deferred discovery connects", async () => {
 		await withSession({ hasUI: true }, async session => {
 			expect(promptOf(session)).not.toContain(SERVER_INSTRUCTIONS);
+			// scient(SA-CONTEXT): begin - The server arrives as one service row.
 			const prompt = await eventually(
 				() => promptOf(session),
-				text => text.includes(SERVER_INSTRUCTIONS) && text.includes(DO_THING_ROUTE),
+				text => text.includes(SERVER_INSTRUCTIONS) && text.includes(DO_THING_ROW),
 			);
 			expect(prompt).toContain(SERVER_INSTRUCTIONS);
-			expect(prompt).toContain(DO_THING_ROUTE);
+			expect(prompt).toContain(DO_THING_ROW);
+			// scient(SA-CONTEXT): end
 		});
 	}, 20_000);
 
@@ -173,22 +178,26 @@ describe("createAgentSession MCP server instructions (deferred UI)", () => {
 	it("renders a mounted Context Mode route when initialize omits instructions", async () => {
 		writeServers({ "context-mode": server(CONTEXT_MODE_NO_INSTRUCTIONS_MODE) });
 		await withSession({ hasUI: true }, async session => {
-			expect(promptOf(session)).not.toContain(CONTEXT_MODE_ROUTE);
+			// scient(SA-CONTEXT): begin - The server arrives as one service row, with no route section.
+			expect(promptOf(session)).not.toContain(CONTEXT_MODE_ROW);
 			const prompt = await eventually(
 				() => promptOf(session),
-				text => text.includes(CONTEXT_MODE_ROUTE),
+				text => text.includes(CONTEXT_MODE_ROW),
 			);
-			expect(prompt).toContain(CONTEXT_MODE_ROUTE);
+			expect(prompt).toContain(CONTEXT_MODE_ROW);
 			expect(session.getToolCommandEntries().map(entry => entry.name)).toContain(CONTEXT_MODE_MCP_TOOL_NAME);
 			expect(session.getActiveToolNames()).not.toContain(CONTEXT_MODE_MCP_TOOL_NAME);
-			expect(prompt.split(MCP_ROUTE_SECTION)).toHaveLength(2);
+			expect(prompt).not.toContain(MCP_ROUTE_SECTION);
+			// scient(SA-CONTEXT): end
 			expect(prompt).not.toContain(INSTRUCTIONS_SECTION);
 		});
 	}, 20_000);
 
 	it("bounds mounted route guidance deterministically and lists the live command inventory", async () => {
 		writeServers({ instr: server(BOUNDED_GUIDANCE_MODE) });
-		await withSession({ hasUI: true }, async session => {
+		// scient(SA-CONTEXT): begin - Upstream's bounded routes, which Scient keeps where no read serves service rows.
+		await withSession({ hasUI: true, toolNames: ["bash"] }, async session => {
+			// scient(SA-CONTEXT): end
 			const prompt = await eventually(
 				() => promptOf(session),
 				text => text.includes(SERVER_INSTRUCTIONS) && text.includes(MCP_ROUTE_SECTION),
@@ -220,7 +229,9 @@ describe("createAgentSession MCP server instructions (deferred UI)", () => {
 			name: "docs overflowing the cap fall back to one route line with the summary",
 			mode: [OVERSIZED_SCHEMA_MODE],
 			heading: false,
-			route: `${DO_THING_ROUTE} — Fixture tool returning a deterministic sentinel.`,
+			// scient(SA-CONTEXT): begin - A command the docs cap moves to the catalog joins its server's row.
+			route: DO_THING_ROW,
+			// scient(SA-CONTEXT): end
 		},
 	])(
 		"inline command docs: $name",
