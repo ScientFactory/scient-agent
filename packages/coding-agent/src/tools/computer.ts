@@ -222,7 +222,9 @@ export function createComputerPrelude(
 				isActEnabled(session),
 			);
 		},
-		inlineDocumentation: true,
+		// scient(SA-CONTEXT): begin - Serve the full manual through help when read is active.
+		inlineDocumentation: false,
+		// scient(SA-CONTEXT): end
 		javascript: computerPreludeAssets.javascript,
 		python: computerPreludeAssets.python,
 		exports: ["computer"],

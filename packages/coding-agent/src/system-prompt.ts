@@ -28,6 +28,9 @@ import { expandAtImports } from "./discovery/at-imports";
 import type { EvalPreludeDefinition } from "./eval/preludes";
 import { renderSkillDescriptions } from "./extensibility/skill-descriptions";
 import { isSkillListed, loadSkills, type Skill } from "./extensibility/skills";
+// scient(SA-CONTEXT): begin - Bound the skill list by listing plugin skills by plugin.
+import { collapseExternalSkills } from "./scient/skill-listing";
+// scient(SA-CONTEXT): end
 import { InternalUrlRouter } from "./internal-urls/router";
 import type { SchemeHost } from "./internal-urls/types";
 import activeRepoContextTemplate from "./prompts/system/active-repo-context.md" with { type: "text" };
@@ -1090,9 +1093,11 @@ export async function buildSystemPrompt(options: BuildSystemPromptOptions = {}):
 		agentMessaging,
 		mcpUriAccess,
 	};
-	const filteredSkills = renderSkillDescriptions(
-		hasSkillReader ? skills.filter(skill => isSkillListed(skill, hiddenSkills)) : [],
+	// scient(SA-CONTEXT): begin - Past a byte budget, plugin skills list as one row per plugin, names only.
+	const filteredSkills = collapseExternalSkills(
+		renderSkillDescriptions(hasSkillReader ? skills.filter(skill => isSkillListed(skill, hiddenSkills)) : []),
 	);
+	// scient(SA-CONTEXT): end
 
 	const effectiveSystemPromptCustomization = dedupePromptSource(systemPromptCustomization, [
 		resolvedCustomPrompt,
