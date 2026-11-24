@@ -54,6 +54,9 @@ import type {
 	MCPSseServerConfig,
 } from "../../mcp/types";
 import { shortenPath } from "../../utils/render-utils";
+// scient(SA-CODEX-PLUGINS): begin - server-bound sign-ins.
+import { isMcpOAuthServerCredentialId, mcpOAuthServerCredentialId, withTrustedMcpAuth } from "../../mcp/oauth-flow";
+// scient(SA-CODEX-PLUGINS): end
 import { copyToClipboard } from "../../utils/clipboard";
 import { openPath } from "../../utils/open";
 import { MCPAddWizard } from "../../ui/overlays/panels/mcp-add-wizard";
@@ -580,10 +583,12 @@ export class MCPCommandController {
 		}
 	}
 
-	async #syncManagerConnection(name: string, config: MCPServerConfig): Promise<void> {
+	// scient(SA-CODEX-PLUGINS): begin - Keep the imported definition and its source together.
+	async #syncManagerConnection(name: string, config: MCPServerConfig, source?: SourceMeta): Promise<void> {
 		const manager = this.#ctx.mcpManager;
 		if (!manager || manager.getConnectionStatus(name) !== "disconnected") return;
-		await manager.connectServers({ [name]: config }, {});
+		await manager.connectServers({ [name]: config }, source ? { [name]: source } : {});
+	// scient(SA-CODEX-PLUGINS): end
 		if (manager.getConnectionStatus(name) === "connected") {
 			await this.#ctx.session.refreshMCPTools(manager.getTools());
 		}
@@ -834,12 +839,18 @@ export class MCPCommandController {
 			this.#ctx.presentCommandOutput(() => mcpTestHintBlock(hint));
 			hintShown = true;
 
+			// scient(SA-CODEX-PLUGINS): begin - Only a discovered definition can carry the imported credential binding.
+			const testSource = found.discovered ? this.#ctx.mcpManager?.getSource(name) : undefined;
+			const testConfig = withTrustedMcpAuth(name, config, testSource?.provider);
+			// scient(SA-CODEX-PLUGINS): end
 			let manager = this.#ctx.mcpManager;
 			if (!manager) {
 				manager = new MCPManager(getProjectDir());
 				manager.setAuthStorage(this.#ctx.session.modelRegistry.authStorage);
 			}
-			const resolvedConfig = await manager.prepareConfig(config);
+			// scient(SA-CODEX-PLUGINS): begin - Keep the imported definition and its source together.
+			const resolvedConfig = await manager.prepareConfig(testConfig);
+			// scient(SA-CODEX-PLUGINS): end
 			// Live: a test answered from the host's store would pass for a server that is down.
 			connection = await connectToServer(name, resolvedConfig, { signal: abortController.signal, live: true });
 			const tools = await listTools(connection, { signal: abortController.signal });
@@ -855,7 +866,9 @@ export class MCPCommandController {
 				lines.push("", "  Available tools:", ...tools.map(tool => `    • ${tool.name}`));
 			}
 			lines.push("");
-			await this.#syncManagerConnection(name, config);
+			// scient(SA-CODEX-PLUGINS): begin - the tested definition, with the source it was tested under.
+			await this.#syncManagerConnection(name, testConfig, testSource);
+			// scient(SA-CODEX-PLUGINS): end
 			this.#showLines(lines);
 		} catch (error) {
 			if (abortController.signal.aborted || (error instanceof Error && error.name === "AbortError")) {
@@ -889,7 +902,9 @@ export class MCPCommandController {
 		const dropped = this.#ctx.mcpManager?.getBuiltinDrops().get(name);
 		const found = await this.#findServer(name);
 		let scopeSuffix = "";
-		if (found) {
+		// scient(SA-CODEX-PLUGINS): begin - An imported definition does not live in the lookup's diagnostic file.
+		if (found && !found.discovered) {
+			// scient(SA-CODEX-PLUGINS): end
 			if ((found.config.enabled ?? true) === enabled && !(enabled && dropped)) return showAlready();
 			await updateMCPServer(found.filePath, name, { ...found.config, enabled });
 			scopeSuffix = ` (${found.scope} config)`;
@@ -939,6 +954,24 @@ export class MCPCommandController {
 		const { config } = found;
 		const auth = config.auth;
 		const authStorage = this.#ctx.session.modelRegistry.authStorage;
+		// scient(SA-CODEX-PLUGINS): begin - a server bound to its own sign-in signs out of that one alone: no
+		// other server's url-keyed sign-in goes with it, and its definition lives in no config file to rewrite.
+		if (isMcpOAuthServerCredentialId(auth?.credentialId)) {
+			// Only a discovered server holds its own sign-in, under the id its name and URL give.
+			const own =
+				found.discovered &&
+				(found.config.type === "http" || found.config.type === "sse") &&
+				auth?.credentialId === mcpOAuthServerCredentialId(name, found.config.url);
+			if (!own) {
+				this.#ctx.showError(`Server "${name}" names a sign-in that belongs to another server.`);
+				return;
+			}
+			await removeManagedMcpOAuthCredential(authStorage, auth?.credentialId);
+			await this.reloadServers();
+			this.#note("success", `Cleared auth for "${name}".`);
+			return;
+		}
+		// scient(SA-CODEX-PLUGINS): end
 		if (auth?.type === "oauth") await removeManagedMcpOAuthCredential(authStorage, auth.credentialId);
 		// Also drop this profile's url-keyed binding so the server is signed out even without an auth block.
 		// Runtime discovery expands `${...}` URL values before MCPManager looks up the deterministic credential
@@ -970,7 +1003,21 @@ export class MCPCommandController {
 		options: { silent?: boolean; reload?: boolean; authChallenge?: MCPAuthChallenge } = {},
 	): Promise<MCPServerConfig | undefined> {
 		try {
-			const found = await this.#findServer(name);
+			// scient(SA-CODEX-PLUGINS): begin - a challenge from a live imported server is answered for that live
+			// definition, never a same-named config-file entry.
+			const live =
+				options.authChallenge !== undefined && this.#ctx.mcpManager?.getSource(name)?.provider === "codex-plugins"
+					? this.#ctx.mcpManager.getServerConfig(name)
+					: undefined;
+			const found = live
+				? {
+						filePath: getMCPConfigPath("user", getProjectDir()),
+						scope: "user" as const,
+						config: live,
+						discovered: true,
+					}
+				: await this.#findServer(name);
+			// scient(SA-CODEX-PLUGINS): end
 			if (!found) {
 				if (!options.silent) this.#ctx.showError(`Server "${name}" not found.`);
 				return;
