@@ -47,6 +47,9 @@ import {
 	refreshStoredManagedMcpOAuthCredential,
 } from "./oauth-credentials";
 import type { MCPStoredOAuthCredential } from "./oauth-flow";
+// scient(SA-CODEX-PLUGINS): begin - Validate retained MCP links against live catalogs during sign-in pickup.
+import { withMcpCatalogPolicy } from "../scient/mcp-sign-in-pickup";
+// scient(SA-CODEX-PLUGINS): end
 import type { McpConnectionStatusEvent } from "./startup-events";
 import { resolveMCPStartupTimeoutMs } from "./timeout";
 
@@ -1063,6 +1066,9 @@ export class MCPManager implements MCPManagerApi {
 		onStatus?: (event: McpConnectionStatusEvent) => void,
 		startupTimeoutMs?: number,
 		startup?: boolean,
+		// scient(SA-CODEX-PLUGINS): begin - one-shot host status asks each server directly.
+		probe?: { live: true },
+		// scient(SA-CODEX-PLUGINS): end
 	): Promise<MCPLoadResult> {
 		const notify = (event: McpConnectionStatusEvent) => {
 			onStatus?.(event);
@@ -1133,7 +1139,9 @@ export class MCPManager implements MCPManagerApi {
 			// Resolve auth config before connecting, but do so per-server in parallel.
 			const connectionPromise = (async () => {
 				const resolvedConfig = await this.#resolveAuthConfig(config, { signal: connectSignal });
-				return this.#connect(name, config, resolvedConfig, scope);
+				// scient(SA-CODEX-PLUGINS): begin - bypass the catalog on a host status probe.
+				return this.#connect(name, config, resolvedConfig, scope, probe?.live);
+				// scient(SA-CODEX-PLUGINS): end
 			})().then(
 				async connection => {
 					// Store original config (without resolved tokens) to keep
@@ -1252,7 +1260,10 @@ export class MCPManager implements MCPManagerApi {
 
 		if (connectionTasks.length > 0) {
 			const initialLoads = Promise.allSettled(connectionTasks.map(task => task.tracked.promise));
-			const windowMs = resolveMCPStartupTimeoutMs(startupTimeoutMs);
+			// scient(SA-CODEX-PLUGINS): begin - the host status window also bounds servers configured to wait indefinitely.
+			const windowMs =
+				probe && startupTimeoutMs !== undefined ? startupTimeoutMs : resolveMCPStartupTimeoutMs(startupTimeoutMs);
+			// scient(SA-CODEX-PLUGINS): end
 			if (windowMs === 0) await initialLoads;
 			else await Promise.race([initialLoads, Bun.sleep(windowMs)]);
 
@@ -2069,7 +2080,9 @@ export class MCPManager implements MCPManagerApi {
 	 */
 	async reconnectServer(
 		name: string,
-		options?: MCPReconnectOptions & { manual?: boolean },
+		// scient(SA-CODEX-PLUGINS): begin - external sign-in validates its tools on the new credentials.
+		options?: MCPReconnectOptions & { manual?: boolean; live?: boolean },
+		// scient(SA-CODEX-PLUGINS): end
 	): Promise<MCPServerConnection | null> {
 		const pending = this.#pendingReconnections.get(name);
 		if (pending) return pending;
@@ -2084,7 +2097,9 @@ export class MCPManager implements MCPManagerApi {
 
 	async #doReconnect(
 		name: string,
-		options: MCPReconnectOptions & { manual?: boolean },
+		// scient(SA-CODEX-PLUGINS): begin - preserve the live catalog request through reconnect.
+		options: MCPReconnectOptions & { manual?: boolean; live?: boolean },
+		// scient(SA-CODEX-PLUGINS): end
 	): Promise<MCPServerConnection | null> {
 		const connection = this.#connections.get(name);
 		let config = connection?.config ?? this.#serverConfigs.get(name);
@@ -2124,7 +2139,9 @@ export class MCPManager implements MCPManagerApi {
 				await this.#relinkServer(name, connection, config, options);
 				live = connection;
 			} else {
-				live = await this.#connectAndWireServer(name, config, source, reconnectEpoch);
+				// scient(SA-CODEX-PLUGINS): begin - a newly signed-in server supplies its own tools.
+				live = await this.#connectAndWireServer(name, config, source, reconnectEpoch, options.live);
+				// scient(SA-CODEX-PLUGINS): end
 			}
 			logger.debug("MCP reconnected", { path: `mcp:${name}`, tools: live.tools?.length ?? 0 });
 			this.#emitConnectionStatus({ type: "connected", serverName: name });
@@ -2152,7 +2169,9 @@ export class MCPManager implements MCPManagerApi {
 		name: string,
 		connection: HostedMCPConnection,
 		config: MCPServerConfig,
-		options: MCPReconnectOptions & { manual?: boolean },
+		// scient(SA-CODEX-PLUGINS): begin - preserve the live catalog request through reconnect.
+		options: MCPReconnectOptions & { manual?: boolean; live?: boolean },
+		// scient(SA-CODEX-PLUGINS): end
 	): Promise<void> {
 		this.#ready.delete(name);
 		const signal = this.#serverScopes.get(name)?.signal ?? this.#connectAbort.signal;
@@ -2170,7 +2189,9 @@ export class MCPManager implements MCPManagerApi {
 		} else if (options.manual || (options.staleSession && link.status?.era === "legacy")) {
 			await link.restart();
 		}
-		await this.#reloadServer(name, connection, signal);
+		// scient(SA-CODEX-PLUGINS): begin - revalidate a retained attachment under its new credentials.
+		await withMcpCatalogPolicy(connection, options.live, () => this.#reloadServer(name, connection, signal));
+		// scient(SA-CODEX-PLUGINS): end
 	}
 
 	/**
@@ -2223,9 +2244,15 @@ export class MCPManager implements MCPManagerApi {
 		config: MCPServerConfig,
 		resolvedConfig: MCPServerConfig,
 		scope: ServerScope,
+		// scient(SA-CODEX-PLUGINS): begin - use the upstream live discovery and listing policy for this connection.
+		live?: boolean,
+		// scient(SA-CODEX-PLUGINS): end
 	): Promise<HostedMCPConnection> {
 		return connectToServer(name, resolvedConfig, {
 			signal: scope.signal,
+			// scient(SA-CODEX-PLUGINS): begin - forward the live catalog policy to the client.
+			live,
+			// scient(SA-CODEX-PLUGINS): end
 			cwd: this.cwd,
 			instance: this.#owner,
 			idleMs: this.idleMs,
@@ -2304,11 +2331,16 @@ export class MCPManager implements MCPManagerApi {
 		config: MCPServerConfig,
 		source: SourceMeta | undefined,
 		reconnectEpoch: number,
+		// scient(SA-CODEX-PLUGINS): begin - a fresh pickup also bypasses the host catalog.
+		live?: boolean,
+		// scient(SA-CODEX-PLUGINS): end
 	): Promise<MCPServerConnection> {
 		// Opened before resolving credentials: a disconnect during that wait must abort this connect too.
 		const scope = this.#beginConnect(name);
 		const resolvedConfig = await this.#resolveAuthConfig(config, { signal: scope.signal });
-		const connection = await this.#connect(name, config, resolvedConfig, scope);
+		// scient(SA-CODEX-PLUGINS): begin - reconnect using live discovery if sign-in changed.
+		const connection = await this.#connect(name, config, resolvedConfig, scope, live);
+		// scient(SA-CODEX-PLUGINS): end
 
 		connection.config = config;
 		if (source) connection._source = source;
@@ -2325,6 +2357,9 @@ export class MCPManager implements MCPManagerApi {
 		this.#wireLink(name, connection);
 		try {
 			const serverTools = await listTools(connection, { signal: scope.signal });
+			// scient(SA-CODEX-PLUGINS): begin - resume normal catalog policy after validating the sign-in.
+			if (live) connection.live = undefined;
+			// scient(SA-CODEX-PLUGINS): end
 			this.#publishServerTools(name, connection, serverTools);
 			this.#notifyOwnerToolsChanged().catch(error => logger.debug("MCP tools-changed handler failed", { error }));
 			void this.#loadServerResourcesAndPrompts(name, connection);
