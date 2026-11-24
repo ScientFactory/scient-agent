@@ -560,6 +560,32 @@
 			"verification": [
 				"bun --cwd=packages/coding-agent test test/scient/codex-plugins.test.ts test/scient/codex-plugins-oauth.test.ts test/scient/mcp-host-command.test.ts"
 			]
+		},
+		"SA-HINT-STORE": {
+			"status": "upstreamed",
+			"contract": "Concurrent first opens of the skill hint cache serialize WAL initialization so neither session loses its cache to SQLITE_BUSY. This backports Oh My Pi commit 6756add71f5e93755993ecf6bfb89694d83c2626. Drop the hook when aligning to 19.2.1 or later.",
+			"disposition": "Oh My Pi v19.2.1 carries 6756add71f5e, serializing SQLite WAL initialization and improving the concurrent child-process test."
+		},
+		"SA-DAEMON-OPEN-LEASE": {
+			"status": "upstreamed",
+			"contract": "A daemon client whose connection closes while its open is still waiting for the unit to be created (its own creation or another client's) does not leave the unit pinned: the lease taken after disconnected() already ran is dropped as disconnected() would drop it, with the reconnect grace and the module's released() hook, and the closed connection keeps no lease record. Offered to Oh My Pi as can1357/oh-my-pi#20263. At the next alignment, retire this contract as upstreamed if Oh My Pi merged that fix, or replace it with Oh My Pi's own fix if it fixed this differently.",
+			"disposition": "Oh My Pi v19.2.1 carries 758714ee5618 from PR #20263. It releases acquisitions that complete after a client has closed."
+		},
+		"SA-LSP-ACQUIRE-DISCONNECT": {
+			"status": "upstreamed",
+			"contract": "A client that disconnects while an LSP acquire resolves its working directory leaves the first free instance key available for the next client. Offered to Oh My Pi as https://github.com/can1357/oh-my-pi/pull/20277. At the next alignment, retire this contract as upstreamed if Oh My Pi merged the fix, or replace it with Oh My Pi's own fix if it fixed this differently.",
+			"disposition": "Oh My Pi v19.2.1 carries 094eec3c64 from PR #20277. A closed connection releases a tentative acquisition and the next client can take the free key."
+		},
+		"SA-DAEMON-REJOIN": {
+			"status": "active",
+			"contract": "Oh My Pi's daemon test \"a client reconnecting within the grace adopts the same process\" reopens the unit only after describe shows the daemon dropped the closed connection's lease, as the grace test above it waits. The harness's close() settles when the client socket closes, before the daemon handles the close, so the open could be counted beside the stale lease (leases 2), which failed Scient's main on 2026-11-22. Test-only; the daemon's connection-bound lease accounting is unchanged. This inherited flake needs an upstream fix.",
+			"owned": [],
+			"upstream": [
+				"packages/coding-agent/test/daemon/unit-lifecycle.test.ts"
+			],
+			"verification": [
+				"bun --cwd=packages/coding-agent test test/daemon/unit-lifecycle.test.ts"
+			]
 		}
 	}
 }
