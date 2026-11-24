@@ -914,7 +914,9 @@ export class MCPCommandController {
 		const found = await this.#findServer(name);
 		let scopeSuffix = "";
 		// The entry's own `enabled: true` does not outrank its `platforms`; only the user allowlist does.
-		if (found && !(enabled && dropped?.kind === "platform")) {
+		// scient(SA-CODEX-PLUGINS): begin - An imported definition does not live in the lookup's diagnostic file.
+		if (found && !found.discovered && !(enabled && dropped?.kind === "platform")) {
+			// scient(SA-CODEX-PLUGINS): end
 			// An earlier `/mcp enable` past `platforms` left an allowlist entry that outranks `enabled: false`;
 			// drop it first so the disable sticks, including for a config already stuck in that state.
 			let forced = false;
@@ -981,7 +983,9 @@ export class MCPCommandController {
 				? await removeManagedMcpOAuthCredentials(authStorage, mcpOAuthCredentialIdsForServerUrl(config.url))
 				: false;
 
-		if (found.discovered && auth?.type !== "oauth") {
+		// scient(SA-CODEX-PLUGINS): begin - Discovered plugin servers never write back into user mcp.json on unauth.
+		if (found.discovered) {
+			// scient(SA-CODEX-PLUGINS): end
 			if (!removedUrlKeyedCredential) {
 				this.#note("muted", `No stored OAuth auth to remove for "${name}".`);
 				return;
