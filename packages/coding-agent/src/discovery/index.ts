@@ -35,6 +35,9 @@ import "./omp-plugins";
 import "./skillshare";
 import "./ssh";
 import "./ssh-config";
+// scient(SA-CODEX-PLUGINS): begin - Installed, enabled Codex plugins.
+import "../scient/codex-plugins";
+// scient(SA-CODEX-PLUGINS): end
 
 // Re-export the main API from capability registry
 export {
