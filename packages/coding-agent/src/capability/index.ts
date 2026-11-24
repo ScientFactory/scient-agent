@@ -63,6 +63,11 @@ const FOREIGN_USER_PROVIDERS: Record<string, true> = {
 	codex: true,
 	claude: true,
 	"claude-plugins": true,
+	// scient(SA-DISCOVERY): end
+	// scient(SA-CODEX-PLUGINS): begin - Installed Codex plugins are opt-in like Claude's.
+	"codex-plugins": true,
+	// scient(SA-CODEX-PLUGINS): end
+	// scient(SA-DISCOVERY): begin - Other legacy foreign source IDs remain opt-in.
 	gemini: true,
 	opencode: true,
 	windsurf: true,
