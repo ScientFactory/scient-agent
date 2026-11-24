@@ -898,9 +898,12 @@ export async function reauthorizeMcpServer(
 	// applies it now.
 	const hadClientBearerHeader = hasMcpAuthorizationHeader(found.config);
 	const urlKeyedId = serverUrl ? mcpOAuthCredentialId(serverUrl) : undefined;
+	// scient(SA-CODEX-PLUGINS): begin - Discovered plugin servers never write back into the user's mcp.json.
 	const shouldPersist =
+		found.discovered !== true &&
 		found.sessionOwned !== true &&
 		(currentAuth !== undefined || hadClientBearerHeader || oauthResult.credentialId !== urlKeyedId);
+	// scient(SA-CODEX-PLUGINS): end
 	const updatedConfig = shouldPersist
 		? // Strip the client-supplied auth surface (an `Authorization` header
 			// would both leak the bearer into the file and disable the url-keyed

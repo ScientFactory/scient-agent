@@ -37,6 +37,9 @@ import type {
 	StoredAuthCredential,
 	StoredCredentialBlock,
 } from "./types";
+// scient(SA-CODEX-PLUGINS): begin - One-time migration of legacy server-bound MCP OAuth rows.
+import { migrateServerBoundMcpOAuthCredentials } from "../scient/mcp-oauth-migration";
+// scient(SA-CODEX-PLUGINS): end
 import type { OAuthCredentials } from "../registry/oauth/types";
 import type { Provider } from "../types";
 import type {
@@ -724,6 +727,9 @@ export class SqliteAuthCredentialStore implements AuthCredentialStore {
 		);
 		if (preservedPath) store.salvageQuarantinedCredentials(preservedPath);
 		await store.unlock(options);
+		// scient(SA-CODEX-PLUGINS): begin - Migrate legacy server-bound Codex plugin OAuth rows to URL keys once on open.
+		await migrateServerBoundMcpOAuthCredentials(store, store.#db);
+		// scient(SA-CODEX-PLUGINS): end
 		return store;
 	}
 
