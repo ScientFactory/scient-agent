@@ -977,7 +977,9 @@ export class MCPCommandController {
 				? await removeManagedMcpOAuthCredentials(authStorage, mcpOAuthCredentialIdsForServerUrl(config.url))
 				: false;
 
-		if (found.discovered && auth?.type !== "oauth") {
+		// scient(SA-CODEX-PLUGINS): begin - Discovered plugin servers never write back into user mcp.json on unauth.
+		if (found.discovered) {
+			// scient(SA-CODEX-PLUGINS): end
 			if (!removedUrlKeyedCredential) {
 				this.#note("muted", `No stored OAuth auth to remove for "${name}".`);
 				return;
