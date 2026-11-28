@@ -1,6 +1,13 @@
 # Changelog
 
 ## [Unreleased]
+<!-- scient(SA-ANTHROPIC-COMPACTION-FIT): begin - Record the native compaction fallback fix. -->
+
+### Fixed
+
+- Use fallback compaction when the history is too large for Anthropic native compaction ([#92](https://github.com/ScientFactory/scient-agent/issues/92)).
+
+<!-- scient(SA-ANTHROPIC-COMPACTION-FIT): end -->
 
 ## [19.4.2] - 2026-12-03
 
