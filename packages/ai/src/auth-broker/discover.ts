@@ -31,6 +31,9 @@ import {
 } from "../auth-storage";
 import type { CredentialEncryption } from "../auth/sqlite-credential-store";
 import * as AIError from "../error";
+// scient(SA-AUTH-BROKER-UNIX): begin - keep Unix broker credentials with their endpoint.
+import { unixBrokerCredentials } from "../scient/auth-broker-unix";
+// scient(SA-AUTH-BROKER-UNIX): end
 import { AuthBrokerClient, type FetchSnapshotResult } from "./client";
 import { HybridAuthCredentialStore } from "./hybrid-store";
 import { type AuthBrokerAccountPool, type AuthBrokerProviderPool, RemoteAuthCredentialStore } from "./remote-store";
@@ -40,6 +43,9 @@ import { DEFAULT_SNAPSHOT_CACHE_TTL_MS, type SnapshotResponse } from "./types";
 export interface AuthBrokerClientConfig {
 	url: string;
 	token: string;
+	// scient(SA-AUTH-BROKER-UNIX): begin - the managed dev default shares only ChatGPT.
+	sharedProvider?: "openai-codex";
+	// scient(SA-AUTH-BROKER-UNIX): end
 }
 
 /** Values from one already-loaded main config, before environment and command resolution. */
@@ -58,6 +64,9 @@ interface AuthSettingsSource {
 }
 
 export interface ResolveAuthBrokerConfigOptions extends AuthSettingsSource {
+	// scient(SA-AUTH-BROKER-UNIX): begin - a host default never overrides explicit settings.
+	devChatGptBrokerUrl?: string;
+	// scient(SA-AUTH-BROKER-UNIX): end
 	configValueResolver?: (config: string) => Promise<string | undefined>;
 }
 
@@ -500,12 +509,17 @@ function initialSnapshotRetriesSpent(lastError: AIError.AuthBrokerError): AIErro
 export function resolveAuthBrokerConfig(
 	options: ResolveAuthBrokerConfigOptions = {},
 ): Promise<AuthBrokerClientConfig | null> {
-	return resolveBrokerConfig(authSettingsReader(options), options.configValueResolver);
+	// scient(SA-AUTH-BROKER-UNIX): begin - Keep the managed default separate from an explicit broker.
+	return resolveBrokerConfig(authSettingsReader(options), options.configValueResolver, options.devChatGptBrokerUrl);
+	// scient(SA-AUTH-BROKER-UNIX): end
 }
 
 async function resolveBrokerConfig(
 	readConfig: ReadAuthSettings,
 	resolveConfig = defaultResolveConfigValue,
+	// scient(SA-AUTH-BROKER-UNIX): begin - accept the host default as a separate source.
+	devChatGptBrokerUrl?: string,
+	// scient(SA-AUTH-BROKER-UNIX): end
 ): Promise<AuthBrokerClientConfig | null> {
 	let url = process.env.SCIENT_AGENT_AUTH_BROKER_URL;
 	let token = process.env.SCIENT_AGENT_AUTH_BROKER_TOKEN;
@@ -513,6 +527,18 @@ async function resolveBrokerConfig(
 		const { url: configured } = await readConfig();
 		if (configured) url = await resolveConfig(configured);
 	}
+	// scient(SA-AUTH-BROKER-UNIX): begin - host discovery never overrides an explicit broker.
+	const explicitUnix = await unixBrokerCredentials(url);
+	if (explicitUnix) return explicitUnix;
+	if (!url) {
+		const hostUrl = devChatGptBrokerUrl ?? process.env.SCIENT_AGENT_DEV_CHATGPT_BROKER_URL;
+		const devBroker = await unixBrokerCredentials(hostUrl).catch((error: unknown) => {
+			logger.warn("Shared dev ChatGPT broker is unavailable; using local sign-ins", { error: String(error) });
+			return null;
+		});
+		if (devBroker) return { ...devBroker, sharedProvider: "openai-codex" };
+	}
+	// scient(SA-AUTH-BROKER-UNIX): end
 	if (!url) return null;
 
 	if (!token) {
@@ -586,7 +612,16 @@ async function openCredentialStore(
 							path: cachePath,
 							token: brokerConfig.token,
 							url: brokerConfig.url,
-							snapshot,
+							// scient(SA-AUTH-BROKER-UNIX): begin - do not persist unrelated broker credentials in a dev app.
+							snapshot: brokerConfig.sharedProvider
+								? {
+										...snapshot,
+										credentials: snapshot.credentials.filter(
+											row => row.provider === brokerConfig.sharedProvider,
+										),
+									}
+								: snapshot,
+							// scient(SA-AUTH-BROKER-UNIX): end
 						});
 					}
 				: undefined;
@@ -613,10 +648,18 @@ async function openCredentialStore(
 			try {
 				initialSnapshot = await fetchInitialSnapshot(client, {
 					url: brokerConfig.url,
-					retry: options.retryUnreachableBroker === true,
+					// scient(SA-AUTH-BROKER-UNIX): begin - Keep the managed default separate from an explicit broker.
+					retry: !brokerConfig.sharedProvider && options.retryUnreachableBroker === true,
+					// scient(SA-AUTH-BROKER-UNIX): end
 					onRetry: options.onBrokerRetry,
 				});
 			} catch (error) {
+				// scient(SA-AUTH-BROKER-UNIX): begin - an unavailable host default falls back to local credentials.
+				if (brokerConfig.sharedProvider) {
+					logger.warn("Shared dev ChatGPT broker could not connect; using local sign-ins", { error: String(error) });
+					return openAuthCredentialStore({ ...options, brokerConfig: null });
+				}
+				// scient(SA-AUTH-BROKER-UNIX): end
 				if (!(error instanceof AIError.AuthBrokerError)) throw error;
 				throw new AuthBrokerStartupError(brokerConfig.url, error);
 			}
@@ -636,7 +679,9 @@ async function openCredentialStore(
 			accountPool,
 		});
 		return {
-			store: new HybridAuthCredentialStore({ broker, local }),
+			// scient(SA-AUTH-BROKER-UNIX): begin - non-ChatGPT provider credentials stay with their own app.
+			store: new HybridAuthCredentialStore({ broker, local, sharedProvider: brokerConfig.sharedProvider }),
+			// scient(SA-AUTH-BROKER-UNIX): end
 			sourceLabel: options.sourceLabel ?? `broker ${brokerConfig.url}`,
 		};
 	}
@@ -688,7 +733,9 @@ export async function discoverAuthStorageWithConfig(
 ): Promise<{ storage: AuthStorage; brokerConfig: AuthBrokerClientConfig | null }> {
 	const agentDir = options.agentDir ?? getAgentDir();
 	const readConfig = authSettingsReader({ agentDir, persistedSettings: options.persistedSettings });
-	const brokerConfig = await resolveBrokerConfig(readConfig, options.configValueResolver);
+	// scient(SA-AUTH-BROKER-UNIX): begin - Keep the managed default separate from an explicit broker.
+	const brokerConfig = await resolveBrokerConfig(readConfig, options.configValueResolver, options.devChatGptBrokerUrl);
+	// scient(SA-AUTH-BROKER-UNIX): end
 	const { accountPolicies, defaultReservePct } = await resolveAccountPolicies(
 		readConfig,
 		options.accountPolicies,

@@ -253,7 +253,11 @@ export interface AuthCredentialStore
 		Partial<CredentialBlockStore>,
 		Partial<CredentialRefreshLeaseStore>,
 		Partial<UsageLedgerStore>,
-		Partial<CredentialUpstream> {}
+		// scient(SA-AUTH-BROKER-UNIX): begin - a hybrid store knows the actual owner of a provider.
+		Partial<CredentialUpstream> {
+	holdsProviderOnBroker?(provider: string): boolean;
+}
+// scient(SA-AUTH-BROKER-UNIX): end
 
 /** Narrow stores that can durably lease the specified credential. */
 export function hasRefreshLeases(
