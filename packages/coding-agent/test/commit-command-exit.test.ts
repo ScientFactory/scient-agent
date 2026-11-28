@@ -4,7 +4,7 @@ import * as commitModule from "@oh-my-pi/pi-coding-agent/commit";
 import * as themeService from "../src/ui/theme/service";
 import { postmortem } from "@oh-my-pi/pi-utils";
 
-describe("omp commit command lifecycle (issue #1041)", () => {
+describe("scient-agent commit command lifecycle (issue #1041)", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
 	});

@@ -496,9 +496,9 @@ describe("ProcessTerminalInput input, resize, title and mouse", () => {
 		const h = setup();
 		void h.input.start();
 		h.writes.length = 0;
-		h.input.setTitle("omp\x1b]evil\x07 — work");
+		h.input.setTitle("Scient Agent\x1b]evil\x07 — work");
 		h.input.setTitle("next");
-		expect(h.writes).toEqual(["\x1b[22;0t\x1b]0;omp]evil — work\x07", "\x1b]0;next\x07"]);
+		expect(h.writes).toEqual(["\x1b[22;0t\x1b]0;Scient Agent]evil — work\x07", "\x1b]0;next\x07"]);
 		await h.input.stop();
 		expect(h.out()).toContain("\x1b[23;0t");
 	});

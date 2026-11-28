@@ -100,7 +100,7 @@ describe("MCP catalog-change after connect", () => {
 				command: process.execPath,
 				_source: {
 					provider: "native",
-					providerName: "OMP",
+					providerName: "Scient Agent",
 					level: "user",
 					path: workDir,
 				},

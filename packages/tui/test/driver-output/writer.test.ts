@@ -39,11 +39,11 @@ describe("history", () => {
 	});
 
 	it("leaves the shell's lines above the viewport", () => {
-		const vt = new Vt({ rows: 6, shell: ["$ omp"] });
+		const vt = new Vt({ rows: 6, shell: ["$ Scient Agent"] });
 		vt.present({ viewport: ["hello", "status"], cursor: null });
-		expect(vt.screen().slice(0, 3)).toEqual(["$ omp", "hello", "status"]);
+		expect(vt.screen().slice(0, 3)).toEqual(["$ Scient Agent", "hello", "status"]);
 		vt.present({ viewport: lines("v", 1, 6), cursor: null });
-		expect(vt.scrollback()).toEqual(["$ omp"]);
+		expect(vt.scrollback()).toEqual(["$ Scient Agent"]);
 		expect(vt.screen()).toEqual(lines("v", 1, 6));
 	});
 
@@ -152,7 +152,7 @@ describe("images", () => {
 
 describe("cursor", () => {
 	it("places a visible cursor at the frame position and hides it for null", () => {
-		const vt = new Vt({ rows: 6, shell: ["$ omp"] });
+		const vt = new Vt({ rows: 6, shell: ["$ Scient Agent"] });
 		vt.present({ viewport: ["text", "> abc", "status"], cursor: { row: 1, col: 5 } });
 		expect(vt.term.cursor).toMatchObject({ x: 5, y: 2, visible: true });
 		vt.present({ viewport: ["text", "> abcd", "status"], cursor: { row: 1, col: 6 } });
@@ -238,7 +238,7 @@ describe("unsynchronized frames", () => {
 				t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
 				return ((t ^ (t >>> 14)) >>> 0) % n;
 			};
-			const vt = new Vt({ columns: 30, rows, sync: false, shell: lines("$ omp ", 1, shell) });
+			const vt = new Vt({ columns: 30, rows, sync: false, shell: lines("$ Scient Agent ", 1, shell) });
 			const transcript: string[] = [];
 			let live: string[] = [];
 			let next = 1;
@@ -277,7 +277,7 @@ describe("unsynchronized frames", () => {
 						.every(row => row === ""),
 				).toBe(true);
 			}
-			const scrolled = vt.scrollback().filter(row => !row.startsWith("$ omp") && row !== "");
+			const scrolled = vt.scrollback().filter(row => !row.startsWith("$ Scient Agent") && row !== "");
 			expect(scrolled.length).toBeGreaterThan(10);
 			expect(transcript.slice(0, scrolled.length)).toEqual(scrolled);
 			// The session exercised both line shifts.

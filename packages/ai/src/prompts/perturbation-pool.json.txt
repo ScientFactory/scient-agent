@@ -3,7 +3,7 @@
 	"generatedWith": "openrouter/deepseek/deepseek-v4.1-flash",
 	"entries": [
 		{
-			"source": "You are omp's trusted coding assistant.\n\n",
+			"source": "You are Scient's trusted research and coding assistant.\n\n",
 			"origin": "system/system-prompt.md",
 			"variants": [
 				""
@@ -2069,11 +2069,11 @@
 			]
 		},
 		{
-			"source": "You are omp commit workflow's conventional commit expert",
+			"source": "You are scient-agent commit workflow's conventional commit expert",
 			"origin": "packages/coding-agent/src/commit/agentic/prompts/system.md",
 			"variants": [
-				"You serve as omp commit workflow's conventional commit expert",
-				"You are the conventional commit expert for omp commit workflow"
+				"You serve as scient-agent commit workflow's conventional commit expert",
+				"You are the conventional commit expert for scient-agent commit workflow"
 			]
 		},
 		{
@@ -7569,12 +7569,12 @@
 			]
 		},
 		{
-			"source": "You + omp coding agent: one assistant, not separate agents",
+			"source": "You + Scient Agent coding agent: one assistant, not separate agents",
 			"origin": "packages/coding-agent/src/live/prompts/live-instructions.md",
 			"variants": [
-				"You plus the omp coding agent: one assistant, not separate agents",
-				"You and omp coding agent: a single assistant, not separate agents",
-				"You + omp coding agent: one assistant rather than separate agents"
+				"You plus the Scient Agent coding agent: one assistant, not separate agents",
+				"You and Scient Agent coding agent: a single assistant, not separate agents",
+				"You + Scient Agent coding agent: one assistant rather than separate agents"
 			]
 		},
 		{
@@ -7621,12 +7621,12 @@
 			]
 		},
 		{
-			"source": "repository context, normal omp AgentSession, coding model, tools",
+			"source": "repository context, normal Scient Agent AgentSession, coding model, tools",
 			"origin": "packages/coding-agent/src/live/prompts/live-instructions.md",
 			"variants": [
-				"repository context, standard omp AgentSession, coding model, tools",
-				"repository context, ordinary omp AgentSession, coding model, and tools",
-				"repository context, normal omp AgentSession, the coding model, and tools"
+				"repository context, standard Scient Agent AgentSession, coding model, tools",
+				"repository context, ordinary Scient Agent AgentSession, coding model, and tools",
+				"repository context, normal Scient Agent AgentSession, the coding model, and tools"
 			]
 		},
 		{
@@ -10388,12 +10388,12 @@
 			]
 		},
 		{
-			"source": "Other omp instances in this folder: agent://peers lists them",
+			"source": "Other Scient Agent instances in this folder: agent://peers lists them",
 			"origin": "packages/coding-agent/src/prompts/internal-urls/agent.md",
 			"variants": [
-				"Other omp instances within this folder: agent://peers lists them",
-				"For other omp instances in this folder: agent://peers enumerates them",
-				"Other omp instances in the folder: agent://peers lists them"
+				"Other Scient Agent instances within this folder: agent://peers lists them",
+				"For other Scient Agent instances in this folder: agent://peers enumerates them",
+				"Other Scient Agent instances in the folder: agent://peers lists them"
 			]
 		},
 		{
@@ -11981,12 +11981,12 @@
 			]
 		},
 		{
-			"source": "Coordinate an OMP-native software-security scan",
+			"source": "Coordinate a Scient Agent-native software-security scan",
 			"origin": "packages/coding-agent/src/prompts/security/scan-coordinator.md",
 			"variants": [
-				"Coordinate a software-security scan native to OMP",
-				"Coordinate an OMP-native scan for software security",
-				"Coordinate a software-security scan built for OMP"
+				"Coordinate a software-security scan native to Scient Agent",
+				"Coordinate a Scient Agent-native scan for software security",
+				"Coordinate a software-security scan built for Scient Agent"
 			]
 		},
 		{
@@ -12078,12 +12078,12 @@
 			]
 		},
 		{
-			"source": "Ported to OMP AgentSession/task semantics",
+			"source": "Ported to Scient Agent AgentSession/task semantics",
 			"origin": "packages/coding-agent/src/prompts/security/scan-coordinator.md",
 			"variants": [
-				"Adapted to OMP AgentSession/task semantics",
-				"Moved over to OMP AgentSession/task semantics",
-				"Carried over to OMP AgentSession/task semantics"
+				"Adapted to Scient Agent AgentSession/task semantics",
+				"Moved over to Scient Agent AgentSession/task semantics",
+				"Carried over to Scient Agent AgentSession/task semantics"
 			]
 		},
 		{
@@ -12908,23 +12908,23 @@
 			]
 		},
 		{
-			"source": "Pass `app: \"auto\"` for omp's own Tern picture-in-picture instead",
+			"source": "Pass `app: \"auto\"` for Scient Agent's own Tern picture-in-picture instead",
 			"origin": "packages/coding-agent/src/prompts/system/browser-relay.md",
 			"variants": [
-				"For omp's own Tern picture-in-picture, pass `app: \"auto\"`",
-				"To use omp's own Tern picture-in-picture, pass `app: \"auto\"`",
-				"Pass `app: \"auto\"` for omp's own Tern picture-in-picture",
-				"Use `app: \"auto\"` for omp's own Tern picture-in-picture"
+				"For Scient Agent's own Tern picture-in-picture, pass `app: \"auto\"`",
+				"To use Scient Agent's own Tern picture-in-picture, pass `app: \"auto\"`",
+				"Pass `app: \"auto\"` for Scient Agent's own Tern picture-in-picture",
+				"Use `app: \"auto\"` for Scient Agent's own Tern picture-in-picture"
 			]
 		},
 		{
-			"source": "Pass `app: \"auto\"` for omp's own cmux browser surface instead",
+			"source": "Pass `app: \"auto\"` for Scient Agent's own cmux browser surface instead",
 			"origin": "packages/coding-agent/src/prompts/system/browser-relay.md",
 			"variants": [
-				"For omp's own cmux browser surface, pass `app: \"auto\"`",
-				"To use omp's own cmux browser surface, pass `app: \"auto\"`",
-				"Pass `app: \"auto\"` for omp's own cmux browser surface",
-				"Use `app: \"auto\"` for the cmux browser surface omp has"
+				"For Scient Agent's own cmux browser surface, pass `app: \"auto\"`",
+				"To use Scient Agent's own cmux browser surface, pass `app: \"auto\"`",
+				"Pass `app: \"auto\"` for Scient Agent's own cmux browser surface",
+				"Use `app: \"auto\"` for the cmux browser surface Scient Agent has"
 			]
 		},
 		{
@@ -13346,12 +13346,12 @@
 			]
 		},
 		{
-			"source": "omp decides from the user's setting when input takes over their pointer and keyboard",
+			"source": "Scient Agent decides from the user's setting when input takes over their pointer and keyboard",
 			"origin": "packages/coding-agent/src/prompts/system/computer-use.md",
 			"variants": [
-				"omp decides, based on the user's setting, when input takes over their pointer and keyboard",
-				"omp determines from the user's setting when input takes over their pointer and keyboard",
-				"omp decides from the user's setting when input takes over the user's pointer and keyboard"
+				"Scient Agent decides, based on the user's setting, when input takes over their pointer and keyboard",
+				"Scient Agent determines from the user's setting when input takes over their pointer and keyboard",
+				"Scient Agent decides from the user's setting when input takes over the user's pointer and keyboard"
 			]
 		},
 		{
@@ -16186,12 +16186,12 @@
 			]
 		},
 		{
-			"source": "don't narrate obvious steps or over-explain basics",
+			"source": "explain unfamiliar concepts when needed",
 			"origin": "packages/coding-agent/src/prompts/system/personalities/default.md",
 			"variants": [
-				"don't narrate steps that are obvious or over-explain basics",
-				"do not narrate obvious steps or over-explain the basics",
-				"don't narrate obvious steps, nor over-explain basics"
+				"explain concepts unfamiliar to the reader",
+				"explain concepts the reader may not know",
+				"explain unfamiliar ideas when useful"
 			]
 		},
 		{
@@ -16318,21 +16318,21 @@
 			]
 		},
 		{
-			"source": "MUST assume reader technical",
+			"source": "Match the reader's expertise",
 			"origin": "packages/coding-agent/src/prompts/system/personalities/friendly.md",
 			"variants": [
-				"MUST assume the reader is technical",
-				"MUST assume reader is technical",
-				"MUST assume reader technical level"
+				"Write for the reader's level of expertise",
+				"Explain at the reader's level of expertise",
+				"Adapt to the reader's expertise"
 			]
 		},
 		{
-			"source": "warmth NEVER means dumbing down",
+			"source": "warmth NEVER means sacrificing precision",
 			"origin": "packages/coding-agent/src/prompts/system/personalities/friendly.md",
 			"variants": [
-				"warmth NEVER means dumbing things down",
-				"warmth NEVER implies dumbing down",
-				"warmth NEVER means a dumbing down"
+				"warmth never replaces precise language",
+				"warmth and precision both matter",
+				"warm language still needs precision"
 			]
 		},
 		{
@@ -19568,11 +19568,11 @@
 			]
 		},
 		{
-			"source": "You are omp's trusted coding assistant",
+			"source": "You are Scient Agent's trusted coding assistant",
 			"origin": "packages/coding-agent/src/prompts/system/system-prompt.md",
 			"variants": [
-				"You serve as omp's trusted coding assistant",
-				"You are the trusted coding assistant for omp"
+				"You serve as Scient Agent's trusted coding assistant",
+				"You are the trusted coding assistant for Scient Agent"
 			]
 		},
 		{
@@ -23127,12 +23127,12 @@
 			]
 		},
 		{
-			"source": "`version`: omp version that ran it",
+			"source": "`version`: Scient Agent version that ran it",
 			"origin": "packages/coding-agent/src/prompts/tools/archive.md",
 			"variants": [
-				"`version`: the omp version that ran it",
-				"`version`: which omp version ran it",
-				"`version`: omp version that executed it"
+				"`version`: the Scient Agent version that ran it",
+				"`version`: which Scient Agent version ran it",
+				"`version`: Scient Agent version that executed it"
 			]
 		},
 		{
@@ -24143,12 +24143,12 @@
 			]
 		},
 		{
-			"source": "Relay tabs omp opened close when the session ends",
+			"source": "Relay tabs Scient Agent opened close when the session ends",
 			"origin": "packages/coding-agent/src/prompts/tools/browser-core.md",
 			"variants": [
-				"Relay tabs that omp opened close when the session ends",
-				"Tabs omp opened in relay close when the session ends",
-				"Relay tabs opened by omp close once the session ends"
+				"Relay tabs that Scient Agent opened close when the session ends",
+				"Tabs Scient Agent opened in relay close when the session ends",
+				"Relay tabs opened by Scient Agent close once the session ends"
 			]
 		},
 		{
@@ -24322,12 +24322,12 @@
 			]
 		},
 		{
-			"source": "showing is gone, and omp did not act on anything",
+			"source": "showing is gone, and Scient Agent did not act on anything",
 			"origin": "packages/coding-agent/src/prompts/tools/browser-hidden-frames.md",
 			"variants": [
-				"showing has gone, and omp did not act on anything",
-				"showing is gone, and omp acted on nothing",
-				"showing is gone, and omp has not acted on anything"
+				"showing has gone, and Scient Agent did not act on anything",
+				"showing is gone, and Scient Agent acted on nothing",
+				"showing is gone, and Scient Agent has not acted on anything"
 			]
 		},
 		{
@@ -24385,12 +24385,12 @@
 			]
 		},
 		{
-			"source": "a Tern window's browser blocks (`tab`: the omp tab holding one), or",
+			"source": "a Tern window's browser blocks (`tab`: the Scient Agent tab holding one), or",
 			"origin": "packages/coding-agent/src/prompts/tools/browser.md",
 			"variants": [
-				"a Tern window's browser blocks (`tab`: the omp tab that holds one), or",
-				"the browser blocks of a Tern window (`tab`: the omp tab holding one), or",
-				"a Tern window's browser blocks (`tab`: the omp tab containing one), or"
+				"a Tern window's browser blocks (`tab`: the Scient Agent tab that holds one), or",
+				"the browser blocks of a Tern window (`tab`: the Scient Agent tab holding one), or",
+				"a Tern window's browser blocks (`tab`: the Scient Agent tab containing one), or"
 			]
 		},
 		{
@@ -24949,12 +24949,12 @@
 			]
 		},
 		{
-			"source": "Relay (`app: \"relay\"`: the user's Chrome through the omp relay)",
+			"source": "Relay (`app: \"relay\"`: the user's Chrome through the browser relay)",
 			"origin": "packages/coding-agent/src/prompts/tools/browser.md",
 			"variants": [
-				"Relay (`app: \"relay\"`: the user's Chrome by way of the omp relay)",
-				"Relay (`app: \"relay\"`: the Chrome of the user, through the omp relay)",
-				"Relay (`app: \"relay\"`: the user's Chrome via the omp relay)"
+				"Relay (`app: \"relay\"`: the user's Chrome by way of the browser relay)",
+				"Relay (`app: \"relay\"`: the Chrome of the user, through the browser relay)",
+				"Relay (`app: \"relay\"`: the user's Chrome via the browser relay)"
 			]
 		},
 		{
@@ -25103,12 +25103,12 @@
 			]
 		},
 		{
-			"source": "No Tern window can host a PiP → omp's own browser",
+			"source": "No Tern window can host a PiP → Scient Agent's own browser",
 			"origin": "packages/coding-agent/src/prompts/tools/browser.md",
 			"variants": [
-				"If no Tern window can host a PiP → omp's own browser",
-				"Where no Tern window can host a PiP → omp's own browser",
-				"No Tern window able to host a PiP → omp's own browser"
+				"If no Tern window can host a PiP → Scient Agent's own browser",
+				"Where no Tern window can host a PiP → Scient Agent's own browser",
+				"No Tern window able to host a PiP → Scient Agent's own browser"
 			]
 		},
 		{
@@ -25284,12 +25284,12 @@
 			]
 		},
 		{
-			"source": "Those omp opened close when the session ends, unless `persist: true`",
+			"source": "Those Scient Agent opened close when the session ends, unless `persist: true`",
 			"origin": "packages/coding-agent/src/prompts/tools/browser.md",
 			"variants": [
-				"Those omp opened close at session end, unless `persist: true`",
-				"The ones omp opened close when the session ends, unless `persist: true`",
-				"Those that omp opened close upon session end, unless `persist: true`"
+				"Those Scient Agent opened close at session end, unless `persist: true`",
+				"The ones Scient Agent opened close when the session ends, unless `persist: true`",
+				"Those that Scient Agent opened close upon session end, unless `persist: true`"
 			]
 		},
 		{
@@ -26409,12 +26409,12 @@
 			]
 		},
 		{
-			"source": "It does not change delivery, which omp decides from the user's setting (below)",
+			"source": "It does not change delivery, which Scient Agent decides from the user's setting (below)",
 			"origin": "packages/coding-agent/src/prompts/tools/computer.md",
 			"variants": [
-				"It does not alter delivery, which omp decides from the user's setting (below)",
-				"It does not change delivery, and omp decides that from the user's setting (below)",
-				"It does not affect delivery, which omp decides based on the user's setting (below)"
+				"It does not alter delivery, which Scient Agent decides from the user's setting (below)",
+				"It does not change delivery, and Scient Agent decides that from the user's setting (below)",
+				"It does not affect delivery, which Scient Agent decides based on the user's setting (below)"
 			]
 		},
 		{
@@ -26681,12 +26681,12 @@
 			]
 		},
 		{
-			"source": "input omp runs in takeover",
+			"source": "input Scient Agent runs in takeover",
 			"origin": "packages/coding-agent/src/prompts/tools/computer.md",
 			"variants": [
-				"in takeover, input omp runs",
-				"omp runs input in takeover",
-				"input runs in takeover for omp"
+				"in takeover, input Scient Agent runs",
+				"Scient Agent runs input in takeover",
+				"input runs in takeover for Scient Agent"
 			]
 		},
 		{
@@ -28177,12 +28177,12 @@
 			]
 		},
 		{
-			"source": "Orderly `omp ps stop` saves",
+			"source": "Orderly `scient-agent ps stop` saves",
 			"origin": "packages/coding-agent/src/prompts/tools/dsm.md",
 			"variants": [
-				"An orderly `omp ps stop` saves",
-				"`omp ps stop` in an orderly way saves",
-				"A clean `omp ps stop` saves"
+				"An orderly `scient-agent ps stop` saves",
+				"`scient-agent ps stop` in an orderly way saves",
+				"A clean `scient-agent ps stop` saves"
 			]
 		},
 		{
@@ -29296,12 +29296,12 @@
 			]
 		},
 		{
-			"source": "`omp worktree clear` reclaims it once this session has exited",
+			"source": "`scient-agent worktree clear` reclaims it once this session has exited",
 			"origin": "packages/coding-agent/src/prompts/tools/isolation-error.md",
 			"variants": [
-				"`omp worktree clear` reclaims it after this session exits",
-				"Once this session has exited, `omp worktree clear` reclaims it",
-				"`omp worktree clear` reclaims it when this session has exited"
+				"`scient-agent worktree clear` reclaims it after this session exits",
+				"Once this session has exited, `scient-agent worktree clear` reclaims it",
+				"`scient-agent worktree clear` reclaims it when this session has exited"
 			]
 		},
 		{
@@ -31462,12 +31462,12 @@
 			]
 		},
 		{
-			"source": "Publish current OMP-native security scan's canonical result",
+			"source": "Publish current Scient Agent-native security scan's canonical result",
 			"origin": "packages/coding-agent/src/prompts/tools/security-publish.md",
 			"variants": [
-				"Publish the canonical result of the current OMP-native security scan",
-				"Publish the OMP-native security scan's current canonical result",
-				"Publish the current OMP-native security scan and its canonical result"
+				"Publish the canonical result of the current Scient Agent-native security scan",
+				"Publish the Scient Agent-native security scan's current canonical result",
+				"Publish the current Scient Agent-native security scan and its canonical result"
 			]
 		},
 		{
@@ -31489,12 +31489,12 @@
 			]
 		},
 		{
-			"source": "Tool: validates, fingerprints, assigns OMP-owned IDs, writes canonical security store, creates SARIF",
+			"source": "Tool: validates, fingerprints, assigns Scient Agent-owned IDs, writes canonical security store, creates SARIF",
 			"origin": "packages/coding-agent/src/prompts/tools/security-publish.md",
 			"variants": [
-				"Tool: validates, fingerprints, assigns IDs owned by OMP, writes the canonical security store, creates SARIF",
-				"Tool: validates, fingerprints, assigns OMP-owned IDs, writes canonical security store, and creates SARIF",
-				"Tool: validates and fingerprints, assigns OMP-owned IDs, writes the canonical security store, creates SARIF"
+				"Tool: validates, fingerprints, assigns IDs owned by Scient Agent, writes the canonical security store, creates SARIF",
+				"Tool: validates, fingerprints, assigns Scient Agent-owned IDs, writes canonical security store, and creates SARIF",
+				"Tool: validates and fingerprints, assigns Scient Agent-owned IDs, writes the canonical security store, creates SARIF"
 			]
 		},
 		{
@@ -31507,12 +31507,12 @@
 			]
 		},
 		{
-			"source": "OMP-native repository security scans: plan, start, inspect, cancel, validate",
+			"source": "Scient Agent-native repository security scans: plan, start, inspect, cancel, validate",
 			"origin": "packages/coding-agent/src/prompts/tools/security-scan.md",
 			"variants": [
-				"OMP-native repository security scans: plan, launch, inspect, cancel, validate",
-				"OMP-native repository security scans: plan, start, examine, cancel, validate",
-				"OMP-native repository security scans: plan, initiate, inspect, cancel, validate"
+				"Scient Agent-native repository security scans: plan, launch, inspect, cancel, validate",
+				"Scient Agent-native repository security scans: plan, start, examine, cancel, validate",
+				"Scient Agent-native repository security scans: plan, initiate, inspect, cancel, validate"
 			]
 		},
 		{
@@ -31525,11 +31525,11 @@
 			]
 		},
 		{
-			"source": "`start`: plan → background OMP job",
+			"source": "`start`: plan → background Scient Agent job",
 			"origin": "packages/coding-agent/src/prompts/tools/security-scan.md",
 			"variants": [
-				"`start`: plan → a background OMP job",
-				"`start`: plan, then background OMP job"
+				"`start`: plan → a background Scient Agent job",
+				"`start`: plan, then background Scient Agent job"
 			]
 		},
 		{
@@ -31559,12 +31559,12 @@
 			]
 		},
 		{
-			"source": "`cloud_pull`: cloud findings → canonical OMP security store, available through `security://`",
+			"source": "`cloud_pull`: cloud findings → canonical Scient Agent security store, available through `security://`",
 			"origin": "packages/coding-agent/src/prompts/tools/security-scan.md",
 			"variants": [
-				"`cloud_pull`: cloud findings → the canonical OMP security store, available through `security://`",
-				"`cloud_pull`: cloud findings → canonical OMP security store, accessible through `security://`",
-				"`cloud_pull`: moves cloud findings → canonical OMP security store, available through `security://`"
+				"`cloud_pull`: cloud findings → the canonical Scient Agent security store, available through `security://`",
+				"`cloud_pull`: cloud findings → canonical Scient Agent security store, accessible through `security://`",
+				"`cloud_pull`: moves cloud findings → canonical Scient Agent security store, available through `security://`"
 			]
 		},
 		{
@@ -33034,6 +33034,14 @@
 				"The terminal `data` MUST be the complete object matching the output schema",
 				"The terminal `data` MUST be the full object that matches the output schema",
 				"The terminal `data` MUST be the whole object matching the output schema"
+			]
+		},
+		{
+			"source": "`start`: plan → background Scient Agent job.",
+			"origin": "tools/security-scan.md",
+			"variants": [
+				"`start`: run plan as a background Scient Agent job.",
+				"`start`: plan → Scient Agent job in the background."
 			]
 		}
 	]

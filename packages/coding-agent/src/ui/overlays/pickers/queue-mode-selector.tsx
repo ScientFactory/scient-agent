@@ -15,7 +15,7 @@ export function QueueModeSelector(props: QueueModeSelectorProps): JSXNode {
 	return (
 		<SelectSheet
 			title="Queue mode"
-			subtitle="How messages you send while omp works are delivered"
+			subtitle="How messages you send while Scient Agent works are delivered"
 			icon="list"
 			noun="modes"
 			items={[

@@ -501,7 +501,7 @@ describe("startup prepaint frame", () => {
 			const visible = term.screen().filter(row => row.includes("line-"));
 			expect(visible.length).toBeGreaterThan(0);
 			expect(visible.length).toBeLessThanOrEqual(4);
-			expect(screen()).not.toContain("Starting OMP");
+			expect(screen()).not.toContain("Starting Scient Agent");
 		} finally {
 			mode.stop();
 			await mode.shell.stop();
@@ -558,7 +558,7 @@ describe("startup prepaint frame", () => {
 	it("renders the complete interactive welcome scene on the first frame, keeping the composer row as it updates", async () => {
 		const lease = await prepaint({ columns: 80, rows: 32, version: "9.9.9", preferences: { quiet: false } });
 		await term.waitFor(rows => rows.some(row => row.includes("v9.9.9")));
-		expect(screen()).not.toContain("Starting OMP");
+		expect(screen()).not.toContain("Starting Scient Agent");
 		const composerRow = term.screen().findLastIndex(row => row.trim() !== "");
 		lease.frame.welcome.version.set("10.0.0-authoritative");
 		await term.waitFor(rows => rows.some(row => row.includes("v10.0.0-authoritative")));
