@@ -80,6 +80,16 @@
 				"bun test scripts/scient/release-version.test.ts"
 			]
 		},
+		"SA-ANTHROPIC-COMPACTION-FIT": {
+			"status": "active",
+			"contract": "Check the transformed Anthropic native compaction input, including its instructions, before transport. A known oversized prefix goes through existing compaction error and fallback handling without submitting the request. Remove when upstream guards the native request.",
+			"owned": [
+				"packages/agent/src/scient/anthropic-compaction-fit.ts",
+				"packages/agent/test/scient/anthropic-compaction-fit.test.ts"
+			],
+			"upstream": ["packages/agent/CHANGELOG.md", "packages/agent/src/compaction/anthropic.ts"],
+			"verification": ["bun test packages/agent/test/scient/anthropic-compaction-fit.test.ts"]
+		},
 		"SA-PRODUCT": {
 			"status": "active",
 			"contract": "Scient Agent reports its own release: scient.json names the product, its version and the exact Oh My Pi release; --version, the startup screen, completions and the User-Agent report the version, and --runtime-info reports all of it with the build id Scient's workflow stamps, the Scient commands a host may run (hostCommands), the plugin sources it may enable (enableSources) and the supported auth broker transports (authBrokerTransports).",
