@@ -145,6 +145,53 @@ jobs:
          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
 
+   # What a shipped Scient Desktop needs from this build, checked against the
+   # latest published release: live RPC v2 negotiation, and the threads that release
+   # wrote resumed and continued. Version numbers carry no compatibility rule;
+   # this job is the rule, and a release waits for it.
+   compatibility:
+      name: Check compatibility with the latest release
+      needs: [linux-x64-native, linux-x64]
+      if: ${{ !cancelled() && needs.linux-x64-native.result == 'success' && needs.linux-x64.result == 'success' }}
+      runs-on: ubuntu-22.04
+      timeout-minutes: 30
+      steps:
+         - uses: actions/checkout@v7
+
+         - uses: oven-sh/setup-bun@v2
+           with:
+              bun-version: ${{ env.BUN_VERSION }}
+
+         - name: Install dependencies
+           run: bun install --frozen-lockfile --ignore-scripts
+
+         - uses: actions/download-artifact@v8
+           with:
+              pattern: natives-linux-x64-*
+              path: ${{ runner.temp }}/native-artifacts
+
+         - name: Install native addons from this run
+           run: bash scripts/scient/install-native.sh "$RUNNER_TEMP/native-artifacts" "linux-x64"
+
+         - uses: actions/download-artifact@v8
+           with:
+              name: scient-agent-linux-x64
+              path: candidate
+
+         - name: Download the latest published release
+           env:
+              GH_TOKEN: ${{ github.token }}
+           run: gh release download --repo "$GITHUB_REPOSITORY" --pattern scient-agent-linux-x64 --dir previous
+
+         - name: Check
+           run: |
+              candidate="$PWD/candidate/scient-agent-linux-x64"
+              previous="$PWD/previous/scient-agent-linux-x64"
+              chmod +x "$candidate" "$previous"
+              # Scient Desktop drives a release that names itself and offers RPC v2.
+              "$candidate" --runtime-info | bun -e 'const info = JSON.parse(await Bun.stdin.text()); if (info.product !== "scient-agent" || !info.rpcProtocolVersions.includes(2)) { console.error(info); process.exit(1); }'
+              bun scripts/scient/capability-check.ts "$candidate" "$previous"
+
    # Run Oh My Pi's tests against Scient's tree and the Linux addons it ships.
    upstream-tests:
       name: Oh My Pi's tests (${{ matrix.mode }}${{ matrix.label }})
@@ -337,7 +384,7 @@ jobs:
    passed:
       name: CI passed
       if: always()
-      needs: [release-version, linux-x64-native, linux-x64, platforms, upstream-tests, divergence]
+      needs: [release-version, linux-x64-native, linux-x64, platforms, upstream-tests, divergence, compatibility]
       runs-on: ubuntu-24.04
       timeout-minutes: 5
       steps:
