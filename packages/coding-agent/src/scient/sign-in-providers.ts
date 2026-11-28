@@ -73,7 +73,6 @@ export const BROKER_SIGN_OUT_REFUSAL =
  * whether it is stored there, and the accounts it holds.
  */
 export function addSignInDetails(providers: readonly { id: string }[], authStorage: AuthStorage): void {
-	const heldByBroker = authStorage.credentials.heldByBroker;
 	for (const provider of providers) {
 		const storeId = signInStoreId(provider.id) ?? provider.id;
 		const emails = [
@@ -87,7 +86,7 @@ export function addSignInDetails(providers: readonly { id: string }[], authStora
 		].slice(0, 32);
 		Object.assign(provider, {
 			kind: signInKind(provider.id),
-			stored: !heldByBroker && authStorage.credentials.has(storeId),
+			stored: !authStorage.credentials.heldByBrokerFor(storeId) && authStorage.credentials.has(storeId),
 			store: storeId,
 			...(emails.length > 0 ? { emails } : {}),
 		} satisfies Partial<RpcLoginProvider>);
@@ -113,7 +112,7 @@ export async function removeStoredSignIn(
 ): Promise<boolean> {
 	const storeId = signInStoreId(providerId);
 	if (storeId === undefined) return false;
-	if (authStorage.credentials.heldByBroker) throw new Error(BROKER_SIGN_OUT_REFUSAL);
+	if (authStorage.credentials.heldByBrokerFor(storeId)) throw new Error(BROKER_SIGN_OUT_REFUSAL);
 	await authStorage.credentials.revalidate();
 	await authStorage.credentials.remove(storeId);
 	// `remove` clears this process's copy whatever the store did. Read the store again.
@@ -136,7 +135,6 @@ export type RpcSignOut = { data: { providerId: string } } | { error: string };
  */
 export async function signOutOverRpc(registry: ModelRegistry, providerId: unknown): Promise<RpcSignOut> {
 	if (typeof providerId !== "string") return { error: "providerId must be a string" };
-	if (registry.authStorage.credentials.heldByBroker) return { error: BROKER_SIGN_OUT_REFUSAL };
 	try {
 		if (!(await removeStoredSignIn(registry.authStorage, providerId))) {
 			return { error: `Unknown sign-in provider: ${providerId}` };
