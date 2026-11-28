@@ -119,7 +119,7 @@ async function withRelay(run: (fixture: RelayFixture) => Promise<void>): Promise
 			pipe: true,
 			enableExtensions: true,
 			userDataDir,
-			env: { ...process.env, PI_CODING_AGENT_DIR: path.join(root, "omp") },
+			env: { ...process.env, SCIENT_AGENT_DIR: path.join(root, "omp") },
 			args: ["--no-first-run", "--no-default-browser-check", "--use-mock-keychain"],
 		});
 		await browser.installExtension(install.dir);

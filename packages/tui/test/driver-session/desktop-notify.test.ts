@@ -90,10 +90,10 @@ describe("buildDesktopNotifyCommand", () => {
 		expect(buildDesktopNotifyCommand(notifySend, "ping")).toEqual([
 			"/usr/bin/notify-send",
 			"--app-name",
-			"omp",
+			"scient-agent",
 			"--urgency=normal",
 			"--expire-time=5000",
-			"omp",
+			"scient-agent",
 			"ping",
 		]);
 	});
@@ -108,7 +108,7 @@ describe("buildDesktopNotifyCommand", () => {
 		).toEqual([
 			"/usr/bin/notify-send",
 			"--app-name",
-			"omp",
+			"scient-agent",
 			"--urgency=critical",
 			"--expire-time=5000",
 			"Session 12",
@@ -120,16 +120,16 @@ describe("buildDesktopNotifyCommand", () => {
 		expect(buildDesktopNotifyCommand(notifySend, { title: "   ", body: "Waiting for input" })).toEqual([
 			"/usr/bin/notify-send",
 			"--app-name",
-			"omp",
+			"scient-agent",
 			"--urgency=normal",
 			"--expire-time=5000",
-			"omp",
+			"scient-agent",
 			"Waiting for input",
 		]);
 	});
 
 	it("produces a freedesktop Notify call for gdbus including the urgency hint byte", () => {
-		expect(buildDesktopNotifyCommand(gdbus, { title: "omp", body: "ping", urgency: "low" })).toEqual([
+		expect(buildDesktopNotifyCommand(gdbus, { title: "scient-agent", body: "ping", urgency: "low" })).toEqual([
 			"/usr/bin/gdbus",
 			"call",
 			"--session",
@@ -139,10 +139,10 @@ describe("buildDesktopNotifyCommand", () => {
 			"/org/freedesktop/Notifications",
 			"--method",
 			"org.freedesktop.Notifications.Notify",
-			"omp",
+			"scient-agent",
 			"0",
 			"",
-			"omp",
+			"scient-agent",
 			"ping",
 			"[]",
 			'{"urgency": <byte 0>}',
@@ -178,7 +178,7 @@ describe("sendDesktopNotification", () => {
 		expect(opts.cmd).toEqual([
 			"/usr/bin/notify-send",
 			"--app-name",
-			"omp",
+			"scient-agent",
 			"--urgency=normal",
 			"--expire-time=5000",
 			"Session",

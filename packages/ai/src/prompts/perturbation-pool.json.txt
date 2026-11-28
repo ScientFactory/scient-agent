@@ -12781,12 +12781,12 @@
 			]
 		},
 		{
-			"source": "NEVER edit user-authored skills in `~/.omp/agent/skills` or `.omp/skills`",
+			"source": "NEVER edit user-authored skills in `~/.scient-agent/agent/skills` or `.scient-agent/skills`",
 			"origin": "packages/coding-agent/src/prompts/system/autolearn-guidance.md",
 			"variants": [
-				"NEVER modify user-authored skills under `~/.omp/agent/skills` or `.omp/skills`",
-				"NEVER change skills authored by users in `~/.omp/agent/skills` or `.omp/skills`",
-				"NEVER touch user-authored skills located in `~/.omp/agent/skills` or `.omp/skills`"
+				"NEVER modify user-authored skills under `~/.scient-agent/agent/skills` or `.scient-agent/skills`",
+				"NEVER change skills authored by users in `~/.scient-agent/agent/skills` or `.scient-agent/skills`",
+				"NEVER touch user-authored skills located in `~/.scient-agent/agent/skills` or `.scient-agent/skills`"
 			]
 		},
 		{

@@ -50,7 +50,7 @@ function fileUri(filePath: string): string {
 	return url.pathToFileURL(path.resolve(filePath)).href;
 }
 
-const PROJECT = path.resolve("/tmp/omp-project");
+const PROJECT = path.resolve("/tmp/scient-agent-project");
 
 function createTestToolSession(cwd: string): ToolSession {
 	return {
@@ -111,7 +111,7 @@ describe("tool output OSC 8 file:// hyperlinks", () => {
 		// Scoped search: scope dir (`searchPath`) is below cwd, and the grouped
 		// display paths are cwd-relative. Resolving against searchPath would double
 		// the `src` prefix (`/proj/src/src/...`).
-		const projectRoot = path.resolve("/tmp/omp-project");
+		const projectRoot = path.resolve("/tmp/scient-agent-project");
 		const srcRoot = path.join(projectRoot, "src");
 		const interactiveModePath = path.join(srcRoot, "interactive-mode.ts");
 		const result = {
@@ -139,7 +139,7 @@ describe("tool output OSC 8 file:// hyperlinks", () => {
 	});
 
 	it("resolves scoped ast-grep links against cwd, not the (sub)scope path", async () => {
-		const projectRoot = path.resolve("/tmp/omp-project");
+		const projectRoot = path.resolve("/tmp/scient-agent-project");
 		const srcRoot = path.join(projectRoot, "src");
 		const interactiveModePath = path.join(srcRoot, "interactive-mode.ts");
 		const result = {
@@ -169,7 +169,7 @@ describe("tool output OSC 8 file:// hyperlinks", () => {
 	});
 
 	it("links the edit header to the absolute details.path even when the arg path is relative", async () => {
-		const editPath = path.resolve("/tmp/omp-project/src/a.ts");
+		const editPath = path.resolve("/tmp/scient-agent-project/src/a.ts");
 		const rendered = linkedRows({
 			name: "edit",
 			args: { path: "src/a.ts" },
@@ -375,7 +375,7 @@ describe("transcript OSC 8 links", () => {
 	});
 
 	it("links a user prompt's skill chip and attachment chip, and a skill message's pill", () => {
-		const skill = path.join(PROJECT, ".omp/skills/demo/SKILL.md");
+		const skill = path.join(PROJECT, ".scient-agent/skills/demo/SKILL.md");
 		const image = path.join(PROJECT, "image.png");
 		const user = printRows(
 			() =>
@@ -400,7 +400,7 @@ describe("transcript OSC 8 links", () => {
 	});
 
 	it("draws a skill message's inline chip in the symbol preset's glyph, still linked to its SKILL.md", () => {
-		const skill = path.join(PROJECT, ".omp/skills/demo/SKILL.md");
+		const skill = path.join(PROJECT, ".scient-agent/skills/demo/SKILL.md");
 		const glyph = presetSymbols("nerd")["icon.extensionSkill"];
 		setCurrentTheme(loadThemeSync("dark", { symbolPreset: "nerd" }));
 		try {

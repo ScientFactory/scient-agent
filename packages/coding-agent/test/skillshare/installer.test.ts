@@ -179,12 +179,12 @@ describe("installer", () => {
 
 	beforeEach(async () => {
 		originalAgentDir = getAgentDir();
-		originalConfigDir = process.env.PI_CONFIG_DIR;
+		originalConfigDir = process.env.SCIENT_AGENT_CONFIG_DIR;
 		tempHome = await fs.mkdtemp(path.join(os.tmpdir(), "omp-skillshare-install-"));
 		project = path.join(tempHome, "work", "proj");
 		await fs.mkdir(path.join(project, ".git"), { recursive: true });
 		vi.spyOn(os, "homedir").mockReturnValue(tempHome);
-		setAgentDir(path.join(tempHome, ".omp", "agent"));
+		setAgentDir(path.join(tempHome, ".scient-agent", "agent"));
 		client = await SkillshareClient.create({ registryUrl: "https://skills.test" });
 		registry = { pk: packument([], {}), tarballs: {}, files: [] };
 		vi.spyOn(client, "packument").mockImplementation(async () => registry.pk);
@@ -211,13 +211,13 @@ describe("installer", () => {
 
 	afterEach(async () => {
 		vi.restoreAllMocks();
-		restoreEnvValue("PI_CONFIG_DIR", originalConfigDir);
+		restoreEnvValue("SCIENT_AGENT_CONFIG_DIR", originalConfigDir);
 		setAgentDir(originalAgentDir);
 		await removeWithRetries(tempHome);
 	});
 
 	it("installs latest into the project with a caret range, lock, and exec bits when the user root is relocated", async () => {
-		restoreEnvValue("PI_CONFIG_DIR", path.join("..", "user-config"));
+		restoreEnvValue("SCIENT_AGENT_CONFIG_DIR", path.join("..", "user-config"));
 		const tgz = skillTgz("1.1.0", { "scripts/run.sh": "#!/bin/sh\necho hi\n" }, ["scripts/run.sh"]);
 		registry = {
 			pk: packument([summary("1.1.0", tgz, { hasScripts: true })], { latest: "1.1.0" }),
@@ -235,10 +235,10 @@ describe("installer", () => {
 		expect(confirmations).toEqual([`${ID}@1.1.0:scripts/run.sh`]);
 		expect(await Bun.file(path.join(project, "..", "user-config", "skills.json")).exists()).toBe(false);
 		expect(await Bun.file(path.join(project, "..", "user-config", "skills.lock.json")).exists()).toBe(false);
-		expect(await readSkillsManifest(path.join(project, ".omp", "skills.json"))).toEqual({
+		expect(await readSkillsManifest(path.join(project, ".scient-agent", "skills.json"))).toEqual({
 			skills: { [ID]: "^1.1.0" },
 		});
-		const lock = await readSkillsLock(path.join(project, ".omp", "skills.lock.json"));
+		const lock = await readSkillsLock(path.join(project, ".scient-agent", "skills.lock.json"));
 		expect(lock.skills[ID]).toEqual({
 			version: "1.1.0",
 			integrity: computeIntegrity(tgz),
@@ -266,8 +266,8 @@ describe("installer", () => {
 		).rejects.toThrow(/integrity mismatch/);
 
 		await expect(fs.stat(getSkillshareStoreDir())).rejects.toThrow();
-		expect(await Bun.file(path.join(project, ".omp", "skills.json")).exists()).toBe(false);
-		expect(await Bun.file(path.join(project, ".omp", "skills.lock.json")).exists()).toBe(false);
+		expect(await Bun.file(path.join(project, ".scient-agent", "skills.json")).exists()).toBe(false);
+		expect(await Bun.file(path.join(project, ".scient-agent", "skills.lock.json")).exists()).toBe(false);
 	});
 
 	it("declining the scripts prompt downloads nothing", async () => {

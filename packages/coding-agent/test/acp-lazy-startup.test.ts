@@ -435,8 +435,8 @@ describe("ACP lazy startup", () => {
 		using workspace = TempDir.createSync("@omp-acp-scope-workspace-");
 		const launchSelector = "openrouter/z-ai/glm-4.7";
 		const workspaceSelector = "openrouter/deepseek/deepseek-chat";
-		await Bun.write(launch.join(".omp/config.yml"), `enabledModels:\n  - ${launchSelector}\n`);
-		await Bun.write(workspace.join(".omp/config.yml"), `enabledModels:\n  - ${workspaceSelector}\n`);
+		await Bun.write(launch.join(".scient-agent/config.yml"), `enabledModels:\n  - ${launchSelector}\n`);
+		await Bun.write(workspace.join(".scient-agent/config.yml"), `enabledModels:\n  - ${workspaceSelector}\n`);
 		const settings = await Settings.loadIsolated({ cwd: launch.path(), agentDir: launch.join("agent") });
 		const authStorage = createInMemoryAuthStorage();
 		authStorage.keys.setRuntime("openrouter", "test-key");
@@ -470,7 +470,7 @@ describe("ACP lazy startup", () => {
 							if (!explicit) {
 								const other = workspace.join("other-provider");
 								await Bun.write(
-									path.join(other, ".omp/config.yml"),
+									path.join(other, ".scient-agent/config.yml"),
 									"enabledModels:\n  - anthropic/claude-sonnet-4-5\n",
 								);
 								await expect(createSession(other)).rejects.toThrow("bound to openrouter, not anthropic");
@@ -507,7 +507,7 @@ describe("ACP lazy startup", () => {
 		using launch = TempDir.createSync("@omp-acp-thinking-launch-");
 		using workspace = TempDir.createSync("@omp-acp-thinking-workspace-");
 		const selector = "openrouter/z-ai/glm-4.7";
-		await Bun.write(workspace.join(".omp/config.yml"), `enabledModels:\n  - ${selector}:low\n`);
+		await Bun.write(workspace.join(".scient-agent/config.yml"), `enabledModels:\n  - ${selector}:low\n`);
 		const settings = await Settings.loadIsolated({ cwd: launch.path(), agentDir: launch.join("agent") });
 		const authStorage = createInMemoryAuthStorage();
 		authStorage.keys.setRuntime("openrouter", "test-key");
@@ -554,9 +554,9 @@ describe("ACP lazy startup", () => {
 		using other = TempDir.createSync("@omp-acp-key-other-");
 		using match = TempDir.createSync("@omp-acp-key-match-");
 		const selector = "openrouter/z-ai/glm-4.7";
-		await Bun.write(launch.join(".omp/config.yml"), `enabledModels:\n  - ${selector}\n`);
-		await Bun.write(other.join(".omp/config.yml"), "enabledModels:\n  - anthropic/claude-sonnet-4-5\n");
-		await Bun.write(match.join(".omp/config.yml"), `enabledModels:\n  - ${selector}\n`);
+		await Bun.write(launch.join(".scient-agent/config.yml"), `enabledModels:\n  - ${selector}\n`);
+		await Bun.write(other.join(".scient-agent/config.yml"), "enabledModels:\n  - anthropic/claude-sonnet-4-5\n");
+		await Bun.write(match.join(".scient-agent/config.yml"), `enabledModels:\n  - ${selector}\n`);
 		const settings = await Settings.loadIsolated({ cwd: launch.path(), agentDir: launch.join("agent") });
 		const authStorage = createInMemoryAuthStorage();
 		authStorage.keys.setRuntime("anthropic", "own-anthropic-key");
@@ -601,7 +601,7 @@ describe("ACP lazy startup", () => {
 		using plain = TempDir.createSync("@omp-acp-key-default-plain-");
 		const selector = "openrouter/z-ai/glm-4.7";
 		const openrouterModel = getBundledModel("openrouter", "z-ai/glm-4.7");
-		await Bun.write(launch.join(".omp/config.yml"), `enabledModels:\n  - ${selector}\n`);
+		await Bun.write(launch.join(".scient-agent/config.yml"), `enabledModels:\n  - ${selector}\n`);
 		const settings = await Settings.loadIsolated({ cwd: launch.path(), agentDir: launch.join("agent") });
 		const authStorage = createInMemoryAuthStorage();
 		authStorage.keys.setRuntime("anthropic", "own-anthropic-key");
@@ -648,7 +648,7 @@ describe("ACP lazy startup", () => {
 	it("refuses --api-key at launch when neither a model nor the launch scope names its provider", async () => {
 		using launch = TempDir.createSync("@omp-acp-key-unnamed-launch-");
 		using workspace = TempDir.createSync("@omp-acp-key-unnamed-workspace-");
-		await Bun.write(workspace.join(".omp/config.yml"), "enabledModels:\n  - openrouter/z-ai/glm-4.7\n");
+		await Bun.write(workspace.join(".scient-agent/config.yml"), "enabledModels:\n  - openrouter/z-ai/glm-4.7\n");
 		const settings = await Settings.loadIsolated({ cwd: launch.path(), agentDir: launch.join("agent") });
 		const authStorage = createInMemoryAuthStorage();
 		authStorage.keys.setRuntime("openrouter", "own-openrouter-key");

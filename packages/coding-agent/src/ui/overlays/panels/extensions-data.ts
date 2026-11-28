@@ -226,11 +226,11 @@ function pathParts(filePath: string): string[] {
 		.filter(part => part.length > 0 && part !== ".");
 }
 
-/** For project items: the directory holding their `.omp`. */
+/** For project items: the directory holding their `.scient-agent`. */
 function projectHint(ext: Extension): string | undefined {
 	if (ext.source.level !== "project") return undefined;
 	const parts = pathParts(ext.path);
-	const omp = parts.lastIndexOf(".omp");
+	const omp = parts.lastIndexOf(".scient-agent");
 	const parent = omp > 0 ? parts[omp - 1] : undefined;
 	return parent && parent !== "." ? parent : undefined;
 }
