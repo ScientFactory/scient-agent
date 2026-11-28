@@ -609,6 +609,14 @@
 			"verification": [
 				"bun --cwd=packages/coding-agent test test/daemon/unit-lifecycle.test.ts"
 			]
+		},
+		"SA-RELAY-SAVE-CARD-TEST": {
+			"status": "active",
+			"contract": "Backport Oh My Pi 78610b49482b6bf9cc720de79981718d8f5fda33 to the synthetic relay save-card test. Verify submission and cleared frames before leaving the page. Chrome can keep refusing to reattach over a blocked decoy's error document. The same tab must report the save card exactly once after an ordinary local navigation and redact decoy details.",
+			"upstream": ["packages/coding-agent/test/tools/browser-relay-tab-isolation.test.ts"],
+			"verification": [
+				"bun --cwd=packages/coding-agent test test/tools/browser-relay-tab-isolation.test.ts"
+			]
 		}
 	}
 }
