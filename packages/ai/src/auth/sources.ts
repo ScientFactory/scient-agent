@@ -605,6 +605,16 @@ export class SourcedCredentialStore implements AuthCredentialStore {
 		return this.#withLent(this.#base.listAuthCredentials(provider), provider);
 	}
 
+	// scient(SA-AUTH-BROKER-UNIX): begin - The wrapped store, not the sources lending beside it, says whether a broker holds the sign-ins.
+	get heldByBroker(): boolean {
+		return this.#base.refreshSnapshot !== undefined;
+	}
+
+	holdsProviderOnBroker(provider: string): boolean {
+		return this.#base.holdsProviderOnBroker?.(provider) ?? this.heldByBroker;
+	}
+
+	// scient(SA-AUTH-BROKER-UNIX): end
 	/** Re-read the base snapshot and every source together (`credentials.revalidate()`). */
 	async refreshSnapshot(): Promise<void> {
 		await Promise.all([this.#base.refreshSnapshot?.(), this.#sources.sync()]);

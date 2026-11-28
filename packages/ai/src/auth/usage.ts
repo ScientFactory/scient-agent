@@ -1110,6 +1110,13 @@ export class UsageService implements UsageApi {
 				...this.#configuredUsageProviders.keys(),
 				...(this.#deps.store.localUsageProviders?.() ?? []),
 			];
+			// scient(SA-AUTH-BROKER-UNIX): begin - normal providers kept locally can still report local usage.
+			if (this.#deps.store.holdsProviderOnBroker) {
+				for (const provider of DEFAULT_USAGE_PROVIDERS) {
+					if (!this.#deps.store.holdsProviderOnBroker(provider.id)) ownLocal.push(provider.id);
+				}
+			}
+			// scient(SA-AUTH-BROKER-UNIX): end
 			if (!reports || ownLocal.length === 0) return combined;
 
 			// The broker owns the providers it probed; extension and configured providers
