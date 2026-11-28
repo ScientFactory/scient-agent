@@ -28,6 +28,9 @@ import { isRecord, prompt } from "@oh-my-pi/pi-utils";
 import { type InstrumentedChatSpanOptions, instrumentedCompleteSimple } from "../telemetry";
 import type { AgentMessage } from "../types";
 import anthropicCompactionInstructionsPrompt from "./prompts/anthropic-compaction-instructions.md" with { type: "text" };
+// scient(SA-ANTHROPIC-COMPACTION-FIT): begin - Check the assembled native request before transport.
+import { assertAnthropicCompactionFits } from "../scient/anthropic-compaction-fit";
+// scient(SA-ANTHROPIC-COMPACTION-FIT): end
 
 export const ANTHROPIC_COMPACTION_PRESERVE_KEY = "anthropicCompaction";
 
@@ -266,6 +269,9 @@ export async function requestAnthropicNativeCompaction(
 	signal: AbortSignal | undefined,
 	options: AnthropicNativeCompactionOptions,
 ): Promise<AnthropicNativeCompactionResponse> {
+	// scient(SA-ANTHROPIC-COMPACTION-FIT): begin - Preserve fallback when the native prefix cannot fit.
+	if (!signal?.aborted) assertAnthropicCompactionFits(model, request.context, request.instructions);
+	// scient(SA-ANTHROPIC-COMPACTION-FIT): end
 	// Pure compaction policy checks must not load the provider; only an actual request needs it.
 	const reasoning = isAnthropicMessagesModel(model)
 		? (await import("@oh-my-pi/pi-ai/providers/anthropic")).resolveAnthropicCompactionEffort(
