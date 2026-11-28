@@ -21,7 +21,7 @@
  * declared here.
  */
 import { type } from "@oh-my-pi/omptype";
-import type { UnitPolicy } from "@oh-my-pi/pi-tui/tools/daemon";
+import type { UnitPolicy } from "../../daemon/daemon-types";
 import { stableStringifyJson } from "@oh-my-pi/pi-utils";
 // scient(SA-CODEX-PLUGINS): begin - Imported specs stay in-process and retain their source across retargets.
 import { codexPluginServer } from "../../scient/codex-plugin-host";

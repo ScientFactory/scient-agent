@@ -11,7 +11,7 @@ import { CliUsageError } from "../cli/usage-error";
 // scient(SA-SERVICES): begin - Scient Agent updates only its plugins.
 import { refuseSelfUpdate } from "../scient/updates";
 // scient(SA-SERVICES): end
-import { initTheme } from "@oh-my-pi/pi-tui/theme";
+import { initTheme } from "../ui/theme/service";
 
 export default class Update extends Command {
 	static description = commandHelp.description;
@@ -29,7 +29,7 @@ export default class Update extends Command {
 
 	async run(): Promise<void> {
 		const { flags } = await this.parse(Update);
-		await initTheme();
+		initTheme();
 		if (flags.canary && flags.stable) throw new CliUsageError("--canary and --stable are mutually exclusive");
 		// scient(SA-SERVICES): begin - Scient Agent updates only its plugins.
 		refuseSelfUpdate(flags);

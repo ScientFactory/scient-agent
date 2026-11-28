@@ -7,7 +7,7 @@ import { isRecord, untilAborted } from "@oh-my-pi/pi-utils";
 // scient(SA-ROOT): begin - Browser state follows the config root.
 import { getConfigRootDir } from "@oh-my-pi/pi-utils";
 // scient(SA-ROOT): end
-import { ToolError } from "@oh-my-pi/pi-tui/tools/tool-errors";
+import { ToolError } from "../tool-errors";
 import type { Cookie, CookieParam, Page } from "puppeteer-core";
 import { resolveToCwd } from "../path-utils";
 import { throwIfAborted } from "../tool-errors";

@@ -7,7 +7,8 @@ import chalk from "@oh-my-pi/pi-utils/chalk";
 import type { MotionMode } from "../config/motion-presets";
 import type { ServiceTierOpenAISettingValue } from "../config/service-tier";
 import type { ApprovalMode } from "../tools/approval";
-import { CLI_THINKING_LEVELS, type ConfiguredThinkingLevel, parseCliThinkingLevel } from "@oh-my-pi/pi-tui/thinking";
+import { CLI_THINKING_LEVELS, parseCliThinkingLevel } from "../thinking/levels";
+import { type ConfiguredThinkingLevel } from "../utils/render-utils";
 import { BUILTIN_TOOL_NAMES, normalizeToolNames } from "../tools/builtin-names";
 import {
 	EXTENSION_SHADOWABLE_STRING_FLAGS,
@@ -20,6 +21,9 @@ import {
 } from "./flag-tables";
 import { getExtraHelpText } from "./help-extra";
 import { CliUsageError } from "./usage-error";
+// scient(SA-RPC-START): begin - Identify the Desktop host that supplies an explicit model extension.
+import { hostShowsPages } from "../scient/host-pages";
+// scient(SA-RPC-START): end
 
 export { getExtraHelpText };
 
@@ -89,6 +93,9 @@ export interface Args {
 	hooks?: string[];
 	extensions?: string[];
 	trustedExtensions?: string[];
+	// scient(SA-RPC-START): begin - An explicit models-only extension for Desktop's restricted probes.
+	hostCustomModelExtension?: string;
+	// scient(SA-RPC-START): end
 	noExtensions?: boolean;
 	pluginDirs?: string[];
 	print?: boolean;
@@ -471,6 +478,37 @@ export function parseArgs(inputArgs: string[], extensionFlags?: Map<string, { ty
 		if (!path.isAbsolute(trustedPath)) {
 			throw new CliUsageError(`--trusted-extension requires an absolute path: ${trustedPath}`);
 		}
+	}
+
+	// scient(SA-RPC-START): begin - Keep the shipped Desktop custom-model probe working in restricted RPC.
+	const [hostExtension, ...extraExtensions] = result.extensions ?? [];
+	if (
+		result.noTools &&
+		result.mode === "rpc-ui" &&
+		result.noSession &&
+		result.noExtensions &&
+		result.noSkills &&
+		result.noRules &&
+		hostShowsPages() &&
+		hostExtension &&
+		extraExtensions.length === 0 &&
+		path.isAbsolute(hostExtension) &&
+		path.basename(hostExtension) === "scient-custom-models.mjs" &&
+		!result.hooks?.length &&
+		trustedFlagCount === 0
+	) {
+		result.hostCustomModelExtension = hostExtension;
+	}
+	// scient(SA-RPC-START): end
+	// A --no-tools session loads no extensions; an explicit one would be silently ignored.
+	if (
+		result.noTools &&
+		// scient(SA-RPC-START): begin - Only the checked host extension is allowed.
+		result.hostCustomModelExtension === undefined &&
+		// scient(SA-RPC-START): end
+		((result.extensions?.length ?? 0) > 0 || (result.hooks?.length ?? 0) > 0 || trustedFlagCount > 0)
+	) {
+		throw new CliUsageError("--no-tools cannot be combined with --extension, -e, --hook, or --trusted-extension");
 	}
 
 	if (result.systemPrompt !== undefined && result.systemPromptTemplate !== undefined) {
