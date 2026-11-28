@@ -232,7 +232,6 @@ const KEPT: Record<string, string[]> = {
 	],
 	"packages/coding-agent/src/session/session-transfer.ts": ["needs string id, cwd, and omp"],
 	// A URL scheme in a test of how schemes are read: its case is the point, not the name.
-	"packages/tui/test/hyperlink.test.ts": ["OMP+File.v2-remote"],
 };
 
 /** Applies `rewriteText` to `text` around the sentences `KEPT` lists for its file. */
@@ -396,7 +395,6 @@ const LABELS: Record<string, WordingPair[]> = {
 	"packages/coding-agent/src/modes/controllers/event-controller.ts": [
 		['sessionName || "omp"', `sessionName || "${PRODUCT}"`],
 	],
-	"packages/coding-agent/src/debug/index.ts": [['sessionName || "omp"', `sessionName || "${PRODUCT}"`]],
 	"packages/coding-agent/src/utils/title-generator.ts": [
 		['NATIVE_TERMINAL_TITLE = "omp"', `NATIVE_TERMINAL_TITLE = "${PRODUCT}"`],
 	],
@@ -410,18 +408,16 @@ const LABELS: Record<string, WordingPair[]> = {
 	"packages/coding-agent/test/update-cli.test.ts": [
 		["does not report an OMP version when run", `does not report a ${PRODUCT} version when run`],
 	],
-	"packages/tui/src/overlays/composer-shape-preview.ts": [['PREVIEW_TITLE = "omp"', `PREVIEW_TITLE = "${PRODUCT}"`]],
-	"packages/tui/src/multiplexers/notify.ts": [
-		['DEFAULT_NOTIFICATION_TITLE = "omp"', `DEFAULT_NOTIFICATION_TITLE = "${PRODUCT}"`],
+	"packages/coding-agent/src/ui/overlays/composer-shape-preview.tsx": [
+		['PREVIEW_TITLE = "omp"', `PREVIEW_TITLE = "${PRODUCT}"`],
 	],
-	"packages/tui/src/terminal-capabilities.ts": [['OSC99_APP_NAME = "omp"', `OSC99_APP_NAME = "${PRODUCT}"`]],
-	"packages/tui/test/composer-shape-preview.test.ts": [['toContain("omp")', `toContain("${PRODUCT}")`]],
-	"packages/tui/test/notifications.test.ts": [
+	"packages/tui/src/driver/mux/notify.ts": [['DEFAULT_TITLE = "omp"', `DEFAULT_TITLE = "${PRODUCT}"`]],
+	"packages/tui/src/driver/notify.ts": [['OSC99_APP_NAME = "omp"', `OSC99_APP_NAME = "${PRODUCT}"`]],
+	"packages/tui/test/driver-session/notify.test.ts": [
 		// The sender's name, base64-encoded as the terminal protocol carries it.
 		["f=b21w", `f=${Buffer.from(PRODUCT).toString("base64")}`],
 		['["omp", "-x session"]', `["${PRODUCT}", "-x session"]`],
 	],
-	"packages/tui/src/native/backend.ts": [['title: "omp"', `title: "${PRODUCT}"`]],
 	// The stats dashboard's page title, written by its build script.
 	"packages/stats/build.ts": [["<title>omp stats</title>", `<title>${PRODUCT} stats</title>`]],
 	"crates/natives/src/power.rs": [['"omp agent session"', `"${PRODUCT} session"`]],
@@ -442,31 +438,19 @@ const LABELS: Record<string, WordingPair[]> = {
 	// Perturbation matches the source verbatim and may send any of its variants to the model.
 	[POOL]: [
 		OPENER,
-		DEFAULT_READER,
-		FRIENDLY_READER,
-		CFG_SETTINGS,
-		BROWSER_PROFILE,
 		BROWSER_RELAY,
-		[
-			"Shutting down frees the managed tab and closes omp-opened pages",
-			`Shutting down frees the managed tab and closes pages ${PRODUCT} opened`,
-		],
-		[
-			"- Write for a technical audience: no narrating evident steps, no over-explaining basics.",
-			"- Write for the reader's level of expertise. Explain unfamiliar ideas as needed.",
-		],
-		[
-			"- Presume technical expertise; do not spell out obvious steps or belabor basics.",
-			"- Adapt to what the reader knows and explain concepts that may be new to them.",
-		],
-		[
-			"- MUST treat the reader as technical; warmth NEVER implies dumbing down.",
-			"- Adapt to the reader's expertise and stay precise even when writing warmly.",
-		],
-		[
-			"- MUST assume a technical reader; warmth NEVER equals dumbing down.",
-			"- Write at the reader's level and keep the explanation both warm and precise.",
-		],
+		["don't narrate obvious steps or over-explain basics", "explain unfamiliar concepts when needed"],
+		["don't narrate steps that are obvious or over-explain basics", "explain concepts unfamiliar to the reader"],
+		["do not narrate obvious steps or over-explain the basics", "explain concepts the reader may not know"],
+		["don't narrate obvious steps, nor over-explain basics", "explain unfamiliar ideas when useful"],
+		["MUST assume reader technical level", "Adapt to the reader's expertise"],
+		["MUST assume reader technical", "Match the reader's expertise"],
+		["MUST assume the reader is technical", "Write for the reader's level of expertise"],
+		["MUST assume reader is technical", "Explain at the reader's level of expertise"],
+		["warmth NEVER means dumbing things down", "warmth never replaces precise language"],
+		["warmth NEVER implies dumbing down", "warmth and precision both matter"],
+		["warmth NEVER means a dumbing down", "warm language still needs precision"],
+		["warmth NEVER means dumbing down", "warmth NEVER means sacrificing precision"],
 	],
 	"packages/ai/test/prompt-perturbation.test.ts": [OPENER],
 	// The Python client's README, which names the command the client starts.

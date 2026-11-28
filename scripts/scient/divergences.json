@@ -56,6 +56,7 @@
 			"upstream": ["scripts/host-detect.ts"],
 			"deleted": [
 				".github/workflows/ci.yml",
+				".github/workflows/stale.yml",
 				".github/workflows/nix.yml",
 				"flake.lock",
 				"flake.nix",
@@ -73,12 +74,6 @@
 				"bun scripts/scient/responsiveness-check.ts <binary>",
 				"bun test scripts/scient/release-version.test.ts"
 			]
-		},
-		"SA-HINT-STORE": {
-			"status": "active",
-			"contract": "Concurrent first opens of the skill hint cache serialize WAL initialization so neither session loses its cache to SQLITE_BUSY. This backports Oh My Pi commit 6756add71f5e93755993ecf6bfb89694d83c2626. Drop the hook when aligning to 19.2.1 or later.",
-			"upstream": ["packages/coding-agent/src/extensibility/skill-descriptions.ts"],
-			"verification": ["bun --cwd=packages/coding-agent test test/daemon/mutex-module.test.ts"]
 		},
 		"SA-PRODUCT": {
 			"status": "active",
@@ -144,7 +139,7 @@
 		},
 		"SA-NATIVE-CACHE": {
 			"status": "active",
-			"contract": "An absolute SCIENT_AGENT_ROOT keeps the native cache under that root regardless of SCIENT_AGENT_NATIVES_DIR. A compiled binary with a matching embedded manifest loads only its selected addon and, on modern x64, its own baseline. Oh My Pi extracts each addon into a folder named for its content. Each use refreshes the folder before loading, including a cache hit. Another build on the same package version may prune the folder after a week unused.",
+			"contract": "An absolute SCIENT_AGENT_ROOT keeps the native cache under that root regardless of SCIENT_AGENT_NATIVES_DIR. A compiled binary with a matching embedded manifest loads only its selected addon and, on modern x64, its own baseline. Oh My Pi extracts each addon into a folder named for its content. Each use refreshes the folder before loading when writable, including a cache hit. A valid preinstalled addon can load from a read-only cache. Another build on the same package version may prune the folder after a week unused.",
 			"owned": [
 				"packages/natives/test/scient/build-cache.test.ts",
 				"packages/natives/test/scient/compiled-addon.test.ts"
@@ -175,13 +170,21 @@
 		},
 		"SA-RPC-START": {
 			"status": "active",
-			"contract": "Over RPC the agent starts without a model; a host signs in and picks one afterwards. An explicit unresolvable --model still ends the run.",
-			"upstream": ["packages/coding-agent/src/main.ts"],
-			"verification": ["bun scripts/scient/isolation-check.ts <binary>"]
+			"contract": "Over RPC the agent starts without a model; a host signs in and picks one afterwards. An explicit unresolvable --model still ends the run. Desktop's restricted RPC UI probe can load its single explicit custom-model extension while model tool admission, ambient extension discovery and all other restricted behavior stay the same.",
+			"upstream": [
+				"packages/coding-agent/src/cli/args.ts",
+				"packages/coding-agent/src/main.ts",
+				"packages/coding-agent/src/sdk.ts"
+			],
+			"owned": ["packages/coding-agent/test/scient/host-custom-model-extension.test.ts"],
+			"verification": [
+				"bun scripts/scient/isolation-check.ts <binary>",
+				"bun --cwd=packages/coding-agent test test/scient/host-custom-model-extension.test.ts"
+			]
 		},
 		"SA-AUTH": {
 			"status": "active",
-			"contract": "A host sees each sign-in's kind, whether it is stored and the store it shares; sign-out over RPC removes it or fails; a broker's sign-ins stay with the broker; a sign-in completed in another process reaches a running session.",
+			"contract": "A host sees each sign-in's kind, whether it is stored and the store it shares; sign-out over RPC removes it or fails; a broker's sign-ins stay with the broker; a sign-in completed in another process reaches a running session. Otari emits its key portal before the region prompt, which lets RPC hosts handle the full sequence.",
 			"owned": [
 				"packages/coding-agent/src/scient/sign-in-providers.ts",
 				"packages/coding-agent/src/scient/reload-sign-ins.ts",
@@ -191,6 +194,8 @@
 			"upstream": [
 				"packages/ai/src/auth/pool.ts",
 				"packages/ai/src/auth/types.ts",
+				"packages/ai/src/registry/oauth/otari.ts",
+				"packages/ai/test/otari-login.test.ts",
 				"packages/coding-agent/src/config/model-registry.ts",
 				"packages/coding-agent/src/modes/rpc/rpc-client.ts",
 				"packages/coding-agent/src/modes/rpc/rpc-mode.ts",
@@ -314,8 +319,7 @@
 				"packages/coding-agent/src/modes/settings.ts",
 				"packages/coding-agent/test/bash-failure-result.test.ts",
 				"packages/coding-agent/test/bash-session-state.test.ts",
-				"packages/coding-agent/test/job-widgets/bash-widget.test.ts",
-				"packages/coding-agent/test/usage-row-placement.test.ts"
+				"packages/coding-agent/test/job-widgets/bash-widget.test.ts"
 			],
 			"verification": ["bun --cwd=packages/coding-agent test test/scient/shell-trace.test.ts"]
 		},
@@ -484,16 +488,9 @@
 			"verification": ["bun --cwd=packages/coding-agent test test/scient/prompt-cache.test.ts"]
 		},
 		"SA-BROWSER-DEADLINE": {
-			"status": "active",
-			"contract": "Native Tern target resolution uses one absolute deadline across selector lookup, actionability reads, scrolling and retry waits. Expiry cancels pending reads and rejects late replies before they authorize input, retaining the last recorded actionability failure. Earlier backend errors, parent cancellation and quick-read-only backend flags retain their existing semantics. Oh My Pi 18.22.0 stops before a retry round its remaining time cannot cover; a late reply that authorizes input and a pending read that outlives the action still need an upstream fix. Upstream tests remain unchanged.",
-			"owned": [
-				"packages/coding-agent/src/scient/browser-action-deadline.ts",
-				"packages/coding-agent/test/scient/browser-action-deadline.test.ts"
-			],
-			"upstream": ["packages/coding-agent/src/tools/browser/tern/tern-tab.ts"],
-			"verification": [
-				"bun --cwd=packages/coding-agent test test/scient/browser-action-deadline.test.ts test/tools/browser-tern-dom.test.ts"
-			]
+			"status": "upstreamed",
+			"contract": "Native Tern target resolution shares a single deadline and a late reply cannot authorize input.",
+			"disposition": "Oh My Pi 19.2.1 includes 9ad5cd9307: one deadline for retries and wire requests, rejection of expired points, and preservation of the last actionability error without swallowing cancellation. Upstream browser-tern-dom.test.ts covers expired requests, late points and unrelated errors."
 		},
 		"SA-PLAN-MODE": {
 			"status": "active",
@@ -587,32 +584,20 @@
 				"bun --cwd=packages/coding-agent test test/scient/codex-plugins.test.ts test/scient/codex-plugins-oauth.test.ts test/scient/mcp-host-command.test.ts"
 			]
 		},
+		"SA-HINT-STORE": {
+			"status": "upstreamed",
+			"contract": "Concurrent first opens of the skill hint cache serialize WAL initialization so neither session loses its cache to SQLITE_BUSY. This backports Oh My Pi commit 6756add71f5e93755993ecf6bfb89694d83c2626. Drop the hook when aligning to 19.2.1 or later.",
+			"disposition": "Oh My Pi v19.2.1 carries 6756add71f5e, serializing SQLite WAL initialization and improving the concurrent child-process test."
+		},
 		"SA-DAEMON-OPEN-LEASE": {
-			"status": "active",
+			"status": "upstreamed",
 			"contract": "A daemon client whose connection closes while its open is still waiting for the unit to be created (its own creation or another client's) does not leave the unit pinned: the lease taken after disconnected() already ran is dropped as disconnected() would drop it, with the reconnect grace and the module's released() hook, and the closed connection keeps no lease record. Offered to Oh My Pi as can1357/oh-my-pi#20263. At the next alignment, retire this contract as upstreamed if Oh My Pi merged that fix, or replace it with Oh My Pi's own fix if it fixed this differently.",
-			"owned": [
-				"packages/coding-agent/test/scient/daemon-open-lease.test.ts"
-			],
-			"upstream": [
-				"packages/coding-agent/src/daemon/units.ts"
-			],
-			"verification": [
-				"bun --cwd=packages/coding-agent test test/scient/daemon-open-lease.test.ts"
-			]
+			"disposition": "Oh My Pi v19.2.1 carries 758714ee5618 from PR #20263. It releases acquisitions that complete after a client has closed."
 		},
 		"SA-LSP-ACQUIRE-DISCONNECT": {
-			"status": "active",
+			"status": "upstreamed",
 			"contract": "A client that disconnects while an LSP acquire resolves its working directory leaves the first free instance key available for the next client. Offered to Oh My Pi as https://github.com/can1357/oh-my-pi/pull/20277. At the next alignment, retire this contract as upstreamed if Oh My Pi merged the fix, or replace it with Oh My Pi's own fix if it fixed this differently.",
-			"owned": [
-				"packages/coding-agent/src/scient/lsp-acquire.ts",
-				"packages/coding-agent/test/scient/lsp-acquire-disconnect.test.ts"
-			],
-			"upstream": [
-				"packages/coding-agent/src/daemon/modules/lsp.ts"
-			],
-			"verification": [
-				"bun --cwd=packages/coding-agent test test/scient/lsp-acquire-disconnect.test.ts test/daemon/lsp-module.test.ts"
-			]
+			"disposition": "Oh My Pi v19.2.1 carries 094eec3c64 from PR #20277. A closed connection releases a tentative acquisition and the next client can take the free key."
 		},
 		"SA-DAEMON-REJOIN": {
 			"status": "active",
@@ -623,6 +608,14 @@
 			],
 			"verification": [
 				"bun --cwd=packages/coding-agent test test/daemon/unit-lifecycle.test.ts"
+			]
+		},
+		"SA-RELAY-SAVE-CARD-TEST": {
+			"status": "active",
+			"contract": "Backport Oh My Pi 78610b49482b6bf9cc720de79981718d8f5fda33 to the synthetic relay save-card test. Verify submission and cleared frames before leaving the page. Chrome can keep refusing to reattach over a blocked decoy's error document. The same tab must report the save card exactly once after an ordinary local navigation and redact decoy details.",
+			"upstream": ["packages/coding-agent/test/tools/browser-relay-tab-isolation.test.ts"],
+			"verification": [
+				"bun --cwd=packages/coding-agent test test/tools/browser-relay-tab-isolation.test.ts"
 			]
 		}
 	}

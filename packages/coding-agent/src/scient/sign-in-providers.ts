@@ -43,6 +43,7 @@ const KEY_HOOKS: ReadonlySet<string> = new Set([
 	"alibaba-token-plan",
 	"cloudflare-ai-gateway",
 	"cloudflare-workers-ai",
+	"otari",
 	"xiaomi",
 ]);
 

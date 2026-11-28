@@ -2,11 +2,10 @@
 /**
  * Checks that a built Scient Agent starts in time and keeps answering its host
  * while it starts, under the environment Scient Desktop launches it with:
- * Claude and Codex plugin sources on, and a Codex config present so plugin
- * discovery runs. It launches twice in one home: first as Desktop's runtime
- * qualification does (no skills, tools or session) in the fresh home, then as a
- * Desktop conversation does (skills on, so their discovery runs before `ready`)
- * in the home that first launch set up, as a user's conversations find it.
+ * Claude and Codex plugin sources on and a Codex config present. It launches
+ * twice in one home: first as Desktop's runtime qualification does (no skills,
+ * tools or session, so plugins stay unloaded), then as a Desktop conversation
+ * does (plugins enabled) in the home the first launch set up.
  * Desktop gives up on an agent that is not ready in time or stops answering.
  *
  *   bun scripts/scient/responsiveness-check.ts <path-to-scient-agent>
@@ -57,6 +56,7 @@ async function within<T, F>(promise: Promise<T>, ms: number, fallback: F): Promi
 interface Launch {
 	readonly label: string;
 	readonly args: (home: string) => string[];
+	readonly expectsCodexDiscovery: boolean;
 	/** How long Scient Desktop waits for `ready` there. */
 	readonly maxReadyMs: number;
 }
@@ -64,12 +64,14 @@ interface Launch {
 const LAUNCHES: Launch[] = [
 	{
 		label: "Desktop's runtime qualification",
+		expectsCodexDiscovery: false,
 		args: () => ["--no-session", "--no-tools", "--no-extensions", "--no-skills", "--no-rules"],
 		// A first launch pays for unpacking the native addon and writing the model catalog.
 		maxReadyMs: 30_000,
 	},
 	{
 		label: "a Desktop conversation",
+		expectsCodexDiscovery: true,
 		args: home => ["--session-dir", path.join(home, "session")],
 		// Scient Desktop 0.6.34's deadline.
 		maxReadyMs: 8_000,
@@ -175,14 +177,21 @@ async function check(launch: Launch, home: string): Promise<string | undefined> 
 			await Bun.sleep(SAMPLE_EVERY_MS);
 		}
 		if (exited) return fail("the agent exited while it was being sampled.");
-		if (!/capability:(?:mcps|skills):codex-plugins:start/.test(stderr))
-			return fail("Codex plugin discovery never ran, so this check proved nothing.");
+		const startedDiscovery = /capability:(?:mcps|skills):codex-plugins:start/.test(stderr);
+		if (launch.expectsCodexDiscovery && !startedDiscovery)
+			return fail("Codex plugin discovery never ran in the conversation.");
+		if (!launch.expectsCodexDiscovery && startedDiscovery)
+			return fail("Codex plugin discovery ran in the restricted qualification session.");
 		// On Windows the discovery asks Windows where Codex's policy is; that lookup must have run.
-		if (process.platform === "win32" && !stderr.includes("codex-plugins:windows-policy:spawned"))
+		if (
+			launch.expectsCodexDiscovery &&
+			process.platform === "win32" &&
+			!stderr.includes("codex-plugins:windows-policy:spawned")
+		)
 			return fail("the Windows policy lookup never ran, so this check proved nothing.");
 		// The runners carry no Codex policy, so a working lookup answers; a broken one fails closed unseen.
 		// It runs in the background and may outlast the sampling on a cold machine.
-		if (process.platform === "win32") {
+		if (launch.expectsCodexDiscovery && process.platform === "win32") {
 			const outcome = /codex-plugins:windows-policy:(answered|unanswered)/;
 			for (let waited = 0; !outcome.test(stderr) && waited < 45_000 && !exited; waited += 250) await Bun.sleep(250);
 			if (!stderr.includes("codex-plugins:windows-policy:answered"))

@@ -53,6 +53,7 @@ describe("sign-in providers", () => {
 		"cloudflare-workers-ai",
 		"alibaba-coding-plan",
 		"alibaba-token-plan",
+		"otari",
 	];
 	const ACCOUNT_SIGN_INS = [
 		"github-copilot",

@@ -10,7 +10,7 @@ import {
 	type HtmlFormData,
 	isArrayChoice,
 	textValue,
-} from "@oh-my-pi/pi-tui/html-form/data";
+} from "../tools/html-form/data";
 import {
 	type ChoiceField,
 	type FormBlock,
@@ -19,8 +19,8 @@ import {
 	parseHtmlForm,
 	spansText,
 	type TextField,
-} from "@oh-my-pi/pi-tui/html-form/parse";
-import { disambiguateDisplayLabels } from "@oh-my-pi/pi-tui/render/render-utils";
+} from "../tools/html-form/parse";
+import { disambiguateDisplayLabels } from "../utils/render-utils";
 import type {
 	ExtensionAskDialogQuestion,
 	ExtensionFormDialogResult,

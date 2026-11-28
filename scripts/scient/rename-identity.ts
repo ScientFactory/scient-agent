@@ -119,8 +119,8 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 	"packages/coding-agent/src/cli/commands/init-xdg.ts": [
 		['const APP_NAME = "omp";', `const APP_NAME = "${COMMAND}";`],
 	],
-	"packages/tui/src/desktop-notify.ts": [['const APP_NAME = "omp";', `const APP_NAME = "${COMMAND}";`]],
-	"packages/tui/test/desktop-notify.test.ts": [
+	"packages/tui/src/driver/desktop-notify.ts": [['const APP_NAME = "omp";', `const APP_NAME = "${COMMAND}";`]],
+	"packages/tui/test/driver-session/desktop-notify.test.ts": [
 		['"omp",', `"${COMMAND}",`],
 		['title: "omp"', `title: "${COMMAND}"`],
 	],
@@ -168,10 +168,6 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 		['XDG_STATE_HOME, "omp"', `XDG_STATE_HOME, "${COMMAND}"`],
 		['XDG_CACHE_HOME, "omp"', `XDG_CACHE_HOME, "${COMMAND}"`],
 		['path.join(xdgStateRoot, "omp"', `path.join(xdgStateRoot, "${COMMAND}"`],
-	],
-	"packages/tui/test/composer-cache.test.ts": [
-		['path.join(xdgCache, "omp")', `path.join(xdgCache, "${COMMAND}")`],
-		['JSON.stringify(xdgCache)}, "omp"', `JSON.stringify(xdgCache)}, "${COMMAND}"`],
 	],
 	"packages/coding-agent/test/debug/raw-sse-report-bundle.test.ts": [
 		['path.join(xdgStateHome, "omp")', `path.join(xdgStateHome, "${COMMAND}")`],

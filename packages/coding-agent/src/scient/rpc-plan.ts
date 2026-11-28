@@ -15,7 +15,7 @@
  * - Every time plan mode turns on or off, for any reason, the host gets `plan_updated`.
  */
 import type { AgentToolResult } from "@oh-my-pi/pi-agent-core";
-import { ToolError } from "@oh-my-pi/pi-tui/tools/tool-errors";
+import { ToolError } from "../tools/tool-errors";
 import { logger } from "@oh-my-pi/pi-utils";
 import type { ExtensionUIContext } from "../extensibility/extensions";
 import type { LocalProtocolOptions } from "../internal-urls";

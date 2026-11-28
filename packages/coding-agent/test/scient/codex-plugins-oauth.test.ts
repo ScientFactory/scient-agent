@@ -22,7 +22,7 @@ import {
 } from "@oh-my-pi/pi-coding-agent/mcp/oauth-reauth";
 import type { MCPServerConfig } from "@oh-my-pi/pi-coding-agent/mcp/types";
 import { MCPCommandController } from "@oh-my-pi/pi-coding-agent/modes/controllers/mcp-command-controller";
-import { initTheme } from "@oh-my-pi/pi-tui/theme";
+import { initTheme } from "../../src/ui/theme/service";
 import { getAgentDir, getMCPConfigPath, getProjectDir, setAgentDir, setProjectDir, TempDir } from "@oh-my-pi/pi-utils";
 import { createInteractiveModeContext, createMcpManagerStub } from "../helpers/interactive-mode-context";
 import { createMockConnection, createMockTransport } from "../mcp-test-utils";

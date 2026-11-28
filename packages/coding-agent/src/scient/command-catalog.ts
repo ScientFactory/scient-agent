@@ -1,4 +1,4 @@
-import { truncateHeadBytes } from "@oh-my-pi/pi-tui/tools/streaming-output";
+import { truncateHeadBytes } from "../tools/streaming-output";
 import type { ToolCommandPromptDocs, ToolCommandState } from "../tools/tool-commands";
 import { prompt } from "@oh-my-pi/pi-utils";
 import catalogTemplate from "./command-catalog.md" with { type: "text" };

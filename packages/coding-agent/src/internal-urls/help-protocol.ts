@@ -1,7 +1,7 @@
+import { ToolError } from "../tools/tool-errors";
 // scient(SA-CONTEXT): begin - Resolve service details from the current command roster.
 import { serviceCommandDocs } from "../scient/command-catalog";
 // scient(SA-CONTEXT): end
-import { ToolError } from "@oh-my-pi/pi-tui/tools/tool-errors";
 import { getEnabledEvalPreludes } from "../eval/preludes";
 import helpReferenceDoc from "../prompts/internal-urls/help-reference.md" with { type: "text" };
 import type { ToolSession } from "../tools";
