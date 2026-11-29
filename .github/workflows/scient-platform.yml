@@ -113,7 +113,8 @@ jobs:
               bun --cwd=packages/natives test --parallel --preload "$GITHUB_WORKSPACE/scripts/scient/macos-spelling-ready.ts"
               bun --cwd=packages/coding-agent test test/scient
               bun --cwd=packages/ai test test/scient
-              bun test scripts/scient
+              # The portable divergence fixture suite runs in the Linux divergence job.
+              bun test scripts/scient --path-ignore-patterns='**/{divergence-check,ci-workflow}.test.ts'
 
          - name: Build the binary
            run: |
@@ -122,6 +123,10 @@ jobs:
               [ -f "$binary.exe" ] && binary="$binary.exe"
               echo "BINARY=$binary" >> "$GITHUB_ENV"
               "$binary" --version < /dev/null
+              # Even on an addon hit, this checkout must have compiled its own executable.
+              info="$("$binary" --runtime-info < /dev/null)"
+              build_id="$(bun -e 'console.log(JSON.parse(process.argv[1]).buildId)' "$info")"
+              test "$build_id" = "$(git rev-parse --short=12 HEAD)"
 
          - name: Check the build reports the release version
            if: env.RELEASE == 'true'
@@ -256,41 +261,3 @@ jobs:
 
          - name: Check the agent answers while it starts under Desktop's environment
            run: bun scripts/scient/responsiveness-check.ts "$BINARY"
-
-   # Compress exactly the bytes used for release, including macOS signing.
-   compress:
-      name: Compress the binary
-      needs: [build, sign-macos]
-      if: ${{ !cancelled() && needs.build.result == 'success' && (needs.sign-macos.result == 'success' || (inputs.signed-runner == '' && needs.sign-macos.result == 'skipped')) }}
-      runs-on: ubuntu-24.04
-      timeout-minutes: 30
-      steps:
-         - uses: actions/download-artifact@v8
-           with:
-              name: scient-agent-${{ inputs.target }}
-              path: release
-
-         - name: Compress and verify round trip
-           working-directory: release
-           env:
-              TARGET: ${{ inputs.target }}
-           run: |
-              set -euo pipefail
-              binary="scient-agent-$TARGET"
-              if [[ "$TARGET" == windows-* ]]; then binary="$binary.exe"; fi
-              sha256sum -c "$binary.sha256"
-              mkdir ../compressed
-              # A window of 2^27 (128 MiB): Desktop refuses a copy that needs more.
-              zstd -q -19 --long=27 -T0 "$binary" -o "../compressed/$binary.zst"
-              unpacked="$(zstd -q -d --long=27 -c "../compressed/$binary.zst" | sha256sum | cut -d' ' -f1)"
-              if [ "$unpacked" != "$(cut -d' ' -f1 "$binary.sha256")" ]; then
-                 echo "::error::$binary.zst does not unpack to $binary."
-                 exit 1
-              fi
-              (cd ../compressed && sha256sum "$binary.zst" | tee "$binary.zst.sha256")
-
-         - uses: actions/upload-artifact@v7
-           with:
-              name: scient-agent-compressed-${{ inputs.target }}
-              path: compressed/
-              if-no-files-found: error

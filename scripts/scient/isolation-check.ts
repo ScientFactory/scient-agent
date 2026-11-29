@@ -26,6 +26,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
+import { type RpcRun, runIsolationRpc, SHELL_ENV_MARKER } from "./lib/isolation-rpc";
+
 const executable = process.argv[2] ? path.resolve(process.argv[2]) : undefined;
 if (!executable || !fs.existsSync(executable)) {
 	console.error("usage: bun scripts/scient/isolation-check.ts <path-to-scient-agent>");
@@ -56,7 +58,6 @@ const UNEXPECTED_HOSTS = [
 	/(^|\.)github\.com$/,
 	/(^|\.)githubusercontent\.com$/,
 ];
-const SHELL_ENV_MARKER = "isolation-check-env";
 
 /**
  * No model is configured: over RPC the agent starts without one, and nothing
@@ -118,18 +119,13 @@ function startRecordingProxy(): { url: string; hosts: Set<string>; stop: () => v
 	return { url: `http://127.0.0.1:${server.port}`, hosts, stop: () => server.stop(true) };
 }
 
-interface RpcRun {
-	readonly frames: Record<string, unknown>[];
-	readonly stderr: string;
-}
-
 /**
  * Starts RPC mode, negotiates v2, runs `env` through the agent's shell, then
  * closes stdin. `session` lets the agent keep a session file, as it does under
  * a host that passes no session directory.
  */
-async function runRpc(env: Record<string, string>, cwd: string, session = false): Promise<RpcRun> {
-	const child = Bun.spawn(
+function runRpc(env: Record<string, string>, cwd: string, session = false): Promise<RpcRun> {
+	return runIsolationRpc(
 		[
 			executable!,
 			"--mode",
@@ -141,47 +137,10 @@ async function runRpc(env: Record<string, string>, cwd: string, session = false)
 			"--no-skills",
 			"--no-rules",
 		],
-		{ cwd, env, stdin: "pipe", stdout: "pipe", stderr: "pipe" },
+		env,
+		cwd,
+		fail,
 	);
-	const frames: Record<string, unknown>[] = [];
-	const done = Promise.withResolvers<void>();
-	const reader = (async () => {
-		let buffer = "";
-		const decoder = new TextDecoder();
-		for await (const chunk of child.stdout) {
-			buffer += decoder.decode(chunk, { stream: true });
-			let newline = buffer.indexOf("\n");
-			while (newline !== -1) {
-				const line = buffer.slice(0, newline);
-				buffer = buffer.slice(newline + 1);
-				newline = buffer.indexOf("\n");
-				if (!line.trim()) continue;
-				try {
-					const frame = JSON.parse(line) as Record<string, unknown>;
-					frames.push(frame);
-					if (frame.type === "response" && frame.id === "env") done.resolve();
-				} catch {
-					fail(`RPC stdout carried a line that is not JSON: ${line.slice(0, 120)}`);
-				}
-			}
-		}
-		done.resolve();
-	})();
-	child.stdin.write(`${JSON.stringify({ id: "negotiate", type: "negotiate_protocol", protocolVersion: 2 })}\n`);
-	child.stdin.write(`${JSON.stringify({ id: "state", type: "get_state" })}\n`);
-	// The agent's shell has its own `env`, which shell-quotes values (a Windows
-	// path, for one) unless QUOTING_STYLE asks for them literally.
-	const command = `echo ${SHELL_ENV_MARKER}; QUOTING_STYLE=literal env`;
-	child.stdin.write(`${JSON.stringify({ id: "env", type: "bash", command })}\n`);
-	await Promise.race([done.promise, Bun.sleep(60_000)]);
-	child.stdin.end();
-	const exited = await Promise.race([child.exited, Bun.sleep(15_000).then(() => "timeout" as const)]);
-	if (exited === "timeout") {
-		fail("The agent did not exit after stdin closed.");
-		child.kill("SIGKILL");
-	}
-	await reader;
-	return { frames, stderr: await new Response(child.stderr).text() };
 }
 
 function response(run: RpcRun, id: string): Record<string, unknown> | undefined {
