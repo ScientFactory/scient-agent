@@ -18,7 +18,7 @@ name: Scient Agent
 
 on:
    push:
-      branches: ["main", "scient/**"]
+      branches: ["main"]
    pull_request:
       branches: ["main"]
    workflow_dispatch:

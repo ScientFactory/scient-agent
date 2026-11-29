@@ -22,12 +22,23 @@ interface Job {
 	with: Record<string, string>;
 	uses?: string;
 }
-const repo = path.resolve(import.meta.dir, "../..");
-async function workflow(name: string): Promise<Record<string, Job>> {
-	const yaml = await Bun.file(path.join(repo, ".github/workflows", `${name}.yml`)).text();
-	return (Bun.YAML.parse(yaml) as { jobs: Record<string, Job> }).jobs;
+interface WorkflowFile {
+	on?: {
+		push?: { branches?: string[] };
+		pull_request?: { branches?: string[] };
+	};
+	jobs: Record<string, Job>;
 }
-const ci = await workflow("scient");
+const repo = path.resolve(import.meta.dir, "../..");
+async function workflowFile(name: string): Promise<WorkflowFile> {
+	const yaml = await Bun.file(path.join(repo, ".github/workflows", `${name}.yml`)).text();
+	return Bun.YAML.parse(yaml) as WorkflowFile;
+}
+async function workflow(name: string): Promise<Record<string, Job>> {
+	return (await workflowFile(name)).jobs;
+}
+const ciFile = await workflowFile("scient");
+const ci = ciFile.jobs;
 const { native } = await workflow("scient-native");
 let temp: string;
 beforeEach(async () => {
@@ -43,6 +54,13 @@ function shell(script: string, cwd: string, env: Record<string, string>) {
 		.env({ ...process.env, ...env })
 		.quiet();
 }
+
+describe("workflow triggers", () => {
+	it("runs push CI only on main so scient/* PR branches do not trigger duplicate push + pull_request matrices", () => {
+		expect(ciFile.on?.push?.branches).toEqual(["main"]);
+		expect(ciFile.on?.pull_request?.branches).toEqual(["main"]);
+	});
+});
 
 describe("release compression", () => {
 	it("selects Linux x64 alone for ordinary PRs and all targets for packaging, including a rename out of scripts", async () => {
