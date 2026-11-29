@@ -54,4 +54,33 @@ describe("isolation RPC deadlines", () => {
 		expect(run.frames[0]?.id).toBe("env");
 		expect(failures).toEqual(["The agent did not exit after stdin closed."]);
 	}, 3000);
+
+	it("reports a nonzero exit status after answering and closing stdin", async () => {
+		const failures: string[] = [];
+		const run = await runIsolationRpc(
+			[process.execPath, "-e", `${answer}${waitForEof}process.exit(23);`],
+			{},
+			process.cwd(),
+			message => failures.push(message),
+			1000,
+			1000,
+		);
+		expect(run.frames[0]?.id).toBe("env");
+		expect(failures).toEqual(["The agent exited with status 23."]);
+	}, 3000);
+
+	it("closes and kills the child before invoking a throwing fail callback", async () => {
+		await expect(
+			runIsolationRpc(
+				[process.execPath, "-e", `${answer}${waitForEof}setInterval(() => {}, 60000);`],
+				{},
+				process.cwd(),
+				message => {
+					throw new Error(message);
+				},
+				1000,
+				150,
+			),
+		).rejects.toThrow("The agent did not exit after stdin closed.");
+	}, 3000);
 });

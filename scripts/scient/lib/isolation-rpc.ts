@@ -18,6 +18,7 @@ export async function runIsolationRpc(
 	const child = Bun.spawn(cmd, { cwd, env, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
 	const stderr = new Response(child.stderr).text();
 	const frames: Record<string, unknown>[] = [];
+	const parseErrors: string[] = [];
 	const done = Promise.withResolvers<void>();
 	const reader = (async () => {
 		let buffer = "";
@@ -35,27 +36,35 @@ export async function runIsolationRpc(
 					frames.push(frame);
 					if (frame.type === "response" && frame.id === "env") done.resolve();
 				} catch {
-					fail(`RPC stdout carried a line that is not JSON: ${line.slice(0, 120)}`);
+					parseErrors.push(`RPC stdout carried a line that is not JSON: ${line.slice(0, 120)}`);
 				}
 			}
 		}
 		done.resolve();
 	})();
-	child.stdin.write(`${JSON.stringify({ id: "negotiate", type: "negotiate_protocol", protocolVersion: 2 })}\n`);
-	child.stdin.write(`${JSON.stringify({ id: "state", type: "get_state" })}\n`);
-	// The agent's shell has its own `env`, which shell-quotes values (a Windows
-	// path, for one) unless QUOTING_STYLE asks for them literally.
-	const command = `echo ${SHELL_ENV_MARKER}; QUOTING_STYLE=literal env`;
-	child.stdin.write(`${JSON.stringify({ id: "env", type: "bash", command })}\n`);
-	if ((await within(done.promise, responseMs, "timeout")) === "timeout")
-		fail("Timed out waiting for the RPC env response.");
-	child.stdin.end();
-	const exited = await within(child.exited, exitMs, "timeout" as const);
-	if (exited === "timeout") {
-		fail("The agent did not exit after stdin closed.");
-		child.kill("SIGKILL");
-		await child.exited;
+	let responseTimedOut = false;
+	let exited: number | "timeout" = 0;
+	try {
+		child.stdin.write(`${JSON.stringify({ id: "negotiate", type: "negotiate_protocol", protocolVersion: 2 })}\n`);
+		child.stdin.write(`${JSON.stringify({ id: "state", type: "get_state" })}\n`);
+		// The agent's shell has its own `env`, which shell-quotes values (a Windows
+		// path, for one) unless QUOTING_STYLE asks for them literally.
+		const command = `echo ${SHELL_ENV_MARKER}; QUOTING_STYLE=literal env`;
+		child.stdin.write(`${JSON.stringify({ id: "env", type: "bash", command })}\n`);
+		responseTimedOut = (await within(done.promise, responseMs, "timeout")) === "timeout";
+	} finally {
+		child.stdin.end();
+		exited = await within(child.exited, exitMs, "timeout" as const);
+		if (exited === "timeout") {
+			child.kill("SIGKILL");
+			await child.exited;
+		}
+		await reader;
 	}
-	await reader;
-	return { frames, stderr: await stderr };
+	const stderrText = await stderr;
+	for (const error of parseErrors) fail(error);
+	if (responseTimedOut) fail("Timed out waiting for the RPC env response.");
+	if (exited === "timeout") fail("The agent did not exit after stdin closed.");
+	else if (exited !== 0) fail(`The agent exited with status ${exited}.`);
+	return { frames, stderr: stderrText };
 }
