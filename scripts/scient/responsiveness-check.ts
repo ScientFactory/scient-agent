@@ -10,6 +10,7 @@
  *
  *   bun scripts/scient/responsiveness-check.ts <path-to-scient-agent>
  */
+import { within } from "./lib/within";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -39,19 +40,6 @@ const STUB_MODELS = `providers:
         contextWindow: 8192
         maxTokens: 1024
 `;
-
-/** `promise`'s value, or `fallback` once `ms` passed; the timer never outlives the race. */
-async function within<T, F>(promise: Promise<T>, ms: number, fallback: F): Promise<T | F> {
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	try {
-		return await Promise.race([
-			promise,
-			new Promise<F>(resolve => (timer = setTimeout(() => resolve(fallback), ms))),
-		]);
-	} finally {
-		clearTimeout(timer);
-	}
-}
 
 interface Launch {
 	readonly label: string;

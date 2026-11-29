@@ -18,7 +18,7 @@ name: Scient Agent
 
 on:
    push:
-      branches: ["main", "scient/**"]
+      branches: ["main"]
    pull_request:
       branches: ["main"]
    workflow_dispatch:
@@ -66,6 +66,7 @@ jobs:
       runs-on: ubuntu-24.04
       timeout-minutes: 10
       outputs:
+         full-compression: ${{ steps.compression.outputs.full }}
          version: ${{ steps.check.outputs.version }}
          bun-version: ${{ steps.bun.outputs.version }}
       steps:
@@ -81,7 +82,33 @@ jobs:
               fi
 
          - uses: actions/checkout@v7
-           if: env.RELEASE == 'true'
+           if: github.event_name == 'pull_request' || env.RELEASE == 'true'
+           with:
+              # Both parents of the tested PR merge commit, regardless of PR size.
+              fetch-depth: 2
+              # The PR comparison reads only trees. Avoid fetching the code and Rust assets.
+              sparse-checkout: ${{ github.event_name == 'pull_request' && '.github/workflows/scient.yml' || '' }}
+              sparse-checkout-cone-mode: false
+
+         - id: compression
+           name: Select compression targets
+           run: |
+              full=true
+              if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+                 # Include both sides of renames. New or unclassified paths qualify all six.
+                 git diff --name-only --no-renames -z HEAD^1 HEAD > "$RUNNER_TEMP/compression-paths"
+                 full=false
+                 while IFS= read -r -d '' file; do
+                    case "$file" in
+                       packages/coding-agent/src/scient/build-id.ts|packages/utils/src/dirs.ts|packages/utils/src/scient/product.ts) ;;
+                       docs/*|README.md|SCIENT.md|scripts/scient/divergences.json|scripts/scient/*.test.ts) continue ;;
+                       *) [[ $file =~ ^packages/[^/]+/((src|test|docs)/|CHANGELOG\.md$) ]] && continue ;;
+                    esac
+                    full=true
+                    break
+                 done < "$RUNNER_TEMP/compression-paths"
+              fi
+              echo "full=$full" >> "$GITHUB_OUTPUT"
 
          - uses: oven-sh/setup-bun@v2
            if: env.RELEASE == 'true'
@@ -144,6 +171,25 @@ jobs:
          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+
+   compress-linux-x64:
+      name: Linux x64 compression
+      needs: linux-x64
+      uses: ./.github/workflows/scient-compress.yml
+      with:
+         target: linux-x64
+
+   compress-platforms:
+      name: ${{ matrix.target }} compression
+      needs: [release-version, platforms]
+      if: needs.release-version.outputs.full-compression == 'true'
+      strategy:
+         fail-fast: false
+         matrix:
+            target: [darwin-arm64, darwin-x64, linux-arm64, windows-x64, windows-arm64]
+      uses: ./.github/workflows/scient-compress.yml
+      with:
+         target: ${{ matrix.target }}
 
    # What a shipped Scient Desktop needs from this build, checked against the
    # latest published release: live RPC v2 negotiation, and the threads that release
@@ -263,6 +309,9 @@ jobs:
          # would fetch whatever version is newest when the job runs.
          - name: Install dependencies
            run: bun install --frozen-lockfile --ignore-scripts
+
+         - name: Test the divergence checker and workflow contracts
+           run: bun test scripts/scient/divergence-check.test.ts scripts/scient/ci-workflow.test.ts
 
          - name: Fetch the accepted alignments
            run: git fetch --force --no-tags origin 'refs/tags/omp-sync/*:refs/tags/omp-sync/*'
@@ -384,18 +433,19 @@ jobs:
    passed:
       name: CI passed
       if: always()
-      needs: [release-version, linux-x64-native, linux-x64, platforms, upstream-tests, divergence, compatibility]
+      needs: [release-version, linux-x64-native, linux-x64, platforms, upstream-tests, divergence, compatibility, compress-linux-x64, compress-platforms]
       runs-on: ubuntu-24.04
       timeout-minutes: 5
       steps:
          - name: Every job passed
            env:
-              RESULTS: ${{ join(needs.*.result, ' ') }}
+              JOBS: ${{ toJSON(needs) }}
            run: |
-              echo "Results: $RESULTS"
-              for result in $RESULTS; do
-                 if [ "$result" != success ]; then
-                    echo "::error::A job ended with '$result'."
-                    exit 1
-                 fi
-              done
+              jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$JOBS"
+              jq -e '
+                 .["release-version"].outputs["full-compression"] as $full
+                 | ($full == "true" or $full == "false")
+                   and all(to_entries[];
+                      .value.result == (if .key == "compress-platforms" and $full == "false"
+                                         then "skipped" else "success" end))
+              ' <<< "$JOBS"
