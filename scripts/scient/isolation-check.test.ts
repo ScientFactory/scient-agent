@@ -1,4 +1,6 @@
 import { describe, expect, it } from "bun:test";
+import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { runIsolationRpc } from "./lib/isolation-rpc";
 
@@ -70,17 +72,38 @@ describe("isolation RPC deadlines", () => {
 	}, 3000);
 
 	it("closes and kills the child before invoking a throwing fail callback", async () => {
-		await expect(
-			runIsolationRpc(
-				[process.execPath, "-e", `${answer}${waitForEof}setInterval(() => {}, 60000);`],
-				{},
-				process.cwd(),
-				message => {
-					throw new Error(message);
-				},
-				1000,
-				150,
-			),
-		).rejects.toThrow("The agent did not exit after stdin closed.");
+		const pidAnswer =
+			'console.log(JSON.stringify({ type: "response", id: "env", success: true, pid: process.pid }));';
+		const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "isolation-pid-"));
+		const pidFile = path.join(tempDir, "child.pid");
+		let childAliveAtFail: boolean | undefined;
+		try {
+			await expect(
+				runIsolationRpc(
+					[
+						process.execPath,
+						"-e",
+						`require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));${pidAnswer}${waitForEof}setInterval(() => {}, 60000);`,
+					],
+					{},
+					process.cwd(),
+					message => {
+						const pid = Number(fs.readFileSync(pidFile, "utf8").trim());
+						try {
+							process.kill(pid, 0);
+							childAliveAtFail = true;
+						} catch {
+							childAliveAtFail = false;
+						}
+						throw new Error(message);
+					},
+					1000,
+					150,
+				),
+			).rejects.toThrow("The agent did not exit after stdin closed.");
+			expect(childAliveAtFail).toBe(false);
+		} finally {
+			fs.rmSync(tempDir, { recursive: true, force: true });
+		}
 	}, 3000);
 });
