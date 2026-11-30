@@ -49,7 +49,9 @@ describe("native addon embedding", () => {
 	});
 
 	it("emits a manifest whose zstd frames the loader extracts back to the addon", async () => {
-		const root = await fs.mkdtemp(path.join(os.tmpdir(), "pi-natives-embed-"));
+		// scient(SA-NATIVE-EMBED-PATH-TEST): begin - Import from the canonical path the manifest assertion expects.
+		const root = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), "pi-natives-embed-"));
+		// scient(SA-NATIVE-EMBED-PATH-TEST): end
 		const nativeDir = path.join(root, "native");
 		const outDir = path.join(root, "out");
 		const cacheDir = path.join(root, "cache");
