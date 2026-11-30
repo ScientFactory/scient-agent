@@ -162,6 +162,19 @@ describe("release compression", () => {
 	});
 });
 
+describe("Bun installation", () => {
+	it("bypasses the executable cache on Windows ARM64 in both build jobs", async () => {
+		const { build } = await workflow("scient-platform");
+		for (const job of [native, build]) {
+			const setup = job.steps.find(step => step.uses?.startsWith("oven-sh/setup-bun@"));
+			expect(setup?.with).toMatchObject({
+				"bun-version": "${{ inputs.bun-version }}",
+				"no-cache": "${{ inputs.target == 'windows-arm64' }}",
+			});
+		}
+	});
+});
+
 describe("native addon cache", () => {
 	it("gets the same key across refs, reserves publication for main, and misses on toolchain or SDK changes", async () => {
 		const step = native.steps.find(s => s.id === "native-env")!;
