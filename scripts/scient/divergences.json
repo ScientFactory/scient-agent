@@ -142,6 +142,12 @@
 				"bun --cwd=packages/utils test test/scient/host-root.test.ts"
 			]
 		},
+		"SA-NATIVE-EMBED-PATH-TEST": {
+			"status": "active",
+			"contract": "Use a canonical temporary directory for the native manifest and extraction test so /var and /private/var do not make identical addon paths compare differently on macOS. Keep manifest metadata and round-trip extraction assertions. Remove when Oh My Pi accounts for temp path aliases.",
+			"upstream": ["packages/natives/test/embed-native.test.ts"],
+			"verification": ["bun test packages/natives/test/embed-native.test.ts"]
+		},
 		"SA-NATIVE-CACHE": {
 			"status": "active",
 			"contract": "An absolute SCIENT_AGENT_ROOT keeps the native cache under that root regardless of SCIENT_AGENT_NATIVES_DIR. A compiled binary with a matching embedded manifest loads only its selected addon and, on modern x64, its own baseline. Oh My Pi extracts each addon into a folder named for its content. Each use refreshes the folder before loading when writable, including a cache hit. A valid preinstalled addon can load from a read-only cache. Another build on the same package version may prune the folder after a week unused.",
