@@ -243,6 +243,22 @@ function createStalledErrorResponse(status: number, signal: AbortSignal | undefi
 	});
 	return new Response(stream, { status, headers: { "content-type": "application/json" } });
 }
+// scient(SA-CODEX-SSE-RETRY-TEST): begin - Time out only after the response body is being read.
+const SSE_STALL_TIMEOUT_MS = 10;
+
+function createEmptySseStallResponse(): Response {
+	const body = new ReadableStream<Uint8Array>(
+		{
+			pull() {
+				// Let the reader arm the body watchdog before advancing the clock.
+				queueMicrotask(() => vi.advanceTimersByTime(SSE_STALL_TIMEOUT_MS));
+			},
+		},
+		{ highWaterMark: 0 },
+	);
+	return new Response(body, { headers: { "content-type": "text/event-stream" } });
+}
+// scient(SA-CODEX-SSE-RETRY-TEST): end
 
 function encodeWebSocketMessage(value: Record<string, unknown>): Uint8Array {
 	return new TextEncoder().encode(JSON.stringify(value));
@@ -3025,13 +3041,15 @@ describe("openai-codex streaming", () => {
 	it("recovers an empty SSE watchdog timeout without inheriting the aborted transport", async () => {
 		using tempDir = TempDir.createSync("@pi-codex-stream-");
 		setAgentDir(tempDir.path());
+		// scient(SA-CODEX-SSE-RETRY-TEST): begin - Use the same body timeout as the retry budget test.
+		vi.useFakeTimers();
 		vi.spyOn(scheduler, "wait").mockResolvedValue(undefined);
 		let requestCount = 0;
 		const fetchMock: FetchImpl = async (input, init) => {
 			requestCount += 1;
 			const signal = getRequestSignal(input, init);
 			if (signal?.aborted) throw signal.reason;
-			if (requestCount === 1) return createStalledErrorResponse(200, signal);
+			if (requestCount === 1) return createEmptySseStallResponse();
 			return new Response(createStatefulCodexSse("Recovered after empty SSE stall", "resp_empty_stall_retry"), {
 				headers: { "content-type": "text/event-stream" },
 			});
@@ -3040,8 +3058,9 @@ describe("openai-codex streaming", () => {
 		const result = await streamOpenAICodexResponses(model, createCodexTestContext(), {
 			apiKey: createCodexTestToken(),
 			fetch: fetchMock,
-			streamFirstEventTimeoutMs: 10,
+			streamFirstEventTimeoutMs: SSE_STALL_TIMEOUT_MS,
 		}).result();
+		// scient(SA-CODEX-SSE-RETRY-TEST): end
 
 		expect(requestCount).toBe(2);
 		expect(result.stopReason).toBe("stop");
@@ -3053,7 +3072,6 @@ describe("openai-codex streaming", () => {
 		setAgentDir(tempDir.path());
 		// scient(SA-CODEX-SSE-RETRY-TEST): begin - Advance only after the response body is being read.
 		vi.useFakeTimers();
-		const firstEventTimeoutMs = 10;
 		vi.spyOn(scheduler, "wait").mockResolvedValue(undefined);
 		let requestCount = 0;
 		const signals: AbortSignal[] = [];
@@ -3063,21 +3081,13 @@ describe("openai-codex streaming", () => {
 			if (!signal) throw new Error("expected Codex request signal");
 			if (signal.aborted) throw signal.reason;
 			signals.push(signal);
-			const body = new ReadableStream<Uint8Array>(
-				{
-					pull() {
-						queueMicrotask(() => vi.advanceTimersByTime(firstEventTimeoutMs));
-					},
-				},
-				{ highWaterMark: 0 },
-			);
-			return new Response(body, { headers: { "content-type": "text/event-stream" } });
+			return createEmptySseStallResponse();
 		};
 		const model = { ...createCodexTestModel("https://chatgpt.com/backend-api"), preferWebsockets: false };
 		const result = await streamOpenAICodexResponses(model, createCodexTestContext(), {
 			apiKey: createCodexTestToken(),
 			fetch: fetchMock,
-			streamFirstEventTimeoutMs: firstEventTimeoutMs,
+			streamFirstEventTimeoutMs: SSE_STALL_TIMEOUT_MS,
 		}).result();
 		expect(requestCount).toBe(6);
 		expect(signals).toHaveLength(requestCount);
@@ -3095,6 +3105,8 @@ describe("openai-codex streaming", () => {
 	it("honors caller cancellation during backoff after an empty SSE stall", async () => {
 		using tempDir = TempDir.createSync("@pi-codex-stream-");
 		setAgentDir(tempDir.path());
+		// scient(SA-CODEX-SSE-RETRY-TEST): begin - Reach provider backoff without a wall-clock deadline.
+		vi.useFakeTimers();
 		const callerAbort = new AbortController();
 		const wait = scheduler.wait.bind(scheduler);
 		vi.spyOn(scheduler, "wait").mockImplementation((delay, options) => {
@@ -3106,15 +3118,16 @@ describe("openai-codex streaming", () => {
 			requestCount += 1;
 			const signal = getRequestSignal(input, init);
 			if (signal?.aborted) throw signal.reason;
-			return createStalledErrorResponse(200, signal);
+			return createEmptySseStallResponse();
 		};
 		const model = { ...createCodexTestModel("https://chatgpt.com/backend-api"), preferWebsockets: false };
 		const result = await streamOpenAICodexResponses(model, createCodexTestContext(), {
 			apiKey: createCodexTestToken(),
 			fetch: fetchMock,
 			signal: callerAbort.signal,
-			streamFirstEventTimeoutMs: 10,
+			streamFirstEventTimeoutMs: SSE_STALL_TIMEOUT_MS,
 		}).result();
+		// scient(SA-CODEX-SSE-RETRY-TEST): end
 
 		expect(requestCount).toBe(1);
 		expect(result.stopReason).toBe("aborted");
