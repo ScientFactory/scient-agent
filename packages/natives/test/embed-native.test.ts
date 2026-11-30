@@ -57,7 +57,9 @@ describe("native addon embedding", () => {
 		// A pre-stamp addon whose legacy sentinel matches the version (the loader accepts it).
 		const addon = "binary__piNativesV18_1_1\0";
 		const nativeDir = await nativeDirWith({ "pi_natives.win32-arm64.node": addon });
-		const outDir = tempDir("pi-natives-embed-out-");
+		// scient(SA-NATIVE-EMBED-PATH-TEST): begin - Import from the canonical path the manifest assertion expects.
+		const outDir = await fs.realpath(tempDir("pi-natives-embed-out-"));
+		// scient(SA-NATIVE-EMBED-PATH-TEST): end
 		const cacheDir = tempDir("pi-natives-embed-cache-");
 		const files = await embeddedAddonFiles({ platform: "win32", arch: "arm64", nativeDir, version: "18.1.1" });
 		for (const filePath in files) await Bun.write(path.join(outDir, path.basename(filePath)), files[filePath]);
