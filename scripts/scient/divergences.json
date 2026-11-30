@@ -615,6 +615,18 @@
 				"bun --cwd=packages/coding-agent test test/daemon/unit-lifecycle.test.ts"
 			]
 		},
+		"SA-VISION-REQUEST-ORDER": {
+			"status": "active",
+			"contract": "Preserve newest-first dispatch for batched image descriptions despite asynchronous image writes and cache reads. Keep concurrent responses, and let an image that needs no request release its slot. Remove when Oh My Pi guarantees the dispatch order.",
+			"owned": [
+				"packages/coding-agent/src/scient/vision-request-order.ts",
+				"packages/coding-agent/test/scient/vision-request-order.test.ts"
+			],
+			"upstream": ["packages/coding-agent/CHANGELOG.md", "packages/coding-agent/src/utils/image-vision-fallback.ts"],
+			"verification": [
+				"bun test packages/coding-agent/test/scient/vision-request-order.test.ts packages/coding-agent/test/utils/image-vision-fallback.test.ts"
+			]
+		},
 		"SA-RELAY-SAVE-CARD-TEST": {
 			"status": "active",
 			"contract": "Backport Oh My Pi 78610b49482b6bf9cc720de79981718d8f5fda33 to the synthetic relay save-card test. Verify submission and cleared frames before leaving the page. Chrome can keep refusing to reattach over a blocked decoy's error document. The same tab must report the save card exactly once after an ordinary local navigation and redact decoy details.",
