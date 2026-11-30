@@ -37,6 +37,7 @@ async function workflowFile(name: string): Promise<WorkflowFile> {
 async function workflow(name: string): Promise<Record<string, Job>> {
 	return (await workflowFile(name)).jobs;
 }
+const expression = (value: string) => `\${{ ${value} }}`;
 const ciFile = await workflowFile("scient");
 const ci = ciFile.jobs;
 const { native } = await workflow("scient-native");
@@ -168,8 +169,8 @@ describe("Bun installation", () => {
 		for (const job of [native, build]) {
 			const setup = job.steps.find(step => step.uses?.startsWith("oven-sh/setup-bun@"));
 			expect(setup?.with).toMatchObject({
-				"bun-version": "${{ inputs.bun-version }}",
-				"no-cache": "${{ inputs.target == 'windows-arm64' }}",
+				"bun-version": expression("inputs.bun-version"),
+				"no-cache": expression("inputs.target == 'windows-arm64'"),
 			});
 		}
 	});
@@ -228,7 +229,6 @@ describe("native addon cache", () => {
 		expect((await environment("push", "refs/heads/main", "123", "xyz")).name).not.toBe(main.name);
 
 		// These expressions are expanded by Actions before its cache service sees them.
-		const expression = (value: string) => `\${{ ${value} }}`;
 		expect(restore.with.key).toContain(
 			["inputs.target", "matrix.variant", "steps.native-env.outputs.name"].map(expression).join("-"),
 		);
