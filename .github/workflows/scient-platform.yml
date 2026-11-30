@@ -63,6 +63,8 @@ jobs:
          - uses: oven-sh/setup-bun@v2
            with:
               bun-version: ${{ inputs.bun-version }}
+              # Windows ARM64 restored the executable cache but could not find bun.exe.
+              no-cache: ${{ inputs.target == 'windows-arm64' }}
 
          # Before any step changes a tracked file, so a clean checkout is not reported dirty.
          - name: Stamp the build id
