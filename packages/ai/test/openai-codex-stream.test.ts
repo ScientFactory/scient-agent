@@ -3056,8 +3056,13 @@ describe("openai-codex streaming", () => {
 		const firstEventTimeoutMs = 10;
 		vi.spyOn(scheduler, "wait").mockResolvedValue(undefined);
 		let requestCount = 0;
-		const fetchMock: FetchImpl = async () => {
+		const signals: AbortSignal[] = [];
+		const fetchMock: FetchImpl = async (input, init) => {
 			requestCount += 1;
+			const signal = getRequestSignal(input, init);
+			if (!signal) throw new Error("expected Codex request signal");
+			if (signal.aborted) throw signal.reason;
+			signals.push(signal);
 			const body = new ReadableStream<Uint8Array>(
 				{
 					pull() {
@@ -3074,9 +3079,13 @@ describe("openai-codex streaming", () => {
 			fetch: fetchMock,
 			streamFirstEventTimeoutMs: firstEventTimeoutMs,
 		}).result();
-		// scient(SA-CODEX-SSE-RETRY-TEST): end
-
 		expect(requestCount).toBe(6);
+		expect(signals).toHaveLength(requestCount);
+		// The body watchdog aborts each attempt after the pre-response watchdog is cleared.
+		for (const signal of signals) {
+			expect(signal.reason).toHaveProperty("name", "AbortError");
+		}
+		// scient(SA-CODEX-SSE-RETRY-TEST): end
 		expect(result.stopReason).toBe("error");
 		expect(result.errorMessage).toContain("timed out while waiting for the first event");
 		expect(AIError.is(result.errorId, AIError.Flag.Timeout)).toBe(true);
