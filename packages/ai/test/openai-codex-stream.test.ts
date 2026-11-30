@@ -3051,20 +3051,30 @@ describe("openai-codex streaming", () => {
 	it("exhausts the provider retry budget on repeated empty SSE stalls", async () => {
 		using tempDir = TempDir.createSync("@pi-codex-stream-");
 		setAgentDir(tempDir.path());
+		// scient(SA-CODEX-SSE-RETRY-TEST): begin - Advance only after the response body is being read.
+		vi.useFakeTimers();
+		const firstEventTimeoutMs = 10;
 		vi.spyOn(scheduler, "wait").mockResolvedValue(undefined);
 		let requestCount = 0;
-		const fetchMock: FetchImpl = async (input, init) => {
+		const fetchMock: FetchImpl = async () => {
 			requestCount += 1;
-			const signal = getRequestSignal(input, init);
-			if (signal?.aborted) throw signal.reason;
-			return createStalledErrorResponse(200, signal);
+			const body = new ReadableStream<Uint8Array>(
+				{
+					pull() {
+						queueMicrotask(() => vi.advanceTimersByTime(firstEventTimeoutMs));
+					},
+				},
+				{ highWaterMark: 0 },
+			);
+			return new Response(body, { headers: { "content-type": "text/event-stream" } });
 		};
 		const model = { ...createCodexTestModel("https://chatgpt.com/backend-api"), preferWebsockets: false };
 		const result = await streamOpenAICodexResponses(model, createCodexTestContext(), {
 			apiKey: createCodexTestToken(),
 			fetch: fetchMock,
-			streamFirstEventTimeoutMs: 10,
+			streamFirstEventTimeoutMs: firstEventTimeoutMs,
 		}).result();
+		// scient(SA-CODEX-SSE-RETRY-TEST): end
 
 		expect(requestCount).toBe(6);
 		expect(result.stopReason).toBe("error");

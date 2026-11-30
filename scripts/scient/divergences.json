@@ -142,6 +142,12 @@
 				"bun --cwd=packages/utils test test/scient/host-root.test.ts"
 			]
 		},
+		"SA-CODEX-SSE-RETRY-TEST": {
+			"status": "active",
+			"contract": "The Codex SSE retry-budget test advances the clock only after the body is being read so the pre-response watchdog cannot consume the transport retry budget under runner load.",
+			"upstream": ["packages/ai/test/openai-codex-stream.test.ts"],
+			"verification": ["bun test packages/ai/test/openai-codex-stream.test.ts"]
+		},
 		"SA-NATIVE-EMBED-PATH-TEST": {
 			"status": "active",
 			"contract": "Use a canonical temporary directory for the native manifest and extraction test so /var and /private/var do not make identical addon paths compare differently on macOS. Keep manifest metadata and round-trip extraction assertions. Remove when Oh My Pi accounts for temp path aliases.",
