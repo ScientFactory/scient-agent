@@ -144,7 +144,7 @@
 		},
 		"SA-CODEX-SSE-RETRY-TEST": {
 			"status": "active",
-			"contract": "The Codex SSE retry-budget test advances the clock only after the body is being read so the pre-response watchdog cannot consume the transport retry budget under runner load.",
+			"contract": "The Codex SSE recovery, retry-budget and cancellation tests advance the clock only after the body is being read so the pre-response watchdog cannot consume the transport retry budget under runner load.",
 			"upstream": ["packages/ai/test/openai-codex-stream.test.ts"],
 			"verification": ["bun test packages/ai/test/openai-codex-stream.test.ts"]
 		},
