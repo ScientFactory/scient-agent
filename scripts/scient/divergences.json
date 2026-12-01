@@ -658,6 +658,24 @@
 			"contract": "Backport Oh My Pi 78610b49482b6bf9cc720de79981718d8f5fda33 to the synthetic relay save-card test. Verify submission and cleared frames before leaving the page, polling the frame list because Puppeteer waitForFrame does not observe detachment. Chrome can keep refusing to reattach over a blocked decoy's error document. The same tab must report the save card exactly once after an ordinary local navigation and redact decoy details.",
 			"upstream": ["packages/coding-agent/test/tools/browser-relay-tab-isolation.test.ts"],
 			"verification": ["bun --cwd=packages/coding-agent test test/tools/browser-relay-tab-isolation.test.ts"]
+		},
+		"SA-CREDENTIAL-VAULT": {
+			"status": "active",
+			"contract": "Each persistent credential database has a separate key in Scient Agent’s OS-vault service, including when one process opens several roots. The vault scope is keyed by the canonical database path. CLI import/export, SQL unlock and rekey, and synchronous legacy extension reads use the selected database. The same rooted database opened through a symlink retains its key. Moving that database requires explicit key transfer.",
+			"owned": [
+				"packages/ai/src/scient/credential-vault-scope.ts",
+				"packages/ai/test/scient/credential-vault-scope.test.ts"
+			],
+			"upstream": [
+				"docs/providers.md",
+				"packages/ai/src/auth/credential-cipher.ts",
+				"packages/ai/src/auth/sqlite-credential-store.ts",
+				"packages/coding-agent/src/commands/auth.ts",
+				"packages/coding-agent/src/extensibility/legacy-pi-coding-agent-shim.ts"
+			],
+			"verification": [
+				"bun test packages/ai/test/scient/credential-vault-scope.test.ts packages/ai/test/auth-storage-sealed-credentials.test.ts"
+			]
 		}
 	}
 }

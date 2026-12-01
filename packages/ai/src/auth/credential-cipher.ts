@@ -1,3 +1,4 @@
+// scient(SA-CREDENTIAL-VAULT): begin - Load the cipher for a particular credential database.
 /**
  * Encryption at rest for the credential store's `data` column.
  *
@@ -13,19 +14,21 @@
  *
  * @example
  * ```ts ignore
- * const cipher = await loadCredentialCipher({ create: true });
+ * const cipher = await loadCredentialCipher("/path/to/agent.db", { create: true });
  * const sealed = cipher?.seal(JSON.stringify(credential));
  * const data = sealed && cipher?.open(sealed);
  * ```
  */
+// scient(SA-CREDENTIAL-VAULT): end
 import { dlopen, FFIType, ptr } from "bun:ffi";
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
 import * as os from "node:os";
 import * as path from "node:path";
 import { isBunTestRuntime, logger } from "@oh-my-pi/pi-utils";
 
-/** The master key's vault entry, shared by every agent dir and profile on this machine. */
-const VAULT_ENTRY = { service: "com.scientfactory.agent", name: "credential-key" } as const;
+// scient(SA-CREDENTIAL-VAULT): begin - Derive the vault entry from the credential database.
+import { credentialVaultEntry } from "../scient/credential-vault-scope";
+// scient(SA-CREDENTIAL-VAULT): end
 const KEY_BYTES = 32;
 const SALT_BYTES = 16;
 const NONCE_BYTES = 12;
@@ -82,7 +85,9 @@ export class CredentialCipher {
 	}
 }
 
-let unlocked: CredentialCipher | undefined;
+// scient(SA-CREDENTIAL-VAULT): begin - Only look up a cipher for this database.
+const unlocked = new Map<string, CredentialCipher>();
+// scient(SA-CREDENTIAL-VAULT): end
 let trusted: boolean | undefined;
 
 /**
@@ -136,32 +141,41 @@ async function vaultWritable(): Promise<boolean> {
  * key the other overwrote. Test processes and {@link vaultTrusted untrusted}
  * builds get no cipher.
  */
-export async function loadCredentialCipher(options: { create?: boolean } = {}): Promise<CredentialCipher | undefined> {
-	if (unlocked) return unlocked;
+// scient(SA-CREDENTIAL-VAULT): begin - Read and cache each database’s master key independently.
+export async function loadCredentialCipher(
+	dbPath: string,
+	options: { create?: boolean; reload?: boolean } = {},
+): Promise<CredentialCipher | undefined> {
 	if (TEST_PROCESS || !vaultTrusted()) return undefined;
+	const entry = credentialVaultEntry(dbPath);
+	if (!entry) return undefined;
+	const cached = unlocked.get(entry.name);
+	if (cached && !options.reload) return cached;
 	try {
-		let stored = await Bun.secrets.get(VAULT_ENTRY);
+		let stored = await Bun.secrets.get(entry);
 		if (stored === null && options.create && (await vaultWritable())) {
-			await Bun.secrets.set({ ...VAULT_ENTRY, value: randomBytes(KEY_BYTES).toString("base64") });
+			await Bun.secrets.set({ ...entry, value: randomBytes(KEY_BYTES).toString("base64") });
 			// Seal under what the vault returns, not what was handed to it.
-			stored = await Bun.secrets.get(VAULT_ENTRY);
+			stored = await Bun.secrets.get(entry);
 		}
 		if (stored === null) return undefined;
 		const key = Buffer.from(stored, "base64");
 		if (key.length !== KEY_BYTES) {
 			logger.warn("The credential master key in the OS vault is malformed; credentials stay unencrypted", {
-				service: VAULT_ENTRY.service,
-				name: VAULT_ENTRY.name,
+				service: entry.service,
+				name: entry.name,
 			});
 			return undefined;
 		}
-		unlocked = new CredentialCipher(key);
-		return unlocked;
+		const cipher = new CredentialCipher(key);
+		unlocked.set(entry.name, cipher);
+		return cipher;
 	} catch (error) {
 		logger.debug("OS credential vault unavailable; credentials stay unencrypted", { error });
 		return undefined;
 	}
 }
+// scient(SA-CREDENTIAL-VAULT): end
 
 /**
  * Whether this host's OS vault can hold the master key without asking anyone:
@@ -169,29 +183,35 @@ export async function loadCredentialCipher(options: { create?: boolean } = {}): 
  * Headless hosts (SSH sessions, CI, Linux without a display), tests and
  * {@link vaultTrusted untrusted} builds answer `false` without touching the vault.
  */
-export async function credentialVaultAvailable(): Promise<boolean> {
+// scient(SA-CREDENTIAL-VAULT): begin - Check the vault for the selected credential database.
+export async function credentialVaultAvailable(dbPath: string): Promise<boolean> {
 	const env = Bun.env;
 	const headless =
 		Boolean(env.SSH_CONNECTION || env.SSH_TTY || env.SSH_CLIENT || env.CI) ||
 		(process.platform === "linux" && !env.DISPLAY && !env.WAYLAND_DISPLAY);
 	if (TEST_PROCESS || headless || !vaultTrusted()) return false;
+	const entry = credentialVaultEntry(dbPath);
+	if (!entry) return false;
 	try {
-		await Bun.secrets.get(VAULT_ENTRY);
+		await Bun.secrets.get(entry);
 		return true;
 	} catch (error) {
 		logger.debug("OS credential vault unavailable; new credentials stay unencrypted", { error });
 		return false;
 	}
 }
+// scient(SA-CREDENTIAL-VAULT): end
 
 /**
  * The master key in the OS vault, base64, for moving it to another machine
  * (`omp auth key`); `null` when the vault holds none.
  * @throws {Error} when the vault is unavailable, or in a test process.
  */
-export async function readCredentialMasterKey(): Promise<string | null> {
+// scient(SA-CREDENTIAL-VAULT): begin - Import, export and legacy reads use this database’s key.
+export async function readCredentialMasterKey(dbPath: string): Promise<string | null> {
 	if (TEST_PROCESS) throw new Error("The OS credential vault is off limits to tests");
-	return Bun.secrets.get(VAULT_ENTRY);
+	const entry = credentialVaultEntry(dbPath);
+	return entry ? Bun.secrets.get(entry) : null;
 }
 
 /**
@@ -199,15 +219,19 @@ export async function readCredentialMasterKey(): Promise<string | null> {
  * `SqliteAuthCredentialStore.rekey` calls it while holding re-sealed rows uncommitted.
  * @throws {Error} when the vault is unavailable, or in a test process.
  */
-export async function storeCredentialMasterKey(masterKey: Uint8Array): Promise<CredentialCipher> {
+export async function storeCredentialMasterKey(dbPath: string, masterKey: Uint8Array): Promise<CredentialCipher> {
 	if (TEST_PROCESS) throw new Error("The OS credential vault is off limits to tests");
+	const entry = credentialVaultEntry(dbPath);
+	if (!entry) throw new Error("No persistent credential database to associate with the vault key");
 	const cipher = new CredentialCipher(masterKey);
-	await Bun.secrets.set({ ...VAULT_ENTRY, value: Buffer.from(masterKey).toString("base64") });
-	unlocked = cipher;
+	await Bun.secrets.set({ ...entry, value: Buffer.from(masterKey).toString("base64") });
+	unlocked.set(entry.name, cipher);
 	return cipher;
 }
 
 /** The cipher an earlier {@link loadCredentialCipher} found in this process; lets synchronous openers read sealed rows. */
-export function unlockedCredentialCipher(): CredentialCipher | undefined {
-	return unlocked;
+export function unlockedCredentialCipher(dbPath: string): CredentialCipher | undefined {
+	const entry = credentialVaultEntry(dbPath);
+	return entry ? unlocked.get(entry.name) : undefined;
 }
+// scient(SA-CREDENTIAL-VAULT): end

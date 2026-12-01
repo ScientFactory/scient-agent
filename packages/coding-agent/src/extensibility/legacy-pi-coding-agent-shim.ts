@@ -1504,7 +1504,9 @@ export class AuthStorage {
 	get(provider: string): AuthCredential | undefined {
 		// Synchronous by contract: sealed rows open only once this process has loaded the vault key.
 		const store = new SqliteAuthCredentialStore(new Database(getAgentDbPath()), {
-			cipher: unlockedCredentialCipher(),
+			// scient(SA-CREDENTIAL-VAULT): begin - Read only the cipher unlocked for this profile.
+			cipher: unlockedCredentialCipher(getAgentDbPath()),
+			// scient(SA-CREDENTIAL-VAULT): end
 		});
 		try {
 			return store.listAuthCredentials(provider)[0]?.credential;
@@ -1515,7 +1517,9 @@ export class AuthStorage {
 
 	async set(provider: string, credential: AuthCredential): Promise<void> {
 		const store = new SqliteAuthCredentialStore(new Database(getAgentDbPath()), {
-			cipher: unlockedCredentialCipher(),
+			// scient(SA-CREDENTIAL-VAULT): begin - Read only the cipher unlocked for this profile.
+			cipher: unlockedCredentialCipher(getAgentDbPath()),
+			// scient(SA-CREDENTIAL-VAULT): end
 		});
 		try {
 			await store.upsertAuthCredential(provider, credential);
