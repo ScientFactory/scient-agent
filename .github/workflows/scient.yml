@@ -274,26 +274,60 @@ jobs:
               "$candidate" --runtime-info | bun -e 'const info = JSON.parse(await Bun.stdin.text()); if (info.product !== "scient-agent" || !info.rpcProtocolVersions.includes(2)) { console.error(info); process.exit(1); }'
               bun scripts/scient/capability-check.ts "$candidate" "$previous"
 
+   # Restores the shared test timing snapshot ONCE per workflow run and publishes
+   # it as an artifact (writing an explicit empty snapshot on a cache miss) so
+   # every shard, partial rerun, and timing merger reads identical file weights
+   # and never skips or duplicates tests across shards.
+   test-timings-base:
+      name: Prepare shared test timing snapshot
+      needs: release-version
+      runs-on: ubuntu-24.04
+      timeout-minutes: 5
+      steps:
+         - name: Restore shared test timing snapshot
+           uses: actions/cache/restore@v6
+           with:
+              path: node_modules/.cache/omp-test-timings.json
+              key: scient-test-timings-v1-${{ github.sha }}
+              restore-keys: |
+                 scient-test-timings-v1-${{ github.sha }}-
+                 scient-test-timings-v1-
+
+         - name: Ensure an explicit timing snapshot exists
+           run: |
+              if [ ! -f node_modules/.cache/omp-test-timings.json ]; then
+                 mkdir -p node_modules/.cache
+                 printf '{"files":{},"commands":{}}\n' > node_modules/.cache/omp-test-timings.json
+              fi
+
+         - name: Publish run timing snapshot
+           uses: actions/upload-artifact@v7
+           with:
+              name: timing-snapshot-base
+              path: node_modules/.cache/omp-test-timings.json
+              if-no-files-found: error
+              retention-days: 30
+
    # Run Oh My Pi's tests against Scient's tree and the Linux addons it ships.
    upstream-tests:
       name: Oh My Pi's tests (${{ matrix.mode }}${{ matrix.label }})
-      needs: linux-x64-native
+      needs: [linux-x64-native, test-timings-base]
       runs-on: ubuntu-22.04
       timeout-minutes: 40
       strategy:
          fail-fast: false
          matrix:
             include:
-               - { mode: workspace, concurrency: 4 }
-               - { mode: native, concurrency: 4 }
-               - { mode: coding-agent-singleton, concurrency: 1 }
-               - { mode: coding-agent-ui, concurrency: 2 }
-               - { mode: coding-agent-runtime, concurrency: 4 }
+               - { mode: workspace, slug: workspace, concurrency: 4 }
+               - { mode: native, slug: native, concurrency: 4 }
+               - { mode: coding-agent-singleton, slug: coding-agent-singleton, concurrency: 1 }
+               - { mode: coding-agent-ui, slug: coding-agent-ui, concurrency: 2 }
+               - { mode: coding-agent-runtime, slug: coding-agent-runtime, concurrency: 4 }
                # Use upstream's three shards, keeping two chunks per runner
                # so real Chromium instances do not contend for four cores.
-               - { mode: coding-agent-native, concurrency: 2, shard: '1/3', label: ' 1/3' }
-               - { mode: coding-agent-native, concurrency: 2, shard: '2/3', label: ' 2/3' }
-               - { mode: coding-agent-native, concurrency: 2, shard: '3/3', label: ' 3/3' }
+               - { mode: coding-agent-native, slug: coding-agent-native-1, concurrency: 2, shard: '1/3', label: ' 1/3' }
+               - { mode: coding-agent-native, slug: coding-agent-native-2, concurrency: 2, shard: '2/3', label: ' 2/3' }
+               - { mode: coding-agent-native, slug: coding-agent-native-3, concurrency: 2, shard: '3/3', label: ' 3/3' }
       steps:
          - uses: actions/checkout@v7
 
@@ -312,6 +346,18 @@ jobs:
          - name: Install native addons from this run
            run: bash scripts/scient/install-native.sh "$RUNNER_TEMP/native-artifacts" "linux-x64"
 
+         # Every shard (and any partial rerun) downloads the exact snapshot prepared
+         # once for this run so chunk assignments stay disjoint and complete.
+         - name: Download run timing snapshot
+           uses: actions/download-artifact@v8
+           with:
+              name: timing-snapshot-base
+              path: node_modules/.cache
+
+         - name: Snapshot timing baseline before tests
+           if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+           run: cp node_modules/.cache/omp-test-timings.json "$RUNNER_TEMP/timings-base.json"
+
          # Upstream's bucket, unchanged; only failures that untouched upstream has too may pass (see the script).
          - name: Test
            env:
@@ -319,6 +365,19 @@ jobs:
               OMP_TEST_CONCURRENCY: ${{ matrix.concurrency }}
               OMP_TEST_TIMEOUT: "120"
            run: bun scripts/scient/upstream-tests.ts ${{ matrix.mode }}
+
+         - name: Extract shard test timing delta
+           if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+           run: bun scripts/scient/merge-test-timings.ts diff "$RUNNER_TEMP/timings-base.json" node_modules/.cache/omp-test-timings.json "$RUNNER_TEMP/timings-delta.json"
+
+         - name: Upload shard test timings
+           if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+           uses: actions/upload-artifact@v7
+           with:
+              name: timing-delta-${{ matrix.slug }}
+              path: ${{ runner.temp }}/timings-delta.json
+              if-no-files-found: ignore
+              retention-days: 30
 
          # Product-relevant native tests omitted by upstream's `test/*.test.ts` collector.
          - name: Test additional native product suites
@@ -329,6 +388,43 @@ jobs:
          - name: Test the CLI
            if: matrix.mode == 'workspace'
            run: bun run ci:test:smoke
+
+   # Merges every shard's timing delta from a passing push to `main` onto the
+   # exact base snapshot prepared for this run so the next run's shards plan
+   # balanced chunks from identical file weights. Kept out of `passed.needs`.
+   save-test-timings:
+      name: Save shared test timing snapshot
+      needs: [release-version, test-timings-base, upstream-tests]
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      runs-on: ubuntu-24.04
+      timeout-minutes: 10
+      steps:
+         - uses: actions/checkout@v7
+
+         - uses: oven-sh/setup-bun@v2
+           with:
+              bun-version: ${{ needs.release-version.outputs.bun-version }}
+
+         - name: Download run timing snapshot
+           uses: actions/download-artifact@v8
+           with:
+              name: timing-snapshot-base
+              path: ${{ runner.temp }}/timing-snapshot-base
+
+         - name: Download shard test timings
+           uses: actions/download-artifact@v8
+           with:
+              pattern: timing-delta-*
+              path: ${{ runner.temp }}/timing-deltas
+
+         - name: Merge shard test timings
+           run: bun scripts/scient/merge-test-timings.ts merge "$RUNNER_TEMP/timing-deltas" node_modules/.cache/omp-test-timings.json --base "$RUNNER_TEMP/timing-snapshot-base/omp-test-timings.json"
+
+         - name: Save shared test timing snapshot
+           uses: actions/cache/save@v6
+           with:
+              path: node_modules/.cache/omp-test-timings.json
+              key: scient-test-timings-v1-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
    divergence:
       name: Check Scient's divergences
@@ -474,11 +570,11 @@ jobs:
    # runs report under a separate name (`Draft CI passed (Linux only)`) so they
    # never satisfy `CI passed`, even if automation marks the PR ready without
    # triggering a replacement run. Ignored label runs skip under a separate name
-   # so they never touch `CI passed`. The release job stays out.
+   # so they never touch `CI passed`. The release and timing-save jobs stay out.
    passed:
       name: ${{ (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'ci:full') && 'Ignored label event' || (needs.release-version.outputs.full-platforms == 'false' && 'Draft CI passed (Linux only)' || 'CI passed') }}
       if: ${{ always() && !(github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'ci:full') }}
-      needs: [release-version, fast-checks, linux-x64-native, linux-x64, platforms, upstream-tests, divergence, compatibility]
+      needs: [release-version, fast-checks, test-timings-base, linux-x64-native, linux-x64, platforms, upstream-tests, divergence, compatibility]
       runs-on: ubuntu-24.04
       timeout-minutes: 5
       steps:

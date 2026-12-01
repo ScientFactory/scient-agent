@@ -1,22 +1,19 @@
 #!/usr/bin/env bun
 /**
  * Runs one of Oh My Pi's CI test buckets with upstream's runner, unchanged
- * (`scripts/ci-test-ts.ts <mode> --full`), and lets it fail only for a reason
- * that is Scient's to fix.
+ * (`scripts/ci-test-ts.ts <mode>`), and lets it fail only for a reason that is
+ * Scient's to fix.
  *
- * A failed bucket passes only when every failure is one `KNOWN_FAILURES` lists
- * for the exact Oh My Pi commit `scient.json` names: a test that fails on that
- * commit untouched, on the runner this workflow uses. The entries lapse at the
- * next alignment, which checks them again. A flaky test can also pass while an
- * unexpired row of `ci-quarantine.json` names it and its failure shows the row's
- * signature; a release run takes no quarantine. Anything else fails the run: an
- * unlisted test, a chunk that crashed or was killed, an error outside any test,
- * and a report this cannot reconcile in full.
+ * When no `KNOWN_FAILURES` entry matches the exact Oh My Pi commit in
+ * `scient.json` and no unexpired `ci-quarantine.json` row is active (or on a
+ * release run, which takes no quarantine), this wrapper invokes upstream's
+ * quiet mode (`--only-failures` by default) and propagates its exit code
+ * directly so 39k+ passing lines never flood CI logs.
  *
- * `--full` makes the runner print each chunk's whole Bun output, so Bun's own
- * counts can be checked against the failures it names. Its quiet report lists
- * only the failures it can attribute and may leave out an error that a test
- * file threw while loading. `--full` changes what is printed, not what runs.
+ * When at least one known failure or unexpired quarantine row is active, it
+ * passes `--full` so Bun's own counts can be reconciled against every named
+ * failure; any unlisted test, crashed/killed chunk, error outside any test, or
+ * incomplete report still fails the run.
  *
  *   bun scripts/scient/upstream-tests.ts <mode>
  */
@@ -31,117 +28,8 @@ interface KnownFailure {
 	evidence: string;
 }
 
-// Seen failing on untouched 19.1.1 on ubuntu-22.04 (2026-11-24), in 8 coding-agent-native and 2 workspace
-// bucket runs; SCIENT.md, "Thirteenth alignment intake", has the counts.
-const KNOWN_FAILURES: KnownFailure[] = [
-	{
-		commit: "31ffee513f27a01bba7d4dfbe12bae239cdc646a",
-		test: "packages/coding-agent/test/tools/browser-relay-tab-isolation.test.ts > relay tab ownership > opens a default tab in the browser of the tab Scient Agent used last, not the first selected one",
-		evidence:
-			"Failed in 8 of 8 bucket runs untouched (its upstream name says omp), in none of 8 on the probe's replay ef70086b0c, and on the final replay in CI.",
-	},
-	{
-		commit: "31ffee513f27a01bba7d4dfbe12bae239cdc646a",
-		test: "packages/coding-agent/test/tools/browser-relay-tab-isolation.test.ts > relay tab ownership > empties a password manager's menu only in the tab Scient Agent drives",
-		evidence:
-			"Failed in 8 of 8 bucket runs untouched (its upstream name says omp), in none of 8 on the probe's replay ef70086b0c, and on the final replay in CI.",
-	},
-	{
-		commit: "31ffee513f27a01bba7d4dfbe12bae239cdc646a",
-		test: "packages/coding-agent/test/tools/browser-background-input.test.ts > background tab input > drives a relay tab in the background without selecting it",
-		evidence: "Failed in 8 of 8 bucket runs untouched, and in 8 of 8 on Scient's replay.",
-	},
-	{
-		commit: "31ffee513f27a01bba7d4dfbe12bae239cdc646a",
-		test: "packages/coding-agent/test/tools/browser-background-input.test.ts > background tab input > ends a relay page's emulation when its tab worker dies without closing",
-		evidence: "Failed in 8 of 8 bucket runs untouched, and in 8 of 8 on Scient's replay.",
-	},
-	{
-		commit: "31ffee513f27a01bba7d4dfbe12bae239cdc646a",
-		test: "packages/coding-agent/test/tools/browser-background-input.test.ts > background tab input > keeps a relay page driveable through a second named tab after the first is released",
-		evidence: "Failed in 8 of 8 bucket runs untouched, and in 8 of 8 on Scient's replay.",
-	},
-	{
-		commit: "31ffee513f27a01bba7d4dfbe12bae239cdc646a",
-		test: "packages/coding-agent/test/tools/browser-relay-tab-isolation.test.ts > relay tab ownership > closes a persist tab when its close joins after the keep decision and browser disconnect",
-		evidence: "Failed in 8 of 8 bucket runs untouched, and in 8 of 8 on Scient's replay.",
-	},
-	{
-		commit: "31ffee513f27a01bba7d4dfbe12bae239cdc646a",
-		test: "packages/coding-agent/test/tools/browser-relay-tab-isolation.test.ts > relay tab ownership > closes a persist tab whose close joins its session's end",
-		evidence: "Failed in 8 of 8 bucket runs untouched, and in 8 of 8 on Scient's replay.",
-	},
-	{
-		commit: "31ffee513f27a01bba7d4dfbe12bae239cdc646a",
-		test: "packages/coding-agent/test/tools/browser-relay-tab-isolation.test.ts > relay tab ownership > closes an owned relay tab whose debugger the user dismissed",
-		evidence: "Failed in 8 of 8 bucket runs untouched, and in 8 of 8 on Scient's replay.",
-	},
-	{
-		commit: "31ffee513f27a01bba7d4dfbe12bae239cdc646a",
-		test: "packages/coding-agent/test/tools/browser-relay-tab-isolation.test.ts > relay tab ownership > closes an owned tab Chrome refuses to close at first",
-		evidence: "Failed in 8 of 8 bucket runs untouched, and in 8 of 8 on Scient's replay.",
-	},
-	{
-		commit: "31ffee513f27a01bba7d4dfbe12bae239cdc646a",
-		test: "packages/coding-agent/test/tools/browser-relay-tab-isolation.test.ts > relay tab ownership > keeps another connection's cross-site frame alive when a page disables auto-attach",
-		evidence: "Failed in 8 of 8 bucket runs untouched, and in 8 of 8 on Scient's replay.",
-	},
-	{
-		commit: "31ffee513f27a01bba7d4dfbe12bae239cdc646a",
-		test: "packages/coding-agent/test/tools/browser-relay-tab-isolation.test.ts > relay tab ownership > leaves a persist tab open in the user's browser when its session ends and closes the others",
-		evidence: "Failed in 8 of 8 bucket runs untouched, and in 8 of 8 on Scient's replay.",
-	},
-	{
-		commit: "31ffee513f27a01bba7d4dfbe12bae239cdc646a",
-		test: "packages/coding-agent/test/tools/browser-relay-tab-isolation.test.ts > relay tab ownership > opens default relay tabs in the background and closes them, leaving borrowed pages open",
-		evidence: "Failed in 8 of 8 bucket runs untouched, and in 8 of 8 on Scient's replay.",
-	},
-	{
-		commit: "31ffee513f27a01bba7d4dfbe12bae239cdc646a",
-		test: "packages/coding-agent/test/tools/browser-relay-tab-isolation.test.ts > relay tab ownership > reports a relay tab's downloads, from its page and a cross-site frame, at the path Chrome saved them to",
-		evidence: "Failed in 8 of 8 bucket runs untouched, and in 8 of 8 on Scient's replay.",
-	},
-	{
-		commit: "31ffee513f27a01bba7d4dfbe12bae239cdc646a",
-		test: "packages/coding-agent/test/tools/browser-relay-tab-isolation.test.ts > relay tab ownership > reports each relay download's own file when a later download of the same URL finishes first",
-		evidence: "Failed in 8 of 8 bucket runs untouched, and in 8 of 8 on Scient's replay.",
-	},
-	{
-		commit: "31ffee513f27a01bba7d4dfbe12bae239cdc646a",
-		test: "packages/coding-agent/test/tools/browser-relay-tab-isolation.test.ts > relay tab ownership > says once what it hid when a submit opens a password manager's save card",
-		evidence: "Failed in 8 of 8 bucket runs untouched, and in 8 of 8 on Scient's replay.",
-	},
-	{
-		commit: "31ffee513f27a01bba7d4dfbe12bae239cdc646a",
-		test: "packages/coding-agent/test/shell-process-worker.test.ts > shell process on pipes > ends its command and exits 143 when terminated",
-		evidence: "Failed in 4 of 8 bucket runs untouched, and in none of 8 on Scient's replay.",
-	},
-	{
-		commit: "31ffee513f27a01bba7d4dfbe12bae239cdc646a",
-		test: "packages/coding-agent/test/tools/browser-interactions.test.ts > browser interaction parity > fill ends with key events on the field for pages that search on them, typing nothing twice",
-		evidence: "Failed in 3 of 8 bucket runs untouched, and in 5 of 8 on Scient's replay.",
-	},
-	{
-		commit: "31ffee513f27a01bba7d4dfbe12bae239cdc646a",
-		test: "packages/coding-agent/test/mcp-host/integration-daemon.test.ts > MCP through the daemon > a session in another OS process is served by the same modern server process",
-		evidence: "Failed in 2 of 8 bucket runs untouched, and in 1 of 8 on Scient's replay.",
-	},
-	{
-		commit: "31ffee513f27a01bba7d4dfbe12bae239cdc646a",
-		test: "packages/coding-agent/test/tools/browser-tern-dom.test.ts > TernTab on native DOM reads > spends one re-centring wheel on a covered element, then names what covers it",
-		evidence: "Failed in 1 of 8 bucket runs untouched, and in none of 8 on Scient's replay.",
-	},
-	{
-		commit: "31ffee513f27a01bba7d4dfbe12bae239cdc646a",
-		test: "packages/coding-agent/test/bash-job-lifecycle.test.ts > allows a cancelled bash job to run its TERM cleanup",
-		evidence: "Failed in 1 of 8 bucket runs untouched, and in none of 8 on Scient's replay.",
-	},
-	{
-		commit: "31ffee513f27a01bba7d4dfbe12bae239cdc646a",
-		test: "packages/coding-agent/test/shell-process-worker.test.ts > shell process on a pseudo-terminal > goes on after an interrupt its foreground program handles",
-		evidence: "Failed in 1 of 8 bucket runs untouched, and in none of 8 on Scient's replay.",
-	},
-];
+// Active entries apply only to the exact Oh My Pi commit in `scient.json` and lapse at the next alignment.
+const KNOWN_FAILURES: KnownFailure[] = [];
 
 /**
  * A flaky test whose failure does not fail the run until `expires`, a week after `quarantined`. Only a failure whose
@@ -207,6 +95,17 @@ export function rowIsValid(row: QuarantineRow): boolean {
 	);
 }
 
+/**
+ * Whether any known-failure or unexpired quarantine waiver can accept a failure
+ * on this run. When false, every nonzero exit must fail, so the runner can stay
+ * in upstream's quiet `--only-failures` mode without `--full` adjudication.
+ */
+export function hasActiveWaivers(known: ReadonlySet<string>, quarantine: Quarantine): boolean {
+	if (known.size > 0) return true;
+	if (utcDay(quarantine.today) === undefined) return false;
+	return quarantine.rows.some(entry => rowIsValid(entry) && quarantine.today <= entry.expires);
+}
+
 const CHUNK_HEADER = /^==> \[\d+\/\d+\] (.+) \((?:ok|FAILED exit (\d+)), [\d.]+s\)$/;
 const FAILED_FOOTER = /^(\d+) of \d+ test chunk\(s\) FAILED$/;
 
@@ -267,16 +166,16 @@ function judgeChunk(
 	for (const raw of lines) {
 		const line = raw.trim();
 		if (line.startsWith("# Unhandled error")) problems.push(`${label}: an error outside any test`);
-		const errors = /^(\d+) errors?$/.exec(line);
+		const errors = line.length <= 32 ? /^(\d+) errors?$/.exec(line) : null;
 		if (errors && errors[1] !== "0") problems.push(`${label}: Bun counted ${errors[1]} errors outside tests`);
-		const fails = /^(\d+) fail$/.exec(line);
+		const fails = line.length <= 32 ? /^(\d+) fail$/.exec(line) : null;
 		if (fails) failCount = Number(fails[1]);
-		if (/^Ran \d+ tests? across \d+ files?\./.test(line)) finished = true;
+		if (line.startsWith("Ran ") && /^Ran \d+ tests? across \d+ files?\./.test(line)) finished = true;
 		// Bun lists the failures again at the end; they are counted where they happened.
-		if (/^\d+ tests? failed:$/.test(line)) recap = true;
-		const header = /^(\S.*\.test\.[cm]?[jt]sx?):$/.exec(line);
+		if (line.endsWith("failed:") && /^\d+ tests? failed:$/.test(line)) recap = true;
+		const header = line.endsWith(":") ? /^(\S.*\.test\.[cm]?[jt]sx?):$/.exec(line) : null;
 		if (header) file = header[1].replaceAll("\\", "/");
-		const marker = /^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$/.exec(line);
+		const marker = line.startsWith("(fail) ") ? /^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$/.exec(line) : null;
 		if (marker && !recap) {
 			const id = file ? `${pkg}/${file} > ${marker[1]}` : `${pkg}: ${marker[1]}`;
 			failures.push({ id, output: block.join("\n") });
@@ -345,7 +244,16 @@ if (import.meta.main) {
 		process.exit(2);
 	}
 	const repoRoot = path.resolve(import.meta.dir, "..", "..");
-	const runner = ["bun", "scripts/ci-test-ts.ts", mode, "--full"];
+	const { upstream } = await Bun.file(path.join(repoRoot, "scient.json")).json();
+	const known = new Set(KNOWN_FAILURES.filter(entry => entry.commit === upstream.commit).map(entry => entry.test));
+	// A release ships only from a run without a quarantined failure.
+	const release = process.env.RELEASE === "true";
+	const register = await Bun.file(path.join(import.meta.dir, "ci-quarantine.json")).json();
+	const quarantine: Quarantine = { rows: release ? [] : register.rows, today: new Date().toISOString().slice(0, 10) };
+
+	// Without a waiver any failure fails the run, so upstream's quiet mode is enough.
+	const strict = !hasActiveWaivers(known, quarantine);
+	const runner = ["bun", "scripts/ci-test-ts.ts", mode, ...(strict ? [] : ["--full"])];
 	const child = Bun.spawn(runner, { cwd: repoRoot, stdout: "pipe", stderr: "inherit" });
 	let output = "";
 	const decoder = new TextDecoder();
@@ -358,13 +266,9 @@ if (import.meta.main) {
 	log.end();
 	const exitCode = await child.exited;
 	// The exit code is set, not passed to process.exit(), which would cut off output still on its way to a pipe.
-	if (exitCode !== 0) {
-		const { upstream } = await Bun.file(path.join(repoRoot, "scient.json")).json();
-		const known = new Set(KNOWN_FAILURES.filter(entry => entry.commit === upstream.commit).map(entry => entry.test));
-		// A release ships only from a run without a quarantined failure.
-		const release = process.env.RELEASE === "true";
-		const register = await Bun.file(path.join(import.meta.dir, "ci-quarantine.json")).json();
-		const quarantine = { rows: release ? [] : register.rows, today: new Date().toISOString().slice(0, 10) };
+	if (strict) {
+		process.exitCode = exitCode;
+	} else if (exitCode !== 0) {
 		const { known: seen, quarantined, problems } = judge(exitCode, output, known, quarantine);
 		for (const id of seen) console.log(`::warning::Fails on untouched Oh My Pi ${upstream.version} too: ${id}`);
 		const notes = quarantined.map(
