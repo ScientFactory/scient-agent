@@ -1,6 +1,13 @@
 # Changelog
 
 ## [Unreleased]
+<!-- scient(SA-VISION-REQUEST-ORDER): begin - Record the attachment priority fix. -->
+
+### Fixed
+
+- Send newer images for description before older attachments when the active model needs image descriptions.
+
+<!-- scient(SA-VISION-REQUEST-ORDER): end -->
 
 ## [19.4.2] - 2026-12-03
 
