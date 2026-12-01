@@ -21,6 +21,9 @@ const sweeps = new Map<number, Promise<number>>();
 /** An element the injected sweep walks. */
 interface PageElement {
 	readonly tagName: string;
+	// scient(SA-RELAY-BLANK-FRAME): begin - Observe whether the blank document committed.
+	readonly contentDocument?: { readonly URL: string } | null;
+	// scient(SA-RELAY-BLANK-FRAME): end
 	getAttribute(name: string): string | null;
 	setAttribute(name: string, value: string): void;
 	readonly style: { setProperty(name: string, value: string, priority?: string): void };
@@ -166,6 +169,10 @@ async function neutralizeForeignFrames(tabId: number): Promise<number> {
 				const documentKey: string = "document";
 				const page: PageDocument = Reflect.get(globalThis, documentKey);
 				const dom: PageDom = chrome.dom;
+				// scient(SA-RELAY-BLANK-FRAME): begin - An opaque parent cannot observe its blank child.
+				const origin: unknown = Reflect.get(globalThis, "origin");
+				const readableOrigin = typeof origin === "string" && origin !== "null";
+				// scient(SA-RELAY-BLANK-FRAME): end
 				const visit = (root: PageRoot) => {
 					// `NodeFilter.SHOW_ELEMENT`; the function is serialized, so it can't close over a module constant.
 					const walker = page.createTreeWalker(root, 1);
@@ -174,15 +181,26 @@ async function neutralizeForeignFrames(tabId: number): Promise<number> {
 						if (tag === "IFRAME" || tag === "FRAME") {
 							const src = element.getAttribute("src") ?? "";
 							if (src.startsWith("chrome-extension://") && !src.startsWith(`chrome-extension://${self}/`)) {
-								// `srcdoc` outranks `src`; a `<frame>` has no `srcdoc`. Setting `srcdoc` again would
-								// reload the frame and delay the blank document the retry waits for.
+								// scient(SA-RELAY-BLANK-FRAME): begin - Retry a blank navigation Chrome has not committed.
+								// `srcdoc` outranks `src`; a `<frame>` has no `srcdoc`.
+								const srcdoc = element.getAttribute("srcdoc");
+								const sandbox = element.getAttribute("sandbox");
 								if (tag === "FRAME") {
 									element.setAttribute("src", "about:blank");
 									swept.emptied.push(src);
-								} else if (element.getAttribute("srcdoc") === null) {
+								} else if (srcdoc === null) {
 									element.setAttribute("srcdoc", "");
 									swept.emptied.push(src);
+								} else if (
+									srcdoc === "" &&
+									readableOrigin &&
+									(sandbox === null || /(?:^|[\t\n\f\r ])allow-same-origin(?:$|[\t\n\f\r ])/i.test(sandbox)) &&
+									element.contentDocument?.URL !== "about:srcdoc"
+								) {
+									// A different empty value retries the navigation once. The retry does not send another notice.
+									element.setAttribute("srcdoc", " ");
 								}
+								// scient(SA-RELAY-BLANK-FRAME): end
 								element.style.setProperty("display", "none", "important");
 								swept.found++;
 							}
