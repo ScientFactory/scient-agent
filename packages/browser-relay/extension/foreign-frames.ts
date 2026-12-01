@@ -21,6 +21,9 @@ const sweeps = new Map<number, Promise<number>>();
 /** An element the injected sweep walks. */
 interface PageElement {
 	readonly tagName: string;
+	// scient(SA-RELAY-BLANK-FRAME): begin - Observe whether the blank document committed.
+	readonly contentDocument?: { readonly URL: string } | null;
+	// scient(SA-RELAY-BLANK-FRAME): end
 	getAttribute(name: string): string | null;
 	setAttribute(name: string, value: string): void;
 	readonly style: { setProperty(name: string, value: string, priority?: string): void };
@@ -174,15 +177,24 @@ async function neutralizeForeignFrames(tabId: number): Promise<number> {
 						if (tag === "IFRAME" || tag === "FRAME") {
 							const src = element.getAttribute("src") ?? "";
 							if (src.startsWith("chrome-extension://") && !src.startsWith(`chrome-extension://${self}/`)) {
-								// `srcdoc` outranks `src`; a `<frame>` has no `srcdoc`. Setting `srcdoc` again would
-								// reload the frame and delay the blank document the retry waits for.
+								// scient(SA-RELAY-BLANK-FRAME): begin - Retry a blank navigation Chrome has not committed.
+								// `srcdoc` outranks `src`; a `<frame>` has no `srcdoc`.
+								const srcdoc = element.getAttribute("srcdoc");
 								if (tag === "FRAME") {
 									element.setAttribute("src", "about:blank");
 									swept.emptied.push(src);
-								} else if (element.getAttribute("srcdoc") === null) {
+								} else if (srcdoc === null) {
 									element.setAttribute("srcdoc", "");
 									swept.emptied.push(src);
+								} else if (
+									(srcdoc === "" || srcdoc === " ") &&
+									element.contentDocument?.URL !== "about:srcdoc"
+								) {
+									// Chrome can keep the foreign document after the first write. A different but
+									// still-empty value requests another navigation without emitting another notice.
+									element.setAttribute("srcdoc", srcdoc === "" ? " " : "");
 								}
+								// scient(SA-RELAY-BLANK-FRAME): end
 								element.style.setProperty("display", "none", "important");
 								swept.found++;
 							}

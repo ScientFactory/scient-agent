@@ -639,6 +639,14 @@
 				"bun test packages/coding-agent/test/scient/vision-request-order.test.ts packages/coding-agent/test/utils/image-vision-fallback.test.ts"
 			]
 		},
+		"SA-RELAY-BLANK-FRAME": {
+			"status": "active",
+			"contract": "When Chrome still refuses to drive a tab, retry the blank srcdoc navigation of a foreign iframe whose replacement document has not committed. A retry preserves authored nonblank srcdoc and does not report the same iframe twice.",
+			"upstream": ["packages/browser-relay/CHANGELOG.md", "packages/browser-relay/extension/foreign-frames.ts"],
+			"verification": [
+				"bun --cwd=packages/coding-agent test test/tools/browser-relay-tab-isolation.test.ts"
+			]
+		},
 		"SA-RELAY-SAVE-CARD-TEST": {
 			"status": "active",
 			"contract": "Backport Oh My Pi 78610b49482b6bf9cc720de79981718d8f5fda33 to the synthetic relay save-card test. Verify submission and cleared frames before leaving the page, polling the frame list because Puppeteer waitForFrame does not observe detachment. Chrome can keep refusing to reattach over a blocked decoy's error document. The same tab must report the save card exactly once after an ordinary local navigation and redact decoy details.",

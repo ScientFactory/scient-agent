@@ -1,6 +1,12 @@
 # Changelog
 
 ## [Unreleased]
+<!-- scient(SA-RELAY-BLANK-FRAME): begin - Record recovery from a blank frame navigation that did not commit. -->
+
+### Fixed
+
+- Recover a Chrome relay tab when a password manager's save-card frame stays loaded after Scient Agent hides it.
+<!-- scient(SA-RELAY-BLANK-FRAME): end -->
 
 ## [19.2.0] - 2026-11-25
 
