@@ -48,18 +48,20 @@ interface SecretRow {
 async function resolveCipher(db: Database, explicit?: CredentialCipher): Promise<CredentialCipher | undefined> {
 	if (explicit) return explicit;
 	const hasSealed = db.query("SELECT 1 FROM user_secrets WHERE salt IS NOT NULL LIMIT 1").get() !== null;
-	const encrypt = hasSealed || (await credentialVaultAvailable());
+	// scient(SA-CREDENTIAL-VAULT): begin - Named secrets share the master key of the database that holds them.
+	const encrypt = hasSealed || (await credentialVaultAvailable(db.filename));
 	if (!encrypt) return undefined;
-	let cipher = await loadCredentialCipher();
+	let cipher = await loadCredentialCipher(db.filename);
 	if (!cipher) {
 		// Mirror SqliteAuthCredentialStore.unlock: hold the DB write lock while creating the OS vault key.
 		db.run("BEGIN IMMEDIATE");
 		try {
-			cipher = await loadCredentialCipher({ create: true });
+			cipher = await loadCredentialCipher(db.filename, { create: true });
 		} finally {
 			db.run("COMMIT");
 		}
 	}
+	// scient(SA-CREDENTIAL-VAULT): end
 	return cipher;
 }
 
