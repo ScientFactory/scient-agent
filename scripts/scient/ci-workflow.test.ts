@@ -313,6 +313,44 @@ describe("fast checks and macOS test isolation", () => {
 	});
 });
 
+describe("shared test timing snapshot", () => {
+	it("restores the timing snapshot once per run as an artifact and saves merged updates only on main pushes", () => {
+		const baseJob = ci["test-timings-base"];
+		expect(baseJob.needs).toBe("release-version");
+		const restore = baseJob.steps.find(step => step.name === "Restore shared test timing snapshot");
+		expect(restore?.uses).toStartWith("actions/cache/restore@");
+		expect(restore?.with.path).toBe("node_modules/.cache/omp-test-timings.json");
+		expect(restore?.with["restore-keys"]).toContain("scient-test-timings-v1-");
+		const publish = baseJob.steps.find(step => step.name === "Publish run timing snapshot");
+		expect(publish?.uses).toStartWith("actions/upload-artifact@");
+		expect(publish?.with.name).toBe("timing-snapshot-base");
+
+		// Shards download the single per-run artifact instead of racing independent cache restores.
+		const upstream = ci["upstream-tests"];
+		expect(upstream.needs).toEqual(["linux-x64-native", "test-timings-base"]);
+		expect(upstream.steps.some(step => step.uses?.startsWith("actions/cache/restore@"))).toBe(false);
+		const shardDownload = upstream.steps.find(step => step.name === "Download run timing snapshot");
+		expect(shardDownload?.uses).toStartWith("actions/download-artifact@");
+		expect(shardDownload?.with.name).toBe("timing-snapshot-base");
+
+		const upload = upstream.steps.find(step => step.name === "Upload shard test timings");
+		expect(upload?.if).toBe("github.event_name == 'push' && github.ref == 'refs/heads/main'");
+		expect(upload?.with.name).toStartWith("timing-delta-");
+
+		const saveJob = ci["save-test-timings"];
+		expect(saveJob.if).toBe("github.event_name == 'push' && github.ref == 'refs/heads/main'");
+		expect(saveJob.needs).toEqual(["release-version", "test-timings-base", "upstream-tests"]);
+		// Cache saving must never gate pull requests or releases.
+		expect(ci.passed.needs as string[]).not.toContain("save-test-timings");
+		expect(ci.passed.needs as string[]).toContain("test-timings-base");
+		const saveBaseDownload = saveJob.steps.find(step => step.name === "Download run timing snapshot");
+		expect(saveBaseDownload?.with.name).toBe("timing-snapshot-base");
+		const saveStep = saveJob.steps.find(step => step.uses?.startsWith("actions/cache/save@"));
+		expect(saveStep?.with.path).toBe("node_modules/.cache/omp-test-timings.json");
+		expect(saveStep?.with.key).toContain("scient-test-timings-v1-");
+	});
+});
+
 describe("Bun installation", () => {
 	it("bypasses the executable cache on Windows ARM64 in both build jobs", async () => {
 		for (const job of [native, platform.build]) {

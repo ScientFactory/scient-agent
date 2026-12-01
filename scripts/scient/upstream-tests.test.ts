@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import * as path from "node:path";
-import { JobLog, judge, type Quarantine, type QuarantineRow, rowIsValid } from "./upstream-tests";
+import { hasActiveWaivers, JobLog, judge, type Quarantine, type QuarantineRow, rowIsValid } from "./upstream-tests";
 
 // Shaped as `scripts/ci-test-ts.ts <mode> --full` prints a failed run, with
 // Bun 1.4's own output inside each chunk.
@@ -53,6 +53,14 @@ describe("a failed bucket", () => {
 	it("ignores Bun's closing list of the failures it already reported", () => {
 		const body = ["", `${FILE}:`, ...failure(KNOWN_NAME), "", "1 tests failed:", `(fail) ${KNOWN_NAME}`];
 		expect(judge(1, run([chunk(LABEL, 1, [...body, ...summary(110, 1)])]), KNOWN).problems).toEqual([]);
+	});
+
+	it("does not credit a failure in a long-named file to the known file before it", () => {
+		const long = `test/${"deep/".repeat(120)}other.test.ts`;
+		const body = ["", `${FILE}:`, ...failure(KNOWN_NAME), "", `${long}:`, ...failure(KNOWN_NAME), ...summary(109, 2)];
+		expect(judge(1, run([chunk(LABEL, 1, body)]), KNOWN).problems).toEqual([
+			`failed: packages/coding-agent/${long} > ${KNOWN_NAME}`,
+		]);
 	});
 
 	it("fails when a test file threw while loading beside a known failure", () => {
@@ -172,6 +180,14 @@ describe("the flake quarantine", () => {
 			const judged = judge(1, run([flaky(strayFile)]), new Set(), { rows: [bad], today: "2026-11-18" });
 			expect(judged.problems).toEqual([`failed: ${row.test}`]);
 		}
+	});
+
+	it("uses quiet mode only when no known failure or unexpired quarantine row is active", () => {
+		expect(hasActiveWaivers(new Set(), { rows: [], today: "2026-11-20" })).toBe(false);
+		expect(hasActiveWaivers(KNOWN, { rows: [], today: "2026-11-20" })).toBe(true);
+		expect(hasActiveWaivers(new Set(), on("2026-11-25"))).toBe(true);
+		expect(hasActiveWaivers(new Set(), on("2026-11-26"))).toBe(false);
+		expect(hasActiveWaivers(new Set(), { rows: [row], today: "invalid" })).toBe(false);
 	});
 
 	it("keeps every row exact, a week long and documented in SCIENT.md", async () => {
