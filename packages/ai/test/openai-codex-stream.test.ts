@@ -188,6 +188,22 @@ function emitToolCallResponse(socket: MockWebSocket, responseId: string, item: J
 	socket.sendJson(itemDone(item, 0));
 	socket.sendJson(completed({ id: responseId }));
 }
+// scient(SA-CODEX-SSE-RETRY-TEST): begin - Time out only after the response body is being read.
+const SSE_STALL_TIMEOUT_MS = 10;
+
+function createEmptySseStallResponse(): Response {
+	const body = new ReadableStream<Uint8Array>(
+		{
+			pull() {
+				// Let the reader arm the body watchdog before advancing the clock.
+				queueMicrotask(() => vi.advanceTimersByTime(SSE_STALL_TIMEOUT_MS));
+			},
+		},
+		{ highWaterMark: 0 },
+	);
+	return new Response(body, { headers: { "content-type": "text/event-stream" } });
+}
+// scient(SA-CODEX-SSE-RETRY-TEST): end
 
 /** Appends `reply` and a tool result answering its first tool call. */
 function answerToolCall(context: Context, reply: AssistantMessage, text = "file contents"): Context {
@@ -1344,17 +1360,24 @@ describe("openai-codex streaming", () => {
 	function stallingFetch(stalls: number) {
 		return captureFetch((request, index) => {
 			if (request.signal?.aborted) throw request.signal.reason;
-			if (index < stalls) return createStalledErrorResponse(200, request.signal);
+			// scient(SA-CODEX-SSE-RETRY-TEST): begin - Drive the body watchdog after the response is handed back.
+			if (index < stalls) return createEmptySseStallResponse();
+			// scient(SA-CODEX-SSE-RETRY-TEST): end
 			return sseResponse(createStatefulCodexSse("Recovered after empty SSE stall", "resp_retry"));
 		});
 	}
 
 	it("recovers an empty SSE watchdog timeout without inheriting the aborted transport", async () => {
+		// scient(SA-CODEX-SSE-RETRY-TEST): begin - Advance virtual time when the stream reads.
+		vi.useFakeTimers();
+		// scient(SA-CODEX-SSE-RETRY-TEST): end
 		vi.spyOn(scheduler, "wait").mockResolvedValue(undefined);
 		const fetchMock = stallingFetch(1);
 		const result = await runCodex(createSseTestModel(), createCodexTestContext(), {
 			fetch: fetchMock,
-			streamFirstEventTimeoutMs: 10,
+			// scient(SA-CODEX-SSE-RETRY-TEST): begin - Match the virtual clock in the stalled stream.
+			streamFirstEventTimeoutMs: SSE_STALL_TIMEOUT_MS,
+			// scient(SA-CODEX-SSE-RETRY-TEST): end
 		});
 
 		expect(fetchMock.requests).toHaveLength(2);
@@ -1363,14 +1386,24 @@ describe("openai-codex streaming", () => {
 	});
 
 	it("exhausts the provider retry budget on repeated empty SSE stalls", async () => {
+		// scient(SA-CODEX-SSE-RETRY-TEST): begin - Advance virtual time when the stream reads.
+		vi.useFakeTimers();
+		// scient(SA-CODEX-SSE-RETRY-TEST): end
 		vi.spyOn(scheduler, "wait").mockResolvedValue(undefined);
 		const fetchMock = stallingFetch(Number.POSITIVE_INFINITY);
 		const result = await runCodex(createSseTestModel(), createCodexTestContext(), {
 			fetch: fetchMock,
-			streamFirstEventTimeoutMs: 10,
+			// scient(SA-CODEX-SSE-RETRY-TEST): begin - Match the virtual clock in the stalled stream.
+			streamFirstEventTimeoutMs: SSE_STALL_TIMEOUT_MS,
+			// scient(SA-CODEX-SSE-RETRY-TEST): end
 		});
 
 		expect(fetchMock.requests).toHaveLength(6);
+		// scient(SA-CODEX-SSE-RETRY-TEST): begin - A pre-response watchdog must not fire after headers.
+		for (const request of fetchMock.requests) {
+			expect(request.signal?.reason).toHaveProperty("name", "AbortError");
+		}
+		// scient(SA-CODEX-SSE-RETRY-TEST): end
 		expect(result.stopReason).toBe("error");
 		expect(result.errorMessage).toContain("timed out while waiting for the first event");
 		expect(AIError.is(result.errorId, AIError.Flag.Timeout)).toBe(true);
@@ -1378,6 +1411,9 @@ describe("openai-codex streaming", () => {
 	});
 
 	it("honors caller cancellation during backoff after an empty SSE stall", async () => {
+		// scient(SA-CODEX-SSE-RETRY-TEST): begin - Advance virtual time when the stream reads.
+		vi.useFakeTimers();
+		// scient(SA-CODEX-SSE-RETRY-TEST): end
 		const callerAbort = new AbortController();
 		const wait = scheduler.wait.bind(scheduler);
 		vi.spyOn(scheduler, "wait").mockImplementation((delay, options) => {
@@ -1388,7 +1424,9 @@ describe("openai-codex streaming", () => {
 		const result = await runCodex(createSseTestModel(), createCodexTestContext(), {
 			fetch: fetchMock,
 			signal: callerAbort.signal,
-			streamFirstEventTimeoutMs: 10,
+			// scient(SA-CODEX-SSE-RETRY-TEST): begin - Match the virtual clock in the stalled stream.
+			streamFirstEventTimeoutMs: SSE_STALL_TIMEOUT_MS,
+			// scient(SA-CODEX-SSE-RETRY-TEST): end
 		});
 
 		expect(fetchMock.requests).toHaveLength(1);
