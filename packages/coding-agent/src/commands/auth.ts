@@ -168,20 +168,22 @@ export async function importAuthCredentials(
 	return { imported: data.credentials.length, providers: [...byProvider.keys()] };
 }
 
+// scient(SA-CREDENTIAL-VAULT): begin - Export the master key for the active profile.
 /**
  * `omp auth key`: print the credential master key from the OS vault, or, given
- * a key (or `-` to read it from stdin), make it this machine's key and re-seal
+ * a key (or `-` to read it from stdin), make it this profile's key and re-seal
  * every encrypted credential in agent.db under it.
  */
 async function runKey(value: string | undefined): Promise<void> {
 	try {
 		if (value === undefined) {
-			const key = await readCredentialMasterKey();
+			const key = await readCredentialMasterKey(getAgentDbPath());
 			if (key === null) {
-				process.stderr.write(`${chalk.red("error: this machine's credential vault holds no master key.")}\n`);
+				process.stderr.write(`${chalk.red("error: the credential vault holds no key for this profile.")}\n`);
 				process.exitCode = 1;
 				return;
 			}
+			// scient(SA-CREDENTIAL-VAULT): end
 			process.stderr.write(
 				`${chalk.yellow("warning: this key decrypts every encrypted credential in agent.db.")}\n`,
 			);
