@@ -713,16 +713,22 @@ export class SqliteAuthCredentialStore implements AuthCredentialStore {
 			encrypt =
 				sealedRows ||
 				(this.#db.query("SELECT 1 FROM auth_credentials LIMIT 1").get() === null &&
-					(await credentialVaultAvailable()));
+					// scient(SA-CREDENTIAL-VAULT): begin - Match the scope of the database being opened or written.
+					(await credentialVaultAvailable(this.#db.filename)));
+			// scient(SA-CREDENTIAL-VAULT): end
 		}
 		if (!this.#cipher && (encrypt || sealedRows)) {
-			this.#cipher = await loadCredentialCipher();
+			// scient(SA-CREDENTIAL-VAULT): begin - Match the scope of the database being opened or written.
+			this.#cipher = await loadCredentialCipher(this.#db.filename);
+			// scient(SA-CREDENTIAL-VAULT): end
 			if (!this.#cipher && encrypt) {
 				// Concurrent first runs would each store a key and seal rows the other cannot
 				// open; the write lock lets the second find the first one's key.
 				this.#db.run("BEGIN IMMEDIATE");
 				try {
-					this.#cipher = await loadCredentialCipher({ create: true });
+					// scient(SA-CREDENTIAL-VAULT): begin - Match the scope of the database being opened or written.
+					this.#cipher = await loadCredentialCipher(this.#db.filename, { create: true, reload: true });
+					// scient(SA-CREDENTIAL-VAULT): end
 				} finally {
 					this.#db.run("COMMIT");
 				}
@@ -785,10 +791,14 @@ export class SqliteAuthCredentialStore implements AuthCredentialStore {
 	 */
 	async rekey(masterKey: Uint8Array): Promise<number> {
 		const next = new CredentialCipher(masterKey);
-		this.#cipher ??= await loadCredentialCipher();
+		// scient(SA-CREDENTIAL-VAULT): begin - Read the current key after taking the rekey write lock below.
+		// scient(SA-CREDENTIAL-VAULT): end
 		let resealed = 0;
 		this.#db.run("BEGIN IMMEDIATE");
 		try {
+			// scient(SA-CREDENTIAL-VAULT): begin - Refresh the selected key while holding its write lock.
+			this.#cipher = (await loadCredentialCipher(this.#db.filename, { reload: true })) ?? this.#cipher;
+			// scient(SA-CREDENTIAL-VAULT): end
 			const rows = this.#db
 				.query("SELECT id, data, salt FROM auth_credentials WHERE salt IS NOT NULL")
 				.all() as Array<{ id: number; data: string; salt: string }>;
@@ -841,7 +851,9 @@ export class SqliteAuthCredentialStore implements AuthCredentialStore {
 					resealed++;
 				}
 			}
-			this.#cipher = await storeCredentialMasterKey(masterKey);
+			// scient(SA-CREDENTIAL-VAULT): begin - Match the scope of the database being opened or written.
+			this.#cipher = await storeCredentialMasterKey(this.#db.filename, masterKey);
+			// scient(SA-CREDENTIAL-VAULT): end
 			this.#db.run("COMMIT");
 		} catch (error) {
 			this.#db.run("ROLLBACK");
