@@ -34,7 +34,7 @@ import {
 } from "../auth-storage";
 import type { CredentialEncryption } from "../auth/sqlite-credential-store";
 import * as AIError from "../error";
-// scient(SA-AUTH-BROKER-UNIX): begin - Resolve credentials beside the selected Unix endpoint.
+// scient(SA-AUTH-BROKER-UNIX): begin - keep Unix broker credentials with their endpoint.
 import { unixBrokerCredentials } from "../scient/auth-broker-unix";
 // scient(SA-AUTH-BROKER-UNIX): end
 import { AuthBrokerClient, type FetchSnapshotResult } from "./client";
