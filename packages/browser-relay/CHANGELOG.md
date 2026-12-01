@@ -1,6 +1,12 @@
 # Changelog
 
 ## [Unreleased]
+<!-- scient(SA-RELAY-BLANK-FRAME): begin - Record recovery from a blank frame navigation that did not commit. -->
+
+### Fixed
+
+- Retry clearing a Chrome password manager's save card when its original document stays loaded.
+<!-- scient(SA-RELAY-BLANK-FRAME): end -->
 
 ## [19.4.2] - 2026-12-03
 
