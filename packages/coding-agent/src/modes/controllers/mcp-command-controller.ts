@@ -902,7 +902,9 @@ export class MCPCommandController {
 		const dropped = this.#ctx.mcpManager?.getBuiltinDrops().get(name);
 		const found = await this.#findServer(name);
 		let scopeSuffix = "";
-		if (found) {
+		// scient(SA-CODEX-PLUGINS): begin - An imported definition does not live in the lookup's diagnostic file.
+		if (found && !found.discovered) {
+			// scient(SA-CODEX-PLUGINS): end
 			if ((found.config.enabled ?? true) === enabled && !(enabled && dropped)) return showAlready();
 			await updateMCPServer(found.filePath, name, { ...found.config, enabled });
 			scopeSuffix = ` (${found.scope} config)`;
