@@ -312,7 +312,7 @@ describe("reloadSignIns", () => {
 	};
 	const registerDiscoveringProvider = (
 		provider: string,
-		fetches: { count: number; hanging?: boolean },
+		fetches: { count: number; hanging?: boolean; onFetch?: () => void },
 		bundled = false,
 	) =>
 		registry.registerProvider(
@@ -324,6 +324,7 @@ describe("reloadSignIns", () => {
 				...(bundled ? { models: [{ ...listedModel, id: "bundled", name: "Bundled" }] } : {}),
 				fetchDynamicModels: async () => {
 					fetches.count++;
+					fetches.onFetch?.();
 					if (fetches.hanging) await Promise.withResolvers<never>().promise;
 					return [{ ...listedModel, id: "listed-by-the-service", name: "Listed by the service" }];
 				},
@@ -384,21 +385,25 @@ describe("reloadSignIns", () => {
 
 	it("does not rediscover a discovered catalog after a later attempt timed out", async () => {
 		const provider = "reload-sign-ins-timed-out";
-		const fetches: { count: number; hanging?: boolean } = { count: 0 };
+		const fetches: { count: number; hanging?: boolean; onFetch?: () => void } = { count: 0 };
 		registerDiscoveringProvider(provider, fetches);
 		session.keys.setRuntime(provider, "sk-runtime");
 		await registry.refreshRuntimeProviders("online");
 
 		// A second attempt that never answers. The catalog stays in place; only
 		// the provider's status changes.
+		const started = Promise.withResolvers<void>();
 		fetches.hanging = true;
+		fetches.onFetch = started.resolve;
 		vi.useFakeTimers();
-		const timers = vi.getTimerCount();
-		const timedOut = registry.refreshRuntimeProviders("online");
-		for (let turn = 0; turn < 200 && vi.getTimerCount() === timers; turn++) await Promise.resolve();
-		vi.advanceTimersByTime(60_000);
-		await timedOut;
-		vi.useRealTimers();
+		try {
+			const timedOut = registry.refreshRuntimeProviders("online");
+			await started.promise;
+			vi.advanceTimersByTime(60_000);
+			await timedOut;
+		} finally {
+			vi.useRealTimers();
+		}
 		fetches.hanging = false;
 		expect(fetches.count).toBe(2);
 		expect(registry.getProviderDiscoveryState(provider)?.status).toBe("unavailable");

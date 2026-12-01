@@ -23,6 +23,6 @@ describe("user config under a host-assigned root", () => {
 		process.env.SCIENT_AGENT_DIR = path.join(os.tmpdir(), "scient-user-config-elsewhere");
 		__resetDirsFromEnvForTests();
 		const [own] = getConfigDirs("commands", { project: false });
-		expect(own).toEqual({ path: path.join(root, "agent", "commands"), source: ".scient-agent", level: "user" });
+		expect(own).toEqual({ path: path.join(root, "agent", "commands"), level: "user" });
 	});
 });

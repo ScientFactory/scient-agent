@@ -861,6 +861,15 @@ export class RpcClient {
 	}
 
 	/**
+	 * Clear the conversation in place (the TUI's `/clear`), keeping the session id and transcript file.
+	 * Rejects with `session_busy` while a response streams or a foreground bash/eval runs.
+	 */
+	async clearContext(): Promise<{ droppedCount: number }> {
+		const response = await this.#send({ type: "clear_context" });
+		return this.#getData(response);
+	}
+
+	/**
 	 * Get current session state.
 	 */
 	async getState(): Promise<RpcSessionState> {
@@ -914,7 +923,7 @@ export class RpcClient {
 
 	/**
 	 * Start a GPT live voice session bound to this session; resolves once it is connected
-	 * and recording. `instructions` replaces the bundled live prompt (Handlebars:
+	 * and recording. `instructions` replaces the bundled live prompt (template:
 	 * `{{username}}`, `{{firstName}}`). Frames arrive through {@link onLive}.
 	 */
 	async liveStart(options?: { voice?: string; instructions?: string }): Promise<{ voice: string }> {
@@ -1449,13 +1458,17 @@ export class RpcClient {
 	}
 
 	/**
-	 * Remove one stored credential. Rejects when it is no longer stored.
-	 * `remainingSource` names what still authenticates the provider (another stored credential, env var, config).
+	 * Remove one stored credential, revoking it at the provider when one supports it. Rejects when it is no
+	 * longer stored. `remainingSource` names what still authenticates the provider (another stored credential,
+	 * env var, config).
 	 */
 	// scient(SA-AUTH): begin - A host signs out every stored sign-in of an entry when it names no credential.
-	async logout(providerId: string, credentialId?: number): Promise<{ remainingSource?: string; providerId?: string }> {
+	async logout(
+		providerId: string,
+		credentialId?: number,
+	): Promise<{ remainingSource?: string; providerId?: string; signOutError?: string }> {
 		const response = await this.#send({ type: "logout", providerId, credentialId });
-		return this.#getData<{ remainingSource?: string; providerId?: string }>(response);
+		return this.#getData<{ remainingSource?: string; providerId?: string; signOutError?: string }>(response);
 	}
 	// scient(SA-AUTH): end
 

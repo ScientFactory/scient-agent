@@ -367,7 +367,6 @@ const FRIENDLY_READER: WordingPair = [
 const CFG_SETTINGS: WordingPair = [`cfg://: ${COMMAND} settings;`, "cfg://: agent settings;"];
 const BROWSER_PROFILE: WordingPair = ["an omp-owned profile", "an agent-owned profile"];
 const BROWSER_RELAY: WordingPair = [`the ${PRODUCT} relay`, "the browser relay"];
-const POOL = "packages/ai/src/prompts/perturbation-pool.json.txt";
 
 /**
  * Words the rules above cannot reach or would get wrong: a string that is only
@@ -435,24 +434,6 @@ const LABELS: Record<string, WordingPair[]> = {
 	// Prompts, where things are the agent's rather than the product's.
 	"packages/coding-agent/src/prompts/internal-urls/cfg.md": [CFG_SETTINGS],
 	"packages/coding-agent/src/prompts/tools/browser.md": [BROWSER_PROFILE, BROWSER_RELAY],
-	// Perturbation matches the source verbatim and may send any of its variants to the model.
-	[POOL]: [
-		OPENER,
-		BROWSER_RELAY,
-		["don't narrate obvious steps or over-explain basics", "explain unfamiliar concepts when needed"],
-		["don't narrate steps that are obvious or over-explain basics", "explain concepts unfamiliar to the reader"],
-		["do not narrate obvious steps or over-explain the basics", "explain concepts the reader may not know"],
-		["don't narrate obvious steps, nor over-explain basics", "explain unfamiliar ideas when useful"],
-		["MUST assume reader technical level", "Adapt to the reader's expertise"],
-		["MUST assume reader technical", "Match the reader's expertise"],
-		["MUST assume the reader is technical", "Write for the reader's level of expertise"],
-		["MUST assume reader is technical", "Explain at the reader's level of expertise"],
-		["warmth NEVER means dumbing things down", "warmth never replaces precise language"],
-		["warmth NEVER implies dumbing down", "warmth and precision both matter"],
-		["warmth NEVER means a dumbing down", "warm language still needs precision"],
-		["warmth NEVER means dumbing down", "warmth NEVER means sacrificing precision"],
-	],
-	"packages/ai/test/prompt-perturbation.test.ts": [OPENER],
 	// The Python client's README, which names the command the client starts.
 	"sdk/python/omp-rpc/README.md": [["omp --mode rpc", `${COMMAND} --mode rpc`]],
 };
@@ -503,25 +484,6 @@ export function researchWording(read: (file: string) => string | undefined): Map
 
 const isCommentLine = (line: string): boolean => /^\s*(?:\/\/|\/\*|\*)/.test(line);
 
-const SECURITY_SCAN = "packages/coding-agent/src/prompts/tools/security-scan.md";
-
-/** The product rename takes this line past upstream's 40-character threshold for pooling. */
-export function coverSecurityScanStart(poolText: string, prompt: string | undefined): string {
-	const source = `\`start\`: plan → background ${PRODUCT} job.`;
-	if (!prompt?.split(/\r?\n/).includes(source)) throw new Error(`${SECURITY_SCAN}: missing ${source}`);
-	const pool = JSON.parse(poolText) as { entries: { source: string; origin: string; variants: string[] }[] };
-	if (pool.entries.some(entry => entry.source === source)) return poolText;
-	pool.entries.push({
-		source,
-		origin: "tools/security-scan.md",
-		variants: [
-			`\`start\`: run plan as a background ${PRODUCT} job.`,
-			`\`start\`: plan → ${PRODUCT} job in the background.`,
-		],
-	});
-	return `${JSON.stringify(pool, null, "\t")}\n`;
-}
-
 /** Applies a file's listed labels. `missing` collects the ones found in neither form. */
 function applyLabels(file: string, source: string, missing: string[]): string {
 	const lines = source.split("\n");
@@ -540,6 +502,20 @@ function applyLabels(file: string, source: string, missing: string[]): string {
 		if (!seen) missing.push(`${file}: ${from}`);
 	}
 	return lines.join("\n");
+}
+
+const COMPAT_RULES_JSON = "packages/catalog/src/compat/rules.json";
+
+/**
+ * Recompute `rules.json`'s content hash after wording rewrites, matching
+ * `packages/catalog/scripts/compat-compiler/index.ts` without loading native modules.
+ */
+function rehashCompatRules(source: string): string {
+	const parsed = JSON.parse(source) as Record<string, unknown>;
+	if (typeof parsed.hash !== "string") return source;
+	const { hash: _oldHash, priceChanges, ...policy } = parsed;
+	const nextHash = Bun.hash(JSON.stringify(policy)).toString(36);
+	return JSON.stringify({ ...policy, hash: nextHash, priceChanges });
 }
 
 /**
@@ -601,9 +577,8 @@ if (import.meta.main) {
 	for (const [file, next] of researchWording(file => results.get(file)?.next ?? read(file))) {
 		results.set(file, { source: results.get(file)?.source ?? read(file)!, next });
 	}
-
-	const pool = results.get(POOL)!;
-	pool.next = coverSecurityScanStart(pool.next, results.get(SECURITY_SCAN)?.next);
+	const compatRules = results.get(COMPAT_RULES_JSON);
+	if (compatRules) compatRules.next = rehashCompatRules(compatRules.next);
 
 	const changedFiles = [...results].filter(([, result]) => result.next !== result.source).map(([file]) => file);
 	if (check) {

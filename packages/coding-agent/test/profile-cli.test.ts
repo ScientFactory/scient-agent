@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import * as url from "node:url";
-import { removeWithRetries } from "@oh-my-pi/pi-utils";
+import { removeWithRetries, TempDir } from "@oh-my-pi/pi-utils";
 import {
 	__resetProfileSnapshotForTests,
 	APP_NAME,
@@ -12,8 +11,12 @@ import {
 	getAgentDir,
 	setAgentDir,
 	setProfile,
-	VERSION,
+	// scient(SA-PRODUCT): begin - The CLI reports the product version. Removes the upstream version import.
+	// scient(SA-PRODUCT): end
 } from "@oh-my-pi/pi-utils/dirs";
+// scient(SA-PRODUCT): begin - Compare against the product version reported by the CLI.
+import { PRODUCT_VERSION } from "@oh-my-pi/pi-utils/scient/product";
+// scient(SA-PRODUCT): end
 import { Snowflake } from "@oh-my-pi/pi-utils/snowflake";
 import { runCli } from "../src/cli";
 import * as profileAliasCli from "../src/cli/profile-alias";
@@ -21,38 +24,55 @@ import * as profileAliasCli from "../src/cli/profile-alias";
 const repoRoot = path.resolve(import.meta.dir, "..", "..", "..");
 const cliEntry = path.join(repoRoot, "packages", "coding-agent", "src", "cli.ts");
 
-async function readStream(stream: ReadableStream<Uint8Array>): Promise<string> {
-	const reader = stream.getReader();
-	const decoder = new TextDecoder();
-	let text = "";
-	try {
-		while (true) {
-			const { value, done } = await reader.read();
-			if (done) break;
-			text += decoder.decode(value, { stream: true });
-		}
-		return text + decoder.decode();
-	} finally {
-		reader.releaseLock();
-	}
+async function runProbe(args: string[], marker: string, env: Record<string, string | undefined>, cwd: string) {
+	const probe = path.join(cwd, "probe.ts");
+	await Bun.write(
+		probe,
+		[
+			`import { runCli } from ${JSON.stringify(url.pathToFileURL(cliEntry).href)};`,
+			`await runCli(${JSON.stringify(args)});`,
+			`process.stdout.write(${marker});`,
+		].join("\n"),
+	);
+	const home = path.join(cwd, "home");
+	const proc = Bun.spawn([process.execPath, probe], {
+		cwd: repoRoot,
+		stdout: "pipe",
+		stderr: "pipe",
+		env: {
+			...process.env,
+			HOME: home,
+			USERPROFILE: home,
+			SCIENT_AGENT_CONFIG_DIR: ".test-config",
+			PI_NO_TITLE: "1",
+			NO_COLOR: "1",
+			SCIENT_AGENT_PROFILE: undefined,
+			SCIENT_AGENT_PROFILE_FALLBACK: undefined,
+			SCIENT_AGENT_DIR: undefined,
+			OMP_PROFILE_BOOTSTRAP_SENTINEL: undefined,
+			...env,
+		},
+	});
+	return Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 }
+
+const ENV_KEYS = [
+	"SCIENT_AGENT_CONFIG_DIR",
+	"SCIENT_AGENT_PROFILE",
+	"SCIENT_AGENT_PROFILE_FALLBACK",
+	"SCIENT_AGENT_DIR",
+] as const;
 
 describe("global --profile flag", () => {
 	let configDir = "";
 	let originalProfile: string | undefined;
 	let originalAgentDir = "";
-	let originalAgentDirEnv: string | undefined;
-	let originalOmpProfileEnv: string | undefined;
-	let originalPiProfileEnv: string | undefined;
-	let originalConfigDir: string | undefined;
+	let originalEnv: Array<string | undefined>;
 
 	beforeEach(() => {
 		originalProfile = getActiveProfile();
 		originalAgentDir = getAgentDir();
-		originalAgentDirEnv = process.env.SCIENT_AGENT_DIR;
-		originalOmpProfileEnv = process.env.SCIENT_AGENT_PROFILE;
-		originalPiProfileEnv = process.env.SCIENT_AGENT_PROFILE_FALLBACK;
-		originalConfigDir = process.env.SCIENT_AGENT_CONFIG_DIR;
+		originalEnv = ENV_KEYS.map(key => process.env[key]);
 		configDir = `.scient-agent-profile-cli-test-${Snowflake.next()}`;
 		process.env.SCIENT_AGENT_CONFIG_DIR = configDir;
 		process.exitCode = 0;
@@ -61,62 +81,39 @@ describe("global --profile flag", () => {
 	afterEach(async () => {
 		vi.restoreAllMocks();
 		setProfile(undefined);
-		if (originalConfigDir === undefined) {
-			delete process.env.SCIENT_AGENT_CONFIG_DIR;
-		} else {
-			process.env.SCIENT_AGENT_CONFIG_DIR = originalConfigDir;
-		}
-		if (originalProfile) {
-			setProfile(originalProfile);
-		} else if (originalAgentDirEnv !== undefined) {
-			setAgentDir(originalAgentDir);
-		} else {
-			setProfile(undefined);
-		}
-		if (originalOmpProfileEnv === undefined) {
-			delete process.env.SCIENT_AGENT_PROFILE;
-		} else {
-			process.env.SCIENT_AGENT_PROFILE = originalOmpProfileEnv;
-		}
-		if (originalPiProfileEnv === undefined) {
-			delete process.env.SCIENT_AGENT_PROFILE_FALLBACK;
-		} else {
-			process.env.SCIENT_AGENT_PROFILE_FALLBACK = originalPiProfileEnv;
-		}
-		if (originalAgentDirEnv === undefined) {
-			delete process.env.SCIENT_AGENT_DIR;
-		} else {
-			process.env.SCIENT_AGENT_DIR = originalAgentDirEnv;
+		const oldConfig = originalEnv[0];
+		if (oldConfig === undefined) delete process.env.SCIENT_AGENT_CONFIG_DIR;
+		else process.env.SCIENT_AGENT_CONFIG_DIR = oldConfig;
+		if (originalProfile) setProfile(originalProfile);
+		else if (originalEnv[3] !== undefined) setAgentDir(originalAgentDir);
+		for (const [index, key] of ENV_KEYS.entries()) {
+			const value = originalEnv[index];
+			if (value === undefined) delete process.env[key];
+			else process.env[key] = value;
 		}
 		__resetProfileSnapshotForTests();
 		process.exitCode = 0;
 		await removeWithRetries(path.join(os.homedir(), configDir));
 	});
 
-	it("activates a profile before dispatching root flags", async () => {
-		const writeSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
-
-		await runCli(["--profile=work", "--version"]);
-
+	it.each(["flag", "environment"])("activates a profile from the %s before dispatch", async source => {
+		const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+		const argv = ["--version"];
+		if (source === "flag") argv.unshift("--profile=work");
+		else {
+			setProfile(undefined);
+			process.env.SCIENT_AGENT_PROFILE = "work";
+			delete process.env.SCIENT_AGENT_PROFILE_FALLBACK;
+		}
+		await runCli(argv);
 		expect(process.exitCode).toBe(0);
-		expect(writeSpy).toHaveBeenCalled();
+		// scient(SA-PRODUCT): begin - Expect the Scient Agent version.
+		expect(write.mock.calls.map(([chunk]) => String(chunk)).join("")).toContain(`${APP_NAME}/${PRODUCT_VERSION}`);
+		// scient(SA-PRODUCT): end
 		expect(getActiveProfile()).toBe("work");
-		expect(getAgentDir()).toBe(path.join(os.homedir(), configDir, "profiles", "work", "agent"));
-	});
-
-	it("activates a profile inherited from SCIENT_AGENT_PROFILE at run time", async () => {
-		const writeSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
-		setProfile(undefined);
-		process.env.SCIENT_AGENT_PROFILE = "work";
-		delete process.env.SCIENT_AGENT_PROFILE_FALLBACK;
-
-		await runCli(["--version"]);
-
-		expect(process.exitCode).toBe(0);
-		expect(writeSpy).toHaveBeenCalled();
-		expect(getActiveProfile()).toBe("work");
-		expect(getAgentDir()).toBe(path.join(os.homedir(), configDir, "profiles", "work", "agent"));
-		expect(getAgentDbPath()).toBe(path.join(os.homedir(), configDir, "profiles", "work", "agent", "agent.db"));
+		const agent = path.join(os.homedir(), configDir, "profiles", "work", "agent");
+		expect(getAgentDir()).toBe(agent);
+		expect(getAgentDbPath()).toBe(path.join(agent, "agent.db"));
 	});
 
 	it("installs a shell alias and exits before command dispatch", async () => {
@@ -141,7 +138,9 @@ describe("global --profile flag", () => {
 		);
 		const output = outSpy.mock.calls.map(call => String(call[0] ?? "")).join("\n");
 		expect(output).toContain("Created omp-work");
-		expect(output).not.toContain(`${APP_NAME}/${VERSION}`);
+		// scient(SA-PRODUCT): begin - Expect the Scient Agent version.
+		expect(output).not.toContain(`${APP_NAME}/${PRODUCT_VERSION}`);
+		// scient(SA-PRODUCT): end
 	});
 
 	it("rejects missing profile values without dispatching", async () => {
@@ -157,113 +156,34 @@ describe("global --profile flag", () => {
 		expect(outSpy).not.toHaveBeenCalled();
 	});
 
-	it("loads profile agent .env before command modules import pi-utils env", async () => {
-		const root = await fs.mkdtemp(path.join(os.tmpdir(), "omp-profile-cli-env-"));
-		try {
-			const home = path.join(root, "home");
-			const configDir = ".scient-agent-profile-cli-env";
-			const defaultAgentDir = path.join(home, configDir, "agent");
-			const profileAgentDir = path.join(home, configDir, "profiles", "work", "agent");
-			await fs.mkdir(defaultAgentDir, { recursive: true });
-			await fs.mkdir(profileAgentDir, { recursive: true });
-			await Bun.write(path.join(defaultAgentDir, ".env"), "OMP_PROFILE_BOOTSTRAP_SENTINEL=default\n");
-			await Bun.write(path.join(profileAgentDir, ".env"), "OMP_PROFILE_BOOTSTRAP_SENTINEL=work\n");
-
-			const probePath = path.join(root, "probe.ts");
-			await Bun.write(
-				probePath,
-				[
-					`import { runCli } from ${JSON.stringify(url.pathToFileURL(cliEntry).href)};`,
-					'await runCli(["--profile", "work", "--help"]);',
-					'process.stdout.write("\\nSENTINEL=" + (Bun.env.OMP_PROFILE_BOOTSTRAP_SENTINEL ?? ""));',
-				].join("\n"),
-			);
-
-			const childEnv: Record<string, string | undefined> = {
-				...process.env,
-				HOME: home,
-				// os.homedir() reads USERPROFILE on Windows, HOME elsewhere.
-				USERPROFILE: home,
-				SCIENT_AGENT_CONFIG_DIR: configDir,
-				PI_NO_TITLE: "1",
-				NO_COLOR: "1",
-			};
-			delete childEnv.SCIENT_AGENT_PROFILE;
-			delete childEnv.SCIENT_AGENT_PROFILE_FALLBACK;
-			delete childEnv.SCIENT_AGENT_DIR;
-			delete childEnv.OMP_PROFILE_BOOTSTRAP_SENTINEL;
-
-			const proc = Bun.spawn([process.execPath, probePath], {
-				cwd: repoRoot,
-				stdout: "pipe",
-				stderr: "pipe",
-				env: childEnv,
-			});
-			const [stdout, stderr, exitCode] = await Promise.all([
-				readStream(proc.stdout as ReadableStream<Uint8Array>),
-				readStream(proc.stderr as ReadableStream<Uint8Array>),
-				proc.exited,
-			]);
-
-			expect(exitCode, stderr).toBe(0);
-			expect(stdout).toContain("SENTINEL=work");
-			expect(stdout).not.toContain("SENTINEL=default");
-		} finally {
-			await removeWithRetries(root);
-		}
-		// Spawns a probe that imports the command modules, so the cost is cold
-		// transpile of the CLI graph, not latency under test.
+	it("loads the profile's agent .env before command modules import pi-utils env", async () => {
+		using root = TempDir.createSync("@omp-profile-cli-env-");
+		const config = root.join("home", ".test-config");
+		await Promise.all([
+			Bun.write(path.join(config, "agent", ".env"), "OMP_PROFILE_BOOTSTRAP_SENTINEL=default\n"),
+			Bun.write(path.join(config, "profiles", "work", "agent", ".env"), "OMP_PROFILE_BOOTSTRAP_SENTINEL=work\n"),
+		]);
+		const [stdout, stderr, exit] = await runProbe(
+			["--profile", "work", "--help"],
+			'"\\nSENTINEL=" + (Bun.env.OMP_PROFILE_BOOTSTRAP_SENTINEL ?? "")',
+			{},
+			root.path(),
+		);
+		expect(exit, stderr).toBe(0);
+		expect(stdout).toContain("SENTINEL=work");
+		expect(stdout).not.toContain("SENTINEL=default");
 	}, 30_000);
 
-	it("surfaces an invalid SCIENT_AGENT_PROFILE env as a clean error, not an import crash", async () => {
-		const root = await fs.mkdtemp(path.join(os.tmpdir(), "omp-profile-cli-env-bad-"));
-		try {
-			const home = path.join(root, "home");
-			await fs.mkdir(home, { recursive: true });
-
-			const probePath = path.join(root, "probe.ts");
-			await Bun.write(
-				probePath,
-				[
-					`import { runCli } from ${JSON.stringify(url.pathToFileURL(cliEntry).href)};`,
-					'await runCli(["--version"]);',
-					// Reached only if the module import did NOT throw — i.e. the invalid
-					// env was deferred to runCli's error handler instead of crashing the
-					// process during the static import of dirs.ts.
-					'process.stdout.write("HANDLED");',
-				].join("\n"),
-			);
-
-			const childEnv: Record<string, string | undefined> = {
-				...process.env,
-				HOME: home,
-				USERPROFILE: home,
-				SCIENT_AGENT_CONFIG_DIR: ".scient-agent-profile-cli-env-bad",
-				SCIENT_AGENT_PROFILE: "..",
-				NO_COLOR: "1",
-			};
-			delete childEnv.SCIENT_AGENT_PROFILE_FALLBACK;
-			delete childEnv.SCIENT_AGENT_DIR;
-
-			const proc = Bun.spawn([process.execPath, probePath], {
-				cwd: repoRoot,
-				stdout: "pipe",
-				stderr: "pipe",
-				env: childEnv,
-			});
-			const [stdout, stderr, exitCode] = await Promise.all([
-				readStream(proc.stdout as ReadableStream<Uint8Array>),
-				readStream(proc.stderr as ReadableStream<Uint8Array>),
-				proc.exited,
-			]);
-
-			expect(stdout, stderr).toContain("HANDLED");
-			expect(stderr).toContain("Invalid Scient Agent profile");
-			expect(exitCode).toBe(1);
-		} finally {
-			await removeWithRetries(root);
-		}
-		// Same cold-spawn cost as the sibling above; it only escapes Bun's 5s
-		// default because that test warms the transpile cache first.
+	it("handles an invalid SCIENT_AGENT_PROFILE at dispatch instead of crashing the module import", async () => {
+		using root = TempDir.createSync("@omp-profile-cli-env-bad-");
+		const [stdout, stderr, exit] = await runProbe(
+			["--version"],
+			'"HANDLED"',
+			{ SCIENT_AGENT_PROFILE: ".." },
+			root.path(),
+		);
+		expect(stdout, stderr).toContain("HANDLED");
+		expect(stderr).toContain("Invalid Scient Agent profile");
+		expect(exit).toBe(1);
 	}, 30_000);
 });

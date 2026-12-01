@@ -78,7 +78,7 @@ export default function myExtension(pi: ExtensionAPI) {
 Scient Agent loads extension modules from these sources:
 
 1. Native `.scient-agent` locations discovered through the capability system:
-   - project/ancestor `.scient-agent/extensions/` directories within the discovery boundary
+   - `<cwd>/.scient-agent/extensions/` (the launch directory only; ancestor `.scient-agent/extensions/` directories are not scanned, so launch from that directory or pass a parent module explicitly with `--extension`)
    - `~/.scient-agent/agent/extensions/`
    - legacy extension paths listed in `.scient-agent/settings.json#extensions` or `~/.scient-agent/agent/settings.json#extensions`
 2. Discovered JavaScript/TypeScript hook factories (`hooks/pre/` and `hooks/post/`), bound through the extension runner.

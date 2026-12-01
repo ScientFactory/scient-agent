@@ -51,7 +51,7 @@ Left as upstream, on purpose:
 
 - Internal package names (`@oh-my-pi/*`) and package versions. The native addon is stamped with and checked against the package version.
 - The `omp://` internal URL scheme, the `.omp-plugin` marketplace format, the `${OMP_PLUGIN_ROOT}` substitution and the `omp` key in a plugin's `package.json`: these are formats plugins are written against.
-- Which configuration is discovered, apart from the host's additive opt-in above. Another agent's folder in the home directory (`~/.claude`, `~/.codex`, ...) requires an opt-in through `enabledProviders`, `SCIENT_AGENT_ENABLE_SOURCES`, or upstream's explicit discovery roots; the same folders in a project are read, as upstream does. Scient Agent does not read `.omp` anywhere.
+- Which configuration is discovered, apart from the host's additive opt-in above. Claude and Codex installed plugins remain opt-in through `enabledProviders` or `SCIENT_AGENT_ENABLE_SOURCES`. Oh My Pi 19.4.0 migrates other legacy foreign home-directory configuration and still reads supported project-local sources. Scient Agent does not read `.omp` for normal discovery.
 - Model discovery. On startup the agent refreshes the model catalog from `catalog.stencil.so` (cached, conditional, falls back to the bundled list) and asks several model providers for their public model lists.
 - Syntax grammars the executable does not bundle are downloaded on first use from the `stencil-hq/wasm-grammars` releases on GitHub (`PI_GRAMMARS_URL`). Each is checked against a pinned SHA-256 and kept in the natives folder.
 - `share`, `collab`, `stream` and the skill registry still default to OMP's services. They run only on an explicit command.
@@ -1205,6 +1205,27 @@ Grok 4.7's independent review caught an Otari login regression. RPC requires the
 
 The save-card relay integration test failed twice on the Ubuntu runner when a blocked test frame left Chrome refusing debugger reattachment. Backported Oh My Pi's fixture correction in `78610b49482b6bf9cc720de79981718d8f5fda33`. The test checks the submitted document and its frames before navigating the same tab and verifying exactly-once reporting and redaction. Both password-manager cases passed five consecutive local runs. [GitHub rerun](https://github.com/ScientFactory/scient-agent/actions/runs/46177413789/job/141093035681)
 
+### Fifteenth alignment intake — 2026-12-01
+
+- Frozen Scient Agent main is `e5bb472150a846ed44af2c1b117bde857b4e4ac0`.
+- The accepted base was Oh My Pi `v19.2.1` at `b55cd1bb664d8ab46ddc77f2a34eb47555dbf1ac`, imported at `d453d260cf6db06782c973061982a3442b86f643`.
+- The target is Oh My Pi `v19.4.0` at `b28a3d938dfc2dc51a94c4e068e7f5041f77379a`, with 2,717 incoming commits. This intake uses the published release. The release workflow chooses the Scient Agent product version.
+- Desktop qualification uses `0aa188fdf0dde6061452e0ac07ae278f338fd8af`. The previous published comparison binary is Scient Agent v0.2.0.
+
+| Previous Scient changes | Disposition |
+|---|---|
+| CI routing, caching and Windows ARM64 Bun setup | Retained `80b8a808c4`, the CI part of `8ac44c0818`, `3b78bc3f5e` and `7698d1a13f`. Excluded the new upstream Bun cache workflow together with other upstream publication and automation workflows. |
+| Image ordering and native embed path | Replayed the vision dispatch part of `8ac44c0818` and adapted `88dbfe6a30` to the consolidated native fixture. |
+| Codex stream watchdog | Folded `1426a30dba`, `2ca5e5e680` and `44c9dff8c8` into the consolidated upstream tests. The virtual clock still checks the body watchdog and the released header deadline. |
+| Chrome relay | Reapplied the frame polling from `19b7aad479` in the upstream save-card fixture and retained the one-retry and sandbox checks from `854d4b6321`, `eb6c971fd9` and `c2f1d00670`. |
+| Anthropic native compaction | Retained the oversized-history guard and regression fixture from `e5bb472150`. |
+
+The replay keeps the Scient product's identity, state roots, release workflow, explicit Desktop custom-model startup, account sign-out, command catalog and opt-in Claude and Codex plugin imports. It adapts the Unix broker to upstream's shared resolver, preserves native precedence for disabled plugin entries, and presents yes/no decks through the existing Desktop ask dialog. Upstream's OS credential vault uses separate entries for each canonical agent database in Scient. The layout keeps rotation of one profile from replacing another profile's key. The previous release can continue to read transcripts, but cannot read new encrypted credential rows until this release decrypts those rows.
+
+Upstream integrates the daemon reconnect wait in `112c5ec5be`, the native cache refresh and the earlier save-card fixture correction. The legacy Cloud Code Assist schema workaround is retired because upstream removed its transport in `8203466db6`. The separate Antigravity CLI remains; Desktop already excludes both variants from Scient Agent sign-in. Other removed foreign home-directory readers follow upstream's migration path, and the intentionally supported Claude and Codex plugin registries retain their live opt-in behavior. The wording generator no longer patches the removed paraphrase pool, and the context templates use the new prompt syntax. Identity, wording and RPC bindings are regenerated separately.
+
+Local checks used Bun 1.4.5 and a newly built macOS ARM64 addon and executable. The TypeScript, state isolation, and responsiveness checks passed. A loopback fixture negotiated RPC v2, resumed a v0.2.0 conversation, rolled back its snapshot, loaded a skill, ran JavaScript and shell, and finished two overlapping subagents. Targeted source tests covered the virtual-clock watchdog, native embedding, profile key isolation with a fake vault, the Deck RPC response, and both repaired sign-in regressions. The stock OMP adapter has its own supported-version gate. Hosted CI records the multi-platform result separately.
+
 ### Recurring cadence
 
 Check upstream releases at least weekly and before each Scient Agent release; use a daily read-only digest if OMP's pace warrants it. Prepare one bounded release alignment at a time, with urgent security/compatibility fixes handled sooner. Monitoring reports movement; it never merges code or advances accepted pins. This repository currently has release/build CI, **not an automated upstream monitor**. The procedure above is manual until a separately implemented read-only monitor and accepted receipt/checkpoint format exist.
@@ -1242,7 +1263,7 @@ It runs without a model, so it covers startup, the RPC handshake and the agent's
 
 Oh My Pi's TypeScript tests run in CI on Linux against Scient's tree as upstream's CI ran them: its six test buckets and its CLI smoke test (`upstream-tests`). A release waits for them. A generator renames what an upstream test expects together with the code it checks, so a passing suite means Scient's names reached both.
 
-Each bucket runs through `scripts/scient/upstream-tests.ts`, which runs upstream's `scripts/ci-test-ts.ts` unchanged with `--full`. That flag changes what the runner prints, not what runs: each chunk's whole Bun output is shown, so Bun's own counts can be checked. The quiet report can leave out an error a test file threw while loading. A failed bucket passes only if every failure is listed in the script's `KNOWN_FAILURES`. Each entry names one test, the exact Oh My Pi commit it fails on untouched, and the evidence. Anything else fails the job:
+Each bucket runs through `scripts/scient/upstream-tests.ts`, which runs upstream's `scripts/ci-test-ts.ts` unchanged with `--full`. That flag changes what the runner prints, not what runs: each chunk's whole Bun output is shown, so Bun's own counts can be checked. The job log cuts lines over 4,000 characters, because GitHub takes minutes over a very long one; the check reads them in full. The quiet report can leave out an error a test file threw while loading. A failed bucket passes only if every failure is listed in the script's `KNOWN_FAILURES`. Each entry names one test, the exact Oh My Pi commit it fails on untouched, and the evidence. Anything else fails the job:
 - a test the list does not name;
 - an entry recorded for a different commit, so every alignment checks its entries again;
 - a chunk that crashed, was killed, or names no test;

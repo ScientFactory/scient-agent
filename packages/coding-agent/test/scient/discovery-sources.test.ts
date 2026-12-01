@@ -136,6 +136,22 @@ describe("host discovery source additions", () => {
 			expect((await discover())?._source.provider).toBe("claude-plugins");
 			restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", "claude");
 			expect((await discover())?.path).toBe(skillPath);
+			await Bun.write(
+				path.join(cwd, ".scient-agent", "plugins", "installed_plugins.json"),
+				JSON.stringify({
+					version: 2,
+					plugins: {
+						"demo@market": [{ scope: "project", installPath: plugin, version: "1.0.0", enabled: false }],
+					},
+				}),
+			);
+			clearClaudePluginRootsCache();
+			clearFsCache();
+			expect(await discover()).toBeUndefined();
+			await fs.rm(path.join(cwd, ".scient-agent"), { recursive: true });
+			clearClaudePluginRootsCache();
+			clearFsCache();
+			expect((await discover())?.path).toBe(skillPath);
 			cfgDisabledProviders.set(settings, ["claude-plugins"]);
 			expect(await discover()).toBeUndefined();
 		} finally {

@@ -14,6 +14,7 @@ import * as AIError from "@oh-my-pi/pi-ai/error";
 export const FAILURE_KIND_LABELS: Readonly<Record<Exclude<keyof typeof AIError.Flag, "Class">, string>> = {
 	ThinkingLoop: "thinking-loop",
 	Transient: "transient",
+	RetriesExhausted: "retries-exhausted",
 	Timeout: "timeout",
 	UsageLimit: "usage-limit",
 	StaleResponsesItem: "stale-responses-item",

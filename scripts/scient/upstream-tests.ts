@@ -308,6 +308,36 @@ function judgeChunk(
 	return problems;
 }
 
+/** GitHub's log takes minutes over one line of several hundred KB. */
+const MAX_LOG_LINE = 4_000;
+
+/**
+ * Writes the runner's output to the job log line by line and cuts the long ones:
+ * Bun prints a table test's whole argument when its title formats it. Only the
+ * log is cut; the judge reads the output in full.
+ */
+export class JobLog {
+	#rest = "";
+
+	constructor(private readonly write: (text: string) => void) {}
+
+	push(text: string): void {
+		const lines = (this.#rest + text).split("\n");
+		this.#rest = lines.pop() ?? "";
+		for (const line of lines) this.write(`${cutLine(line)}\n`);
+	}
+
+	end(): void {
+		if (this.#rest) this.write(cutLine(this.#rest));
+		this.#rest = "";
+	}
+}
+
+function cutLine(line: string): string {
+	const extra = line.length - MAX_LOG_LINE;
+	return extra > 0 ? `${line.slice(0, MAX_LOG_LINE)}... (${extra} more characters)` : line;
+}
+
 if (import.meta.main) {
 	const mode = process.argv[2];
 	if (!mode) {
@@ -319,11 +349,13 @@ if (import.meta.main) {
 	const child = Bun.spawn(runner, { cwd: repoRoot, stdout: "pipe", stderr: "inherit" });
 	let output = "";
 	const decoder = new TextDecoder();
+	const log = new JobLog(text => process.stdout.write(text));
 	for await (const bytes of child.stdout) {
 		const text = decoder.decode(bytes, { stream: true });
 		output += text;
-		process.stdout.write(text);
+		log.push(text);
 	}
+	log.end();
 	const exitCode = await child.exited;
 	// The exit code is set, not passed to process.exit(), which would cut off output still on its way to a pipe.
 	if (exitCode !== 0) {
