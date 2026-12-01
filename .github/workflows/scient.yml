@@ -1,8 +1,12 @@
 name: Scient Agent
 
 # Builds Scient Agent for every platform it supports on every push to main and
-# every pull request into it, and checks that each build keeps its state apart
-# from a stock omp. The macOS builds are signed on Linux by upstream's
+# every ready pull request into it, and checks that each build keeps its state
+# apart from a stock omp. Draft pull requests take a fast Linux path (fast
+# checks, divergence, Linux x64 binary, compatibility, and upstream tests) so
+# routine iterations do not block shared Mac runners; marking the pull request
+# ready for review (or labeling it `ci:full`) runs all six platforms before
+# merge. The macOS builds are signed on Linux by upstream's
 # scripts/ci-macos-sign.sh, ad hoc on every run so the signing path is always
 # exercised, then checked on macOS. A manual run on main with `release` set
 # builds the version it is given (or the next patch after the latest published
@@ -21,6 +25,7 @@ on:
       branches: ["main"]
    pull_request:
       branches: ["main"]
+      types: [opened, synchronize, reopened, ready_for_review, labeled]
    workflow_dispatch:
       inputs:
          release:
@@ -42,7 +47,8 @@ permissions:
 concurrency:
    # A manual run never cancels, or is cancelled by, a push to the same branch.
    # A release run is never cancelled: a second one waits for it.
-   group: scient-${{ (github.event_name == 'workflow_dispatch' && inputs.release) && 'release' || format('{0}-{1}', github.ref, github.event_name == 'workflow_dispatch' && 'manual' || 'auto') }}
+   # Unrelated PR labels get an isolated no-op group so they never cancel active CI.
+   group: scient-${{ (github.event_name == 'workflow_dispatch' && inputs.release) && 'release' || (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'ci:full') && format('ignored-label-{0}', github.run_id) || format('{0}-{1}', github.ref, github.event_name == 'workflow_dispatch' && 'manual' || 'auto') }}
    cancel-in-progress: ${{ !(github.event_name == 'workflow_dispatch' && inputs.release) }}
 
 env:
@@ -63,10 +69,12 @@ jobs:
    # builds can need it: a skipped job would skip every job after them.
    release-version:
       name: Check the release version
+      if: ${{ !(github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'ci:full') }}
       runs-on: ubuntu-24.04
       timeout-minutes: 10
       outputs:
-         full-compression: ${{ steps.compression.outputs.full }}
+         full-platforms: ${{ steps.scope.outputs.full-platforms }}
+         full-compression: ${{ steps.scope.outputs.full-compression }}
          version: ${{ steps.check.outputs.version }}
          bun-version: ${{ steps.bun.outputs.version }}
       steps:
@@ -90,25 +98,35 @@ jobs:
               sparse-checkout: ${{ github.event_name == 'pull_request' && '.github/workflows/scient.yml' || '' }}
               sparse-checkout-cone-mode: false
 
-         - id: compression
-           name: Select compression targets
+         - id: scope
+           name: Select CI scope
+           env:
+              PR_DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == true }}
+              PR_FULL_LABEL: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ci:full') }}
            run: |
-              full=true
+              full_platforms=true
+              full_compression=true
               if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-                 # Include both sides of renames. New or unclassified paths qualify all six.
-                 git diff --name-only --no-renames -z HEAD^1 HEAD > "$RUNNER_TEMP/compression-paths"
-                 full=false
-                 while IFS= read -r -d '' file; do
-                    case "$file" in
-                       packages/coding-agent/src/scient/build-id.ts|packages/utils/src/dirs.ts|packages/utils/src/scient/product.ts) ;;
-                       docs/*|README.md|SCIENT.md|scripts/scient/divergences.json|scripts/scient/*.test.ts) continue ;;
-                       *) [[ $file =~ ^packages/[^/]+/((src|test|docs)/|CHANGELOG\.md$) ]] && continue ;;
-                    esac
-                    full=true
-                    break
-                 done < "$RUNNER_TEMP/compression-paths"
+                 if [[ "$PR_DRAFT" == true && "$PR_FULL_LABEL" != true ]]; then
+                    full_platforms=false
+                    full_compression=false
+                 else
+                    # Include both sides of renames. New or unclassified paths qualify all six.
+                    git diff --name-only --no-renames -z HEAD^1 HEAD > "$RUNNER_TEMP/compression-paths"
+                    full_compression=false
+                    while IFS= read -r -d '' file; do
+                       case "$file" in
+                          packages/coding-agent/src/scient/build-id.ts|packages/utils/src/dirs.ts|packages/utils/src/scient/product.ts) ;;
+                          docs/*|README.md|SCIENT.md|scripts/scient/divergences.json|scripts/scient/*.test.ts) continue ;;
+                          *) [[ $file =~ ^packages/[^/]+/((src|test|docs)/|CHANGELOG\.md$) ]] && continue ;;
+                       esac
+                       full_compression=true
+                       break
+                    done < "$RUNNER_TEMP/compression-paths"
+                 fi
               fi
-              echo "full=$full" >> "$GITHUB_OUTPUT"
+              echo "full-platforms=$full_platforms" >> "$GITHUB_OUTPUT"
+              echo "full-compression=$full_compression" >> "$GITHUB_OUTPUT"
 
          - uses: oven-sh/setup-bun@v2
            if: env.RELEASE == 'true'
@@ -122,6 +140,40 @@ jobs:
               GH_TOKEN: ${{ github.token }}
               RELEASE_VERSION: ${{ inputs.version }}
            run: bun scripts/scient/release-version.ts
+
+   # Runs immediately on Linux without waiting for any Rust native build:
+   # generated identity/wording verification, lint/format/type checks, portable
+   # Scient script tests, and verified native-free suites.
+   fast-checks:
+      name: Check generated code, types and portable tests
+      needs: release-version
+      runs-on: ubuntu-24.04
+      timeout-minutes: 15
+      steps:
+         - uses: actions/checkout@v7
+
+         - uses: oven-sh/setup-bun@v2
+           with:
+              bun-version: ${{ needs.release-version.outputs.bun-version }}
+
+         - name: Install dependencies
+           run: bun install --frozen-lockfile --ignore-scripts
+
+         - name: Check generated identity and wording
+           run: |
+              bun scripts/scient/rename-identity.ts --check
+              bun scripts/scient/rename-wording.ts --check
+
+         - name: Check lint, formatting and types
+           run: bun run check:ts
+
+         - name: Test portable Scient scripts and native-free suites
+           run: |
+              # The divergence and workflow fixture suites run in the divergence job.
+              bun test --only-failures scripts/scient --path-ignore-patterns='**/{divergence-check,ci-workflow}.test.ts'
+              bun --cwd=packages/omptype test --parallel --only-failures
+              bun --cwd=packages/browser-relay test --only-failures
+              bun --cwd=packages/coding-agent test --only-failures test/scient/vision-request-order.test.ts
 
    linux-x64-native:
       name: Linux x64 native addons
@@ -142,10 +194,12 @@ jobs:
          bun-version: ${{ needs.release-version.outputs.bun-version }}
          version: ${{ needs.release-version.outputs.version }}
          developer-id: false
+         compress: true
 
    platforms:
       name: ${{ matrix.target }}
       needs: release-version
+      if: needs.release-version.outputs.full-platforms == 'true'
       strategy:
          fail-fast: false
          matrix:
@@ -165,31 +219,13 @@ jobs:
          bun-version: ${{ needs.release-version.outputs.bun-version }}
          version: ${{ needs.release-version.outputs.version }}
          developer-id: ${{ github.event_name == 'workflow_dispatch' && (inputs.release == true || inputs.developer-id == true) }}
+         compress: ${{ needs.release-version.outputs.full-compression == 'true' }}
       secrets:
          CSC_LINK: ${{ secrets.CSC_LINK }}
          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-
-   compress-linux-x64:
-      name: Linux x64 compression
-      needs: linux-x64
-      uses: ./.github/workflows/scient-compress.yml
-      with:
-         target: linux-x64
-
-   compress-platforms:
-      name: ${{ matrix.target }} compression
-      needs: [release-version, platforms]
-      if: needs.release-version.outputs.full-compression == 'true'
-      strategy:
-         fail-fast: false
-         matrix:
-            target: [darwin-arm64, darwin-x64, linux-arm64, windows-x64, windows-arm64]
-      uses: ./.github/workflows/scient-compress.yml
-      with:
-         target: ${{ matrix.target }}
 
    # What a shipped Scient Desktop needs from this build, checked against the
    # latest published release: live RPC v2 negotiation, and the threads that release
@@ -284,6 +320,11 @@ jobs:
               OMP_TEST_TIMEOUT: "120"
            run: bun scripts/scient/upstream-tests.ts ${{ matrix.mode }}
 
+         # Product-relevant native tests omitted by upstream's `test/*.test.ts` collector.
+         - name: Test additional native product suites
+           if: matrix.mode == 'native'
+           run: bun --cwd=packages/coding-agent test --only-failures src/edit/auto-repair.test.ts test/extensibility/legacy-pi-grep-tool.test.js
+
          # Upstream's workspace job also runs a CLI smoke test.
          - name: Test the CLI
            if: matrix.mode == 'workspace'
@@ -291,6 +332,7 @@ jobs:
 
    divergence:
       name: Check Scient's divergences
+      if: ${{ !(github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'ci:full') }}
       runs-on: ubuntu-24.04
       timeout-minutes: 90
       steps:
@@ -428,12 +470,15 @@ jobs:
 
    # The one check main's branch protection requires, so a pull request can
    # merge only when every check passed, and renaming or adding a job or a
-   # matrix entry needs no settings change: add it to `needs`. The release job
-   # is left out; it only runs on a manual release run.
+   # matrix entry needs no settings change: add it to `needs`. Draft Linux-only
+   # runs report under a separate name (`Draft CI passed (Linux only)`) so they
+   # never satisfy `CI passed`, even if automation marks the PR ready without
+   # triggering a replacement run. Ignored label runs skip under a separate name
+   # so they never touch `CI passed`. The release job stays out.
    passed:
-      name: CI passed
-      if: always()
-      needs: [release-version, linux-x64-native, linux-x64, platforms, upstream-tests, divergence, compatibility, compress-linux-x64, compress-platforms]
+      name: ${{ (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'ci:full') && 'Ignored label event' || (needs.release-version.outputs.full-platforms == 'false' && 'Draft CI passed (Linux only)' || 'CI passed') }}
+      if: ${{ always() && !(github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'ci:full') }}
+      needs: [release-version, fast-checks, linux-x64-native, linux-x64, platforms, upstream-tests, divergence, compatibility]
       runs-on: ubuntu-24.04
       timeout-minutes: 5
       steps:
@@ -443,9 +488,12 @@ jobs:
            run: |
               jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$JOBS"
               jq -e '
-                 .["release-version"].outputs["full-compression"] as $full
-                 | ($full == "true" or $full == "false")
+                 .["release-version"].outputs["full-platforms"] as $platforms
+                 | .["release-version"].outputs["full-compression"] as $compression
+                 | ($platforms == "true" or $platforms == "false")
+                   and ($compression == "true" or $compression == "false")
+                   and ($platforms == "true" or $compression == "false")
                    and all(to_entries[];
-                      .value.result == (if .key == "compress-platforms" and $full == "false"
+                      .value.result == (if .key == "platforms" and $platforms == "false"
                                          then "skipped" else "success" end))
               ' <<< "$JOBS"

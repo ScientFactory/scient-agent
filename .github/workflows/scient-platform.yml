@@ -19,6 +19,9 @@ on:
          developer-id:
             type: boolean
             required: true
+         compress:
+            type: boolean
+            required: true
       secrets:
          CSC_LINK:
             required: false
@@ -98,25 +101,67 @@ jobs:
          - name: Install native addons from this run
            run: bash scripts/scient/install-native.sh "$RUNNER_TEMP/native-artifacts" "${{ inputs.target }}"
 
-         - name: Check the generated commits and types
-           if: inputs.target == 'darwin-arm64'
-           run: |
-              bun scripts/scient/rename-identity.ts --check
-              bun scripts/scient/rename-wording.ts --check
-              bun run check:ts
+         # Verify TypeScript consumers compile cleanly against the exact generated
+         # native declarations installed for this build (fast-checks checks the
+         # committed copy immediately without waiting for Rust).
+         - name: Check types against generated native declarations
+           if: inputs.target == 'linux-x64' || inputs.target == 'darwin-arm64'
+           run: bun run gen:prompts && bun run --filter './packages/*' --sequential --if-present check:types
 
-         # Scient's own tests, and the packages whose state layout differs by
-         # platform. Oh My Pi's whole suite runs on Linux (upstream-tests).
-         - name: Test Scient's code
+         # Scient's own package suites on macOS, plus utils and natives whose
+         # state layout and AppKit bindings differ by OS. Portable checks
+         # (identity, wording, check:ts, scripts/scient) run earlier on Linux in
+         # `fast-checks`. Each group runs independently so one failure never
+         # hides failures in the other packages.
+         - name: Test packages/utils on macOS
+           id: test-utils
            if: inputs.target == 'darwin-arm64'
+           continue-on-error: true
+           run: bun --cwd=packages/utils test --parallel --only-failures
+
+         - name: Test packages/natives on macOS
+           id: test-natives
+           if: inputs.target == 'darwin-arm64'
+           continue-on-error: true
+           run: bun --cwd=packages/natives test --parallel --only-failures --preload "$GITHUB_WORKSPACE/scripts/scient/macos-spelling-ready.ts"
+
+         - name: Test packages/agent Scient suite on macOS
+           id: test-agent-scient
+           if: inputs.target == 'darwin-arm64'
+           continue-on-error: true
+           run: bun --cwd=packages/agent test --only-failures test/scient
+
+         - name: Test packages/ai Scient suite on macOS
+           id: test-ai-scient
+           if: inputs.target == 'darwin-arm64'
+           continue-on-error: true
+           run: bun --cwd=packages/ai test --only-failures test/scient
+
+         - name: Test packages/coding-agent Scient suite on macOS
+           id: test-coding-agent-scient
+           if: inputs.target == 'darwin-arm64'
+           continue-on-error: true
+           run: bun --cwd=packages/coding-agent test --only-failures test/scient
+
+         - name: Check macOS test results
+           if: inputs.target == 'darwin-arm64'
+           env:
+              UTILS: ${{ steps.test-utils.outcome }}
+              NATIVES: ${{ steps.test-natives.outcome }}
+              AGENT: ${{ steps.test-agent-scient.outcome }}
+              AI: ${{ steps.test-ai-scient.outcome }}
+              CODING_AGENT: ${{ steps.test-coding-agent-scient.outcome }}
            run: |
-              # Each file in its own process, as upstream runs it: some of its tests spy on fs globally.
-              bun --cwd=packages/utils test --parallel
-              bun --cwd=packages/natives test --parallel --preload "$GITHUB_WORKSPACE/scripts/scient/macos-spelling-ready.ts"
-              bun --cwd=packages/coding-agent test test/scient
-              bun --cwd=packages/ai test test/scient
-              # The portable divergence fixture suite runs in the Linux divergence job.
-              bun test scripts/scient --path-ignore-patterns='**/{divergence-check,ci-workflow}.test.ts'
+              failed=0
+              for pair in "utils:$UTILS" "natives:$NATIVES" "agent:$AGENT" "ai:$AI" "coding-agent:$CODING_AGENT"; do
+                 name="${pair%%:*}"
+                 outcome="${pair#*:}"
+                 if [ "$outcome" != "success" ]; then
+                    echo "::error::macOS test group '$name' ended with outcome '$outcome'."
+                    failed=1
+                 fi
+              done
+              exit "$failed"
 
          - name: Build the binary
            run: |
@@ -138,10 +183,14 @@ jobs:
               version="$("$BINARY" --version < /dev/null)"
               test "$version" = "scient-agent/$VERSION"
 
+         # On macOS, verify-macos runs full isolation and responsiveness checks
+         # on the exact final signed bytes instead of duplicating them unsigned.
          - name: Check state isolation
+           if: inputs.signed-runner == ''
            run: bun scripts/scient/isolation-check.ts "$BINARY"
 
          - name: Check the agent answers while it starts under Desktop's environment
+           if: inputs.signed-runner == ''
            run: bun scripts/scient/responsiveness-check.ts "$BINARY"
 
          - name: Package
@@ -263,3 +312,14 @@ jobs:
 
          - name: Check the agent answers while it starts under Desktop's environment
            run: bun scripts/scient/responsiveness-check.ts "$BINARY"
+
+   # Starts as soon as this target's final artifact exists (after `sign-macos` on
+   # macOS, overlapping `verify-macos`, or immediately after `build` elsewhere),
+   # instead of waiting behind the slowest target in the whole matrix.
+   compress:
+      name: Compress
+      needs: [build, sign-macos]
+      if: ${{ inputs.compress && !cancelled() && ((inputs.signed-runner != '' && needs.sign-macos.result == 'success') || (inputs.signed-runner == '' && needs.build.result == 'success')) }}
+      uses: ./.github/workflows/scient-compress.yml
+      with:
+         target: ${{ inputs.target }}
