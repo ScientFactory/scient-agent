@@ -175,7 +175,9 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 		['_CONFIG_DIR = "omp";', `_CONFIG_DIR = "${COMMAND}";`],
 		['path.join(cacheRoot, "omp"', `path.join(cacheRoot, "${COMMAND}"`],
 	],
-	"packages/coding-agent/test/skill-descriptions-xdg.test.ts": [],
+	"packages/coding-agent/test/skill-descriptions-xdg.test.ts": [
+		['path.join(xdgData, "omp"', `path.join(xdgData, "${COMMAND}"`],
+	],
 	"packages/coding-agent/test/slash-commands/resume.test.ts": [
 		['path.join(xdgDataDir, "omp")', `path.join(xdgDataDir, "${COMMAND}")`],
 	],
@@ -364,7 +366,11 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 	// updater and build service (off in Scient Agent) look for, the worker
 	// fallback's PATH lookup, completions, the run-status record, and session
 	// breadcrumbs.
+	"packages/coding-agent/test/terminal-launch.test.ts": [
+		['command: ["omp", "--resume"]', `command: ["${COMMAND}", "--resume"]`],
+	],
 	"packages/coding-agent/test/update-cli.test.ts": [
+		["`omp.exe${suffix}`", `\`${COMMAND}.exe\${suffix}\``],
 		['["omp/', `["${COMMAND}/`],
 		["echo omp/", `echo ${COMMAND}/`],
 		['"omp.cmd"', `"${COMMAND}.cmd"`],
