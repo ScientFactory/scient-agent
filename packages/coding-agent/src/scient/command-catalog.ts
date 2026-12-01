@@ -47,7 +47,7 @@ function servicePath(key: string): string {
 
 /** Inline entries keep their help and remote routes. Only catalog entries may share a row. */
 function* groupedServiceTools(state: ToolCommandState | undefined, getDocs: () => ToolCommandPromptDocs | undefined) {
-	if (!state?.isActive("read")) return;
+	if (!state?.mountedNames.size || !state.isActive("read")) return;
 	let plannedDocs: ToolCommandPromptDocs | undefined;
 	for (const name of state.mountedNames) {
 		const tool = state.tools.get(name);
