@@ -30,6 +30,8 @@ jobs:
       env:
          OMP_NATIVE_BUILD_BACKEND: cargo
          PI_NATIVE_X64_VARIANT: ${{ matrix.variant != 'default' && matrix.variant || '' }}
+         # Ephemeral runners discard target/incremental; disabling it saves disk I/O on cold builds.
+         CARGO_INCREMENTAL: "0"
       steps:
          - uses: actions/checkout@v7
 
@@ -53,34 +55,22 @@ jobs:
                 }
               '
 
-         - name: Install build tools
-           run: |
-              case "$RUNNER_OS" in
-                 macOS) brew install ninja ;;
-                 Linux) sudo apt-get update && sudo apt-get install -y ninja-build ;;
-                 Windows) choco install ninja -y --no-progress ;;
-              esac
-              rustup show active-toolchain || rustup toolchain install
-
-         - name: Install dependencies
-           run: bun install --frozen-lockfile
-
-         # Only a push or dispatch on main seeds the shared finished addons.
-         # PRs can restore main's exact key. Keep Cargo target directories out
-         # of the repository quota so they cannot evict these smaller entries.
+         # Compute the exact build key BEFORE installing build tools or JS deps so
+         # cache hits skip rustup/ninja/bun-install completely. `rust-toolchain.toml`
+         # pins the exact nightly channel and is hashed inside `native-workflow-key.ts`.
+         # `main` pushes/dispatches seed the trusted base cache; PRs save to their
+         # own ref-scoped cache (`refs/pull/<n>/merge`) so subsequent pushes on the
+         # same PR reuse built addons without poisoning `main` or sibling PRs.
          - name: Name the native build environment
            id: native-env
            run: |
               {
                  echo "image=${ImageOS:-$RUNNER_OS}-${ImageVersion:-unknown}"
-                 rustc -vV
-                 cargo --version
                  cmake --version
-                 ninja --version
                  echo "bun=$(bun --version)"
                  echo "CC=${CC:-} CFLAGS=${CFLAGS:-} CXX=${CXX:-} CXXFLAGS=${CXXFLAGS:-} LDFLAGS=${LDFLAGS:-}"
                  echo "CARGO_ENCODED_RUSTFLAGS=${CARGO_ENCODED_RUSTFLAGS:-}"
-                 echo "RUSTFLAGS=${RUSTFLAGS:-} profile=${OMP_NATIVE_CARGO_PROFILE:-} features=${OMP_NATIVE_FEATURES:-}"
+                 echo "RUSTFLAGS=${RUSTFLAGS:-} profile=${OMP_NATIVE_CARGO_PROFILE:-} features=${OMP_NATIVE_FEATURES:-} incremental=${CARGO_INCREMENTAL:-}"
                  echo "SDKROOT=${SDKROOT:-} DEVELOPER_DIR=${DEVELOPER_DIR:-} MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-}"
                  if [[ "$RUNNER_OS" == macOS ]]; then
                     xcodebuild -version
@@ -95,8 +85,8 @@ jobs:
               cat "$RUNNER_TEMP/native-env.txt"
               digest="$(sha256sum < "$RUNNER_TEMP/native-env.txt" 2>/dev/null || shasum -a 256 < "$RUNNER_TEMP/native-env.txt")"
               echo "name=$(printf %s "$digest" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-              if [[ "$GITHUB_REF" == refs/heads/main && ( "$GITHUB_EVENT_NAME" == push || "$GITHUB_EVENT_NAME" == workflow_dispatch ) ]]; then
-                 echo 'publish=true' >> "$GITHUB_OUTPUT"
+              if [[ ( "$GITHUB_REF" == refs/heads/main && ( "$GITHUB_EVENT_NAME" == push || "$GITHUB_EVENT_NAME" == workflow_dispatch ) ) || "$GITHUB_EVENT_NAME" == pull_request ]]; then
+                 echo 'save=true' >> "$GITHUB_OUTPUT"
               fi
 
          - name: Reuse the native addon for unchanged Rust inputs
@@ -106,7 +96,21 @@ jobs:
               path: |
                  packages/natives/native/*.node
                  packages/natives/native/index.d.ts
-              key: scient-native-node-v3-${{ inputs.target }}-${{ matrix.variant }}-${{ steps.native-env.outputs.name }}
+              key: scient-native-node-v4-${{ inputs.target }}-${{ matrix.variant }}-${{ steps.native-env.outputs.name }}
+
+         - name: Install build tools
+           if: steps.native-cache.outputs.cache-hit != 'true'
+           run: |
+              case "$RUNNER_OS" in
+                 macOS) brew install ninja ;;
+                 Linux) sudo apt-get update && sudo apt-get install -y ninja-build ;;
+                 Windows) choco install ninja -y --no-progress ;;
+              esac
+              rustup show active-toolchain || rustup toolchain install
+
+         - name: Install dependencies
+           if: steps.native-cache.outputs.cache-hit != 'true'
+           run: bun install --frozen-lockfile
 
          - name: Build the native addon
            if: steps.native-cache.outputs.cache-hit != 'true'
@@ -120,10 +124,11 @@ jobs:
            run: bun scripts/scient/strip-native.ts
 
          # Each key belongs to one variant. A failure on the other variant
-         # leaves this cache entry complete.
+         # leaves this cache entry complete. Keep Cargo target directories out
+         # of the repository quota so they cannot evict these smaller entries.
          - name: Save the native addon for the next run
            id: save-native
-           if: steps.native-cache.outputs.cache-hit != 'true' && steps.native-env.outputs.publish == 'true'
+           if: steps.native-cache.outputs.cache-hit != 'true' && steps.native-env.outputs.save == 'true'
            uses: actions/cache/save@v6
            with:
               path: |
