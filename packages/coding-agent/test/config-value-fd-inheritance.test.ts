@@ -8,7 +8,7 @@ import { TempDir } from "@oh-my-pi/pi-utils";
 const resolverUrl = pathToFileURL(path.join(import.meta.dir, "../src/config/resolve-config-value.ts")).href;
 
 test.skipIf(process.platform === "win32")(
-	"config !command children cannot read descriptors the launcher passed omp",
+	"config !command children cannot read descriptors the launcher passed Scient Agent",
 	async () => {
 		using dir = TempDir.createSync("@omp-config-fd-");
 		const canaryPath = dir.join("canary.txt");

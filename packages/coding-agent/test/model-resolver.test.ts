@@ -473,7 +473,7 @@ describe("resolveModelRoleValue", () => {
 		expect(resolveModelFromSettings({ settings, availableModels })).toBeUndefined();
 		expect(cli("anthropic/claude-3-7-sonnet", { modelRegistry: registryOf(availableModels) })).toMatchObject({
 			model: undefined,
-			error: 'Model "anthropic/claude-3-7-sonnet" not found. Run "omp models" to see available models.',
+			error: 'Model "anthropic/claude-3-7-sonnet" not found. Run "scient-agent models" to see available models.',
 		});
 	});
 });

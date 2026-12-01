@@ -460,7 +460,7 @@ describe("jfind cascade", () => {
 		}
 	});
 
-	it("searches a single omp doc, or the whole omp root, in place and reports hits as doc URLs", async () => {
+	it("searches a single Scient Agent doc, or the whole Scient Agent root, in place and reports hits as doc URLs", async () => {
 		const filesystem = urlFs(process.cwd());
 		const query = { query: "read the contents of a file by path", extraKeywords: ["read"] };
 

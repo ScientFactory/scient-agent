@@ -116,7 +116,7 @@ describe("global --profile flag", () => {
 			configPath: "/home/me/.bashrc",
 			aliasName: "omp-work",
 			profile: "work",
-			command: "omp --profile=work",
+			command: "scient-agent --profile=work",
 			reloadedWith: ". '/home/me/.bashrc'",
 		});
 		const outSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
@@ -175,7 +175,7 @@ describe("global --profile flag", () => {
 			root.path(),
 		);
 		expect(stdout, stderr).toContain("HANDLED");
-		expect(stderr).toContain("Invalid OMP profile");
+		expect(stderr).toContain("Invalid Scient Agent profile");
 		expect(exit).toBe(1);
 	}, 30_000);
 });

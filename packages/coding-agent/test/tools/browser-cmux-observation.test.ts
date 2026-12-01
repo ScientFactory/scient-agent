@@ -170,7 +170,7 @@ await releaseTab("probe", { kill: false });
 		expect(stderr).not.toContain("[Unhandled Rejection]");
 		expect(stdout).toStartWith("caught:Unhandled rejection (missing await?): boom\ncaught:");
 		expect(stdout).toContain("caught:Unhandled rejection (missing await?): document is not defined");
-		expect(stdout).toContain("tab.run code runs in omp's Bun runtime, not in the page");
+		expect(stdout).toContain("tab.run code runs in Scient Agent's Bun runtime, not in the page");
 		expect(stdout).toContain("run page code with tab.evaluate(...)");
 	});
 });

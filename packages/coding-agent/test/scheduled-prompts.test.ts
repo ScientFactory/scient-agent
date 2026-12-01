@@ -57,7 +57,7 @@ describe("resolveScheduleWhen", () => {
 		});
 	});
 
-	it("reset is refused when omp does not know the reset time", async () => {
+	it("reset is refused when Scient Agent does not know the reset time", async () => {
 		expect(await resolveScheduleWhen("reset", now, noReset)).toMatchObject({ kind: "unknown-reset" });
 		// A reset already behind us is no answer either.
 		expect(await resolveScheduleWhen("reset", now, async () => now - MIN)).toMatchObject({

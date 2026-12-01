@@ -101,7 +101,7 @@ const transform = await root.evaluate(el => el.shadowRoot?.querySelector('.point
 return { overlay: true, transform };`,
 			});
 			expect(valueOf(moved)).toEqual({ overlay: true, transform: "translate(121px, 87px)" });
-			expect(await value<string>("ariaSnapshot")).not.toContain("OMP recording cursor overlay");
+			expect(await value<string>("ariaSnapshot")).not.toContain("Scient Agent recording cursor overlay");
 
 			const stoppedCall = await call("recordStop");
 			const stopped = valueOf<StopResult>(stoppedCall);

@@ -1554,9 +1554,9 @@ describe("Settings", () => {
 
 		it("drops user-level warnings that #readProjectSettings does not merge", async () => {
 			mockCapabilityWarnings([
-				`[OMP] Failed to parse ${path.join(tempDir.path(), "home", ".scient-agent", "agent", "settings.json")}`,
-				"[OMP] Failed to load: boom",
-				`[OMP] Failed to parse ${projectSettingsJson()}`,
+				`[Scient Agent] Failed to parse ${path.join(tempDir.path(), "home", ".scient-agent", "agent", "settings.json")}`,
+				"[Scient Agent] Failed to load: boom",
+				`[Scient Agent] Failed to parse ${projectSettingsJson()}`,
 			]);
 			const warnSpy = silenceWarnings();
 
@@ -1569,7 +1569,7 @@ describe("Settings", () => {
 		it("logs project warnings when the cwd is a filesystem root", async () => {
 			const root = path.parse(projectDir).root;
 			const rootSettingsJson = path.join(getProjectAgentDir(root), "settings.json");
-			mockCapabilityWarnings([`[OMP] Failed to parse ${rootSettingsJson}`]);
+			mockCapabilityWarnings([`[Scient Agent] Failed to parse ${rootSettingsJson}`]);
 			const warnSpy = silenceWarnings();
 
 			await init({ cwd: root, inMemory: true });
@@ -1587,7 +1587,7 @@ describe("Settings", () => {
 			await settings.reloadFromDisk();
 			expect(cfgSymbolPreset.get(settings)).toBe("unicode");
 			expect(warnSpy).toHaveBeenCalledWith(
-				expect.stringContaining(`Settings: [OMP] Failed to parse ${projectSettingsJson()}`),
+				expect.stringContaining(`Settings: [Scient Agent] Failed to parse ${projectSettingsJson()}`),
 			);
 
 			await settings.reloadFromDisk();

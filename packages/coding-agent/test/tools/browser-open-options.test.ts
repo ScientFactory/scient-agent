@@ -344,7 +344,7 @@ describe("browser open options CDP helpers", () => {
 		const asked = Promise.withResolvers<void>();
 		const { downloads, emit, begin } = fakePageDownloads(async () => {
 			asked.resolve();
-			throw new Error("the omp relay extension in this browser predates download tracking");
+			throw new Error("the Scient Agent relay extension in this browser predates download tracking");
 		});
 		await downloads.start();
 		begin("r");

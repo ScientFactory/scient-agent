@@ -402,12 +402,13 @@ export async function moveProject(source: string, destination: string): Promise<
 		...stores.map(([, file]) => file),
 	]) {
 		const canonical = resolveEquivalentPath(internal, { throughMissing: true });
-		if (rebase(canonical) !== canonical) throw new CliUsageError("Cannot move the active OMP profile directory");
+		if (rebase(canonical) !== canonical)
+			throw new CliUsageError("Cannot move the active Scient Agent profile directory");
 	}
 
 	await fs.promises.mkdir(sessions, { recursive: true });
 	const lock = tryAcquireProjectMoveLock();
-	if (!lock) throw new CliUsageError("Another OMP project move is in progress; retry shortly");
+	if (!lock) throw new CliUsageError("Another Scient Agent project move is in progress; retry shortly");
 	const locks: FileLockHandle[] = [lock];
 	const scratch: string[] = [];
 	const undo: Undo[] = [];
@@ -417,9 +418,12 @@ export async function moveProject(source: string, destination: string): Promise<
 	const marker = path.join(sessions, ".project-move-incomplete.json");
 	try {
 		if (await lstat(marker))
-			throw new CliUsageError(`A previous OMP project move was interrupted; inspect ${marker} before retrying`);
+			throw new CliUsageError(
+				`A previous Scient Agent project move was interrupted; inspect ${marker} before retrying`,
+			);
 		const activeDraft = findActiveSessionDraft(cwd => rebase(cwd) !== cwd);
-		if (activeDraft) throw new CliUsageError(`Close active OMP session ${activeDraft} before moving this directory`);
+		if (activeDraft)
+			throw new CliUsageError(`Close active Scient Agent session ${activeDraft} before moving this directory`);
 		const { buckets, journals, changeFiles } = await collectManaged(roots, sessions, rebase);
 		const targets = new Set<string>();
 		for (const move of buckets) {
@@ -452,7 +456,7 @@ export async function moveProject(source: string, destination: string): Promise<
 		}
 		for (const id of new Set([...journals.values()].map(journal => journal.prefix.header.id))) {
 			const lease = tryAcquireSessionLease(id);
-			if (!lease) throw new CliUsageError(`Close active OMP session ${id} before moving this directory`);
+			if (!lease) throw new CliUsageError(`Close active Scient Agent session ${id} before moving this directory`);
 			locks.push(lease);
 		}
 
@@ -507,7 +511,7 @@ export async function moveProject(source: string, destination: string): Promise<
 		const transcriptDb = getTranscriptIndexDbPath();
 		if (await lstat(transcriptDb)) {
 			const indexLock = tryAcquireFileLock(`${transcriptDb}.sync`);
-			if (!indexLock) throw new CliUsageError("OMP transcript indexing is in progress; retry shortly");
+			if (!indexLock) throw new CliUsageError("Scient Agent transcript indexing is in progress; retry shortly");
 			locks.push(indexLock);
 		}
 		using db = new Database(":memory:");

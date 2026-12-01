@@ -343,7 +343,7 @@ it("normalizes the Windows drive letter when hashing the extension id", () => {
 	expect(extensionIdForPath("c:\\Users\\me\\ext", "win32")).toBe(extensionIdForPath("C:\\Users\\me\\ext", "win32"));
 });
 
-describe("writing the omp extension", () => {
+describe("writing the Scient Agent extension", () => {
 	let home: TempDir;
 
 	beforeEach(async () => {

@@ -588,7 +588,7 @@ export class MCPCommandController {
 		const manager = this.#ctx.mcpManager;
 		if (!manager || manager.getConnectionStatus(name) !== "disconnected") return;
 		await manager.connectServers({ [name]: config }, source ? { [name]: source } : {});
-	// scient(SA-CODEX-PLUGINS): end
+		// scient(SA-CODEX-PLUGINS): end
 		if (manager.getConnectionStatus(name) === "connected") {
 			await this.#ctx.session.refreshMCPTools(manager.getTools());
 		}

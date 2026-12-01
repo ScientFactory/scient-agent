@@ -399,7 +399,7 @@ export default function(pi) {
 
 	// scient(SA-ASK-FORM): begin - Exercise the host opt-in handoff.
 	it("submits the whole form by default and the ask card after opt-in", async () => {
-	// scient(SA-ASK-FORM): end
+		// scient(SA-ASK-FORM): end
 		await using temp = await TempDir.create("@rpc-ask-dialog-");
 		const extensionPath = temp.join("scripted-ask.ts");
 		// Scripted model: a user message ending in ask arguments as JSON becomes an ask call; a tool result ends the turn.
@@ -791,7 +791,7 @@ describe("RPC form dialog", () => {
 	});
 
 	it.each([
-		["omp's timer fires", 5, undefined],
+		["Scient Agent's timer fires", 5, undefined],
 		["the host reports its own timeout", undefined, { cancelled: true, timedOut: true }],
 	])(
 		"submits the form's defaults when %s, and resolves a plain cancel as cancelled",
@@ -899,7 +899,7 @@ describe("RPC ask dialog", () => {
 	});
 
 	it.each([
-		["omp's timer fires", 5, undefined],
+		["Scient Agent's timer fires", 5, undefined],
 		["the host reports its own timeout", undefined, { cancelled: true, timedOut: true }],
 	])("answers every question with its recommended option when %s", async (_case, timeout, response) => {
 		const onTimeout = vi.fn();

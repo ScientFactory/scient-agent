@@ -85,7 +85,7 @@ describe("native-window frame timeout cleanup", () => {
 });
 
 describe("front-tab sources", () => {
-	test("reads omp's own visible Chromium and the loopback relay, and leaves every other browser out", () => {
+	test("reads Scient Agent's own visible Chromium and the loopback relay, and leaves every other browser out", () => {
 		expect(frontTabSource({ kind: "headless", headless: true })).toBeUndefined();
 		expect(frontTabSource({ kind: "headless", headless: false })).toBe("chrome");
 		expect(

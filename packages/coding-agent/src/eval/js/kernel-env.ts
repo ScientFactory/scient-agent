@@ -24,7 +24,8 @@ import { $which, errorMessage, getBunStubDir, isCompiledBinary, isEnoent, logger
 import { resolvePathKey } from "../py/runtime";
 
 /** First line the stub writes to stderr; the smoke test recognizes the stub by it. */
-export const BUN_STUB_MESSAGE = "bun: not installed; install bun from https://bun.sh to use it from an omp eval cell";
+export const BUN_STUB_MESSAGE =
+	"bun: not installed; install bun from https://bun.sh to use it from a Scient Agent eval cell";
 
 /** Stub file name and content: a POSIX script, or a cmd script on Windows. */
 function bunStub(): { name: string; script: string } {

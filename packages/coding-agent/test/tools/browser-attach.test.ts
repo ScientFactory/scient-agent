@@ -776,7 +776,7 @@ try {
 
 			expect(await rejectionOf(run(name, END_WORKER))).toMatchObject({
 				message: expect.stringContaining(
-					"the tab's page closed with it, so omp is opening a new page for the tab on a new worker",
+					"the tab's page closed with it, so Scient Agent is opening a new page for the tab on a new worker",
 				),
 			});
 			// A new page on the new worker's connection, back on the old page's URL, without its state, and with the
@@ -791,7 +791,7 @@ try {
 	);
 
 	test.skipIf(!CHROMIUM_AVAILABLE)(
-		"releases a connection-scoped tab whose page closed outside omp instead of re-creating it",
+		"releases a connection-scoped tab whose page closed outside Scient Agent instead of re-creating it",
 		async () => {
 			const launched = sharedBrowser();
 			using proxy = startCdpProxy(launched.wsEndpoint, { scoped: true });
@@ -804,7 +804,7 @@ try {
 			await (await findPage())?.close();
 
 			expect(await rejectionOf(prelude.run(name, "return await tab.evaluate(() => 1);"))).toMatchObject({
-				message: expect.stringContaining("page closed outside omp"),
+				message: expect.stringContaining("page closed outside Scient Agent"),
 			});
 			expect(listTabs().map(tab => tab.name)).not.toContain(name);
 			expect(await findPage()).toBeUndefined();

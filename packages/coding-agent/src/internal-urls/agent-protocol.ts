@@ -451,7 +451,9 @@ export class AgentProtocolHandler implements ProtocolHandler {
 		const allHint = "agent://peers?all lists every project's.";
 		let content: string;
 		if (peers.length === 0) {
-			content = all ? "No other omp instances.\n" : `No other omp instances in this project; ${allHint}\n`;
+			content = all
+				? "No other Scient Agent instances.\n"
+				: `No other Scient Agent instances in this project; ${allHint}\n`;
 		} else {
 			const list = all ? peersByProject(peers, mesh?.project) : peerLines(peers);
 			content = `${list}\n\nRead agent://<pid>/<id> for a subagent's output; write agent://<pid> to message its main agent.${all ? "" : ` ${allHint}`}\n`;
@@ -470,7 +472,7 @@ export class AgentProtocolHandler implements ProtocolHandler {
 	async #resolvePeer(url: InternalUrl, target: PidTarget): Promise<InternalResource> {
 		const { pid, id } = target.address;
 		const peer = agentMesh()?.peer(pid);
-		if (!peer) throw new Error(`No live omp instance with pid ${pid}. List them with agent://peers?all`);
+		if (!peer) throw new Error(`No live Scient Agent instance with pid ${pid}. List them with agent://peers?all`);
 		const sessionFile = peer.sessionFile;
 		if (!sessionFile) throw new Error(`Instance ${pid} has no session file; its agents cannot be read.`);
 		if (!id) {

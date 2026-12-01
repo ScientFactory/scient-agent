@@ -294,7 +294,7 @@ describe("ACP builtin slash commands", () => {
 		expect(await run("/reload-plugins", runtime)).toEqual(CONSUMED);
 		expect(reloads).toBe(1);
 		expect(output).toEqual([
-			"Reloaded plugin skills and slash commands. Extension hooks and tools are unchanged; restart omp to apply their changes.",
+			"Reloaded plugin skills and slash commands. Extension hooks and tools are unchanged; restart Scient Agent to apply their changes.",
 		]);
 	});
 

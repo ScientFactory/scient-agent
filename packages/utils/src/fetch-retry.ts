@@ -31,11 +31,7 @@ const WILL_RESET_AT_PATTERN =
 // `RetryHintOptions.naiveResetTimezoneOffset`, never inferred from the language.
 const CN_RESET_AT_PATTERN = /将在\s*([0-9]{4}-[0-9]{2}-[0-9]{2}\s+[0-9]{2}:[0-9]{2}:[0-9]{2})\s*重置/;
 // scient(SA-USAGE-RESET): begin - Read the provider wording “resets at” as a stated reset.
-const RESET_AT_PATTERNS: readonly RegExp[] = [
-	WILL_RESET_AT_PATTERN,
-	CN_RESET_AT_PATTERN,
-	RESETS_AT_PATTERN,
-];
+const RESET_AT_PATTERNS: readonly RegExp[] = [WILL_RESET_AT_PATTERN, CN_RESET_AT_PATTERN, RESETS_AT_PATTERN];
 // scient(SA-USAGE-RESET): end
 // "retry-after-ms=98497000" / "retry-after-ms: 7200000" / "retry-after-ms = 7200000"
 const RETRY_AFTER_MS_BODY_PATTERN = /\bretry-after-ms\s*[:=]\s*([0-9]+)\b/i;

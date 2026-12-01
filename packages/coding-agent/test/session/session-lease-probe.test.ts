@@ -75,7 +75,7 @@ process.stdout.write(String(failures));`,
 		expect(probes).toBeGreaterThan(sawHeld);
 	}, 60_000);
 
-	it("sees another process's lease until it exits; `omp session lease --json` lists only held ids", async () => {
+	it("sees another process's lease until it exits; `scient-agent session lease --json` lists only held ids", async () => {
 		using tempDir = TempDir.createSync("@omp-lease-cli-");
 		const heldId = uniqueId("held");
 		// Not a plain token, so claim and probe must agree on the hashed lease name.

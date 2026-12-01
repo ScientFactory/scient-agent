@@ -22,7 +22,11 @@ function markdown(name: string, description: string, body: string, model?: strin
 	return ["---", ...fields, "---", body].join("\n");
 }
 
-const OMP_AGENT_MD = markdown("omp-test-agent", "OMP-native test agent.", "You are an OMP task agent.");
+const OMP_AGENT_MD = markdown(
+	"omp-test-agent",
+	"Scient Agent-native test agent.",
+	"You are a Scient Agent task agent.",
+);
 const CLAUDE_AGENT_MD = markdown("cc-test-agent", "Claude Code agent.", "body", "sonnet", "Read, Grep");
 
 async function writeAgent(root: string, name: string, body: string): Promise<void> {
@@ -108,7 +112,7 @@ describe("discoverAgents", () => {
 		await removeWithRetries(tempHome);
 	});
 
-	test("loads OMP agents but skips Claude Code custom agents", async () => {
+	test("loads Scient Agent agents but skips Claude Code custom agents", async () => {
 		await fs.mkdir(path.join(projectDir, ".scient-agent", "agents"), { recursive: true });
 		await Bun.write(path.join(projectDir, ".scient-agent", "agents", "omp-test-agent.md"), OMP_AGENT_MD);
 
@@ -145,12 +149,12 @@ describe("discoverAgents", () => {
 			await Bun.write(file, OMP_AGENT_MD.replace("You are", "You use"));
 			await fs.utimes(file, mtime, mtime);
 			const edited = createAgentFileCache(snapshot);
-			expect((await edited.load(file, "project"))?.systemPrompt).toBe("You use an OMP task agent.");
+			expect((await edited.load(file, "project"))?.systemPrompt).toBe("You use a Scient Agent task agent.");
 			expect(parse).toHaveBeenCalledTimes(1);
 
 			await Bun.write(snapshot, "not a cache");
 			const corrupt = createAgentFileCache(snapshot);
-			expect((await corrupt.load(file, "project"))?.systemPrompt).toBe("You use an OMP task agent.");
+			expect((await corrupt.load(file, "project"))?.systemPrompt).toBe("You use a Scient Agent task agent.");
 			expect(parse).toHaveBeenCalledTimes(2);
 		} finally {
 			parse.mockRestore();
@@ -171,7 +175,7 @@ describe("discoverAgents", () => {
 		await Bun.write(path.join(dir, "03-new.md"), OMP_AGENT_MD.replace("omp-test-agent", "omp-new-agent"));
 		const after = await discoverAgents(projectDir, tempHome);
 		expect(after.agents.find(agent => agent.name === "omp-test-agent")?.systemPrompt).toBe(
-			"You were an OMP task agent.",
+			"You were a Scient Agent task agent.",
 		);
 		expect(after.agents.some(agent => agent.name === "omp-new-agent")).toBe(true);
 	});

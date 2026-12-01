@@ -105,12 +105,12 @@ describe("an imported Codex plugin server's own sign-in", () => {
 			);
 		}) as never);
 		const flows: { scopes?: string }[] = [];
-		vi.spyOn(oauthFlow.MCPOAuthFlow.prototype, "login").mockImplementation(
-			async function (this: { config: { scopes?: string } }) {
-				flows.push(this.config);
-				return { access: "fresh", refresh: "fresh-refresh", expires: Date.now() + 3_600_000 };
-			},
-		);
+		vi.spyOn(oauthFlow.MCPOAuthFlow.prototype, "login").mockImplementation(async function (this: {
+			config: { scopes?: string };
+		}) {
+			flows.push(this.config);
+			return { access: "fresh", refresh: "fresh-refresh", expires: Date.now() + 3_600_000 };
+		});
 		const storage = freshStorage();
 		using temp = TempDir.createSync("@scient-codex-plugins-oauth-");
 		const outcome = await reauthorizeMcpServer(
@@ -148,12 +148,12 @@ describe("an imported Codex plugin server's own sign-in", () => {
 			),
 		);
 		const flows: { clientSecret?: string; rejectRedirects?: boolean }[] = [];
-		vi.spyOn(oauthFlow.MCPOAuthFlow.prototype, "login").mockImplementation(
-			async function (this: { config: { clientSecret?: string; rejectRedirects?: boolean } }) {
-				flows.push(this.config);
-				return { access: "fresh", refresh: "fresh-refresh", expires: Date.now() + 3_600_000 };
-			},
-		);
+		vi.spyOn(oauthFlow.MCPOAuthFlow.prototype, "login").mockImplementation(async function (this: {
+			config: { clientSecret?: string; rejectRedirects?: boolean };
+		}) {
+			flows.push(this.config);
+			return { access: "fresh", refresh: "fresh-refresh", expires: Date.now() + 3_600_000 };
+		});
 		using temp = TempDir.createSync("@scient-codex-plugins-resign-");
 		const config: MCPServerConfig = { ...boundConfig(), oauth: { clientId: "client-a" } };
 		await reauthorizeMcpServer(

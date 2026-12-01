@@ -150,13 +150,13 @@ function disabledProviders(): ReadonlySet<string> {
 	const settings = boundSettings();
 	return settings ? cfgDisabledProviderSet.get(settings) : unboundDisabledProviders;
 }
-	// scient(SA-DISCOVERY): begin - Preserve explicitly configured foreign sources.
+// scient(SA-DISCOVERY): begin - Preserve explicitly configured foreign sources.
 /** Explicitly enabled provider IDs in effect: the bound settings' live value, else the unbound set. */
 function enabledProviders(): ReadonlySet<string> {
 	const settings = boundSettings();
 	return settings ? cfgEnabledProviderSet.get(settings) : unboundEnabledProviders;
 }
-	// scient(SA-DISCOVERY): end
+// scient(SA-DISCOVERY): end
 
 // =============================================================================
 // Registration API
@@ -528,7 +528,7 @@ export function setDisabledProviders(providerIds: string[]): void {
 	unboundDisabledProviders = providerSet(providerIds);
 	notifySwitchListeners();
 }
-	// scient(SA-DISCOVERY): begin - Preserve explicitly configured foreign sources.
+// scient(SA-DISCOVERY): begin - Preserve explicitly configured foreign sources.
 /**
  * Get list of all explicitly enabled provider IDs.
  */
@@ -548,7 +548,7 @@ export function setEnabledProviders(providerIds: string[]): void {
 	unboundEnabledProviders = providerSet(providerIds);
 	notifySwitchListeners();
 }
-	// scient(SA-DISCOVERY): end
+// scient(SA-DISCOVERY): end
 
 // =============================================================================
 // Introspection API

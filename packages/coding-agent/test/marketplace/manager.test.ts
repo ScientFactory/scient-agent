@@ -426,7 +426,7 @@ describe("MarketplaceManager", () => {
 		expect(await installedIds()).toEqual([]);
 	});
 
-	it("exposes a user-scope install to the runtime loader but not to OMP extension roots", async () => {
+	it("exposes a user-scope install to the runtime loader but not to Scient Agent extension roots", async () => {
 		const home = path.join(root, "home");
 		const pluginsDir = path.join(home, ".scient-agent", "plugins");
 		const homeManager = createManager(pluginsDir);
