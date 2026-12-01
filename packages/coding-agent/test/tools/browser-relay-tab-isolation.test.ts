@@ -674,18 +674,26 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("relay tab ownership", () => {
 				);
 				// A blocked decoy can finish on Chrome's internal error document, which still refuses debugging.
 				// Check the submitted document from the fixture before navigating away, not by retrying a refused read.
-				await page.waitForFrame(
-					() => {
-						const frames = page.mainFrame().childFrames();
-						return (
-							frames.length === 4 &&
-							frames.every(
-								frame => frame.url() === "about:srcdoc" || frame.url() === "chrome-error://chromewebdata/",
-							)
-						);
-					},
-					{ timeout: 10_000 },
-				);
+				// scient(SA-RELAY-SAVE-CARD-TEST): begin - Observe actual frame state after the sweep.
+				// Poll the settled frame state and report the observed URLs on timeout.
+				const framesDeadline = performance.now() + 10_000;
+				while (true) {
+					const frameUrls = page
+						.mainFrame()
+						.childFrames()
+						.map(frame => frame.url());
+					if (
+						frameUrls.length === 4 &&
+						frameUrls.every(url => url === "about:srcdoc" || url === "chrome-error://chromewebdata/")
+					) {
+						break;
+					}
+					if (performance.now() >= framesDeadline) {
+						throw new Error(`Expected four cleared or blocked child frames, got ${JSON.stringify(frameUrls)}`);
+					}
+					await Bun.sleep(50);
+				}
+				// scient(SA-RELAY-SAVE-CARD-TEST): end
 				expect(await page.title()).toBe("Signed in");
 				expect(page.frames().filter(frame => frame.url().startsWith("chrome-extension://"))).toEqual([]);
 				await page.goto(`${fixture.origin}/second`);
