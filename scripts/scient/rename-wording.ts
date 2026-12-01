@@ -504,6 +504,20 @@ function applyLabels(file: string, source: string, missing: string[]): string {
 	return lines.join("\n");
 }
 
+const COMPAT_RULES_JSON = "packages/catalog/src/compat/rules.json";
+
+/**
+ * Recompute `rules.json`'s content hash after wording rewrites, matching
+ * `packages/catalog/scripts/compat-compiler/index.ts` without loading native modules.
+ */
+function rehashCompatRules(source: string): string {
+	const parsed = JSON.parse(source) as Record<string, unknown>;
+	if (typeof parsed.hash !== "string") return source;
+	const { hash: _oldHash, priceChanges, ...policy } = parsed;
+	const nextHash = Bun.hash(JSON.stringify(policy)).toString(36);
+	return JSON.stringify({ ...policy, hash: nextHash, priceChanges });
+}
+
 /**
  * The export viewer is built from the rewritten text, and viewer.generated.json
  * pins its checksum, so the wording's commit carries the viewer's new pin.
@@ -563,6 +577,8 @@ if (import.meta.main) {
 	for (const [file, next] of researchWording(file => results.get(file)?.next ?? read(file))) {
 		results.set(file, { source: results.get(file)?.source ?? read(file)!, next });
 	}
+	const compatRules = results.get(COMPAT_RULES_JSON);
+	if (compatRules) compatRules.next = rehashCompatRules(compatRules.next);
 
 	const changedFiles = [...results].filter(([, result]) => result.next !== result.source).map(([file]) => file);
 	if (check) {
