@@ -373,7 +373,7 @@ describe("a conversation picking up a sign-in made elsewhere", () => {
 		await auth.credentials.set(mcpOAuthServerCredentialId(NAME, URL_A), token("a"));
 		await auth.credentials.set(mcpOAuthServerCredentialId(OTHER, URL_B), token("b"));
 
-		await pickup.beforePrompt();
+		await pickup.beforePrompt(150);
 		expect(reconnects.toSorted()).toEqual([NAME, OTHER].toSorted());
 		expect(refreshed).toBe(1);
 		stalled.resolve();

@@ -312,8 +312,25 @@ try {
 		fs.writeFileSync(path.join(workspace, ".env"), dotenv);
 		fs.writeFileSync(path.join(home, ".env"), dotenv);
 
-		const run = await runRpc({ ...baseEnv, HOME: home, USERPROFILE: home, SCIENT_AGENT_ROOT: root }, workspace, true);
+		// On x64, force the embedded baseline addon on this launch so CI exercises
+		// both the default/modern variant (launches 1-2) and the baseline fallback
+		// on Linux x64, Windows x64, and signed macOS Intel at zero extra launch cost.
+		const variantEnv: Record<string, string> = process.arch === "x64" ? { PI_NATIVE_VARIANT: "baseline" } : {};
+		const run = await runRpc(
+			{ ...baseEnv, ...variantEnv, HOME: home, USERPROFILE: home, SCIENT_AGENT_ROOT: root },
+			workspace,
+			true,
+		);
 		checkProtocol("host root with .env files", run);
+		if (process.arch === "x64") {
+			const nativesDir = path.join(root, "natives");
+			const nativeEntries = fs.existsSync(nativesDir) ? tree(nativesDir) : [];
+			if (!nativeEntries.some(entry => entry.endsWith("-baseline.node"))) {
+				fail(
+					`host root with .env files: PI_NATIVE_VARIANT=baseline did not unpack a baseline addon (${nativeEntries.join(", ") || "empty"}).`,
+				);
+			}
+		}
 		if (!fs.existsSync(path.join(root, "agent", "agent.db"))) {
 			fail("host root with .env files: the agent did not keep its state in SCIENT_AGENT_ROOT.");
 		}
