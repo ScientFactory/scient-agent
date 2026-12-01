@@ -285,7 +285,7 @@ describe("Gemini Interactions request", () => {
 		});
 		expect(input).toHaveLength(7);
 		expect(captured.headers[0]!.get("authorization")).toBe("Bearer ya29.token");
-		expect(captured.headers[0]!.get("user-agent")).toMatch(/^omp\//);
+		expect(captured.headers[0]!.get("user-agent")).toMatch(/^scient-agent\//);
 	});
 
 	it("keeps Scient Agent's User-Agent when caller headers try to replace it", async () => {
@@ -297,7 +297,7 @@ describe("Gemini Interactions request", () => {
 			headers: { "User-Agent": "spoofed/1.0" },
 		}).result();
 
-		expect(captured.headers[0]!.get("user-agent")).toMatch(/^omp\/\d/);
+		expect(captured.headers[0]!.get("user-agent")).toMatch(/^scient-agent\/\d/);
 	});
 
 	it("maps reasoning-off to the model's lowest level and forwards an explicit output cap", async () => {

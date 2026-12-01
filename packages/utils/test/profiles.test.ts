@@ -267,7 +267,7 @@ describe("dirs module import behavior", () => {
 		if (process.platform === "win32") return;
 		const config = ".scient-agent-env-xdg";
 		const xdgState = path.join(root, "xdg-state");
-		const xdgProfile = path.join(xdgState, "omp", "profiles", "work");
+		const xdgProfile = path.join(xdgState, "scient-agent", "profiles", "work");
 		const agent = path.join(root, config, "profiles", "work", "agent");
 		await fs.mkdir(xdgProfile, { recursive: true });
 		await Bun.write(path.join(agent, ".env"), `XDG_STATE_HOME=${xdgState}\n`);
