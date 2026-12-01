@@ -1,0 +1,695 @@
+{
+	"schemaVersion": 1,
+	"entries": {
+		"GEN-IDENTITY": {
+			"status": "active",
+			"contract": "Scient Agent and a stock omp never read, write, steer or stand in for each other: state folders, variables, pipes and socket folders carry Scient's names, and so do the executable, process, log, sign-in helper and service names and the browser relay's port. Regenerated at every alignment.",
+			"owned": [
+				"scripts/scient/rename-identity.ts",
+				"scripts/scient/rename-identity.test.ts",
+				"scripts/scient/lib/format.ts"
+			],
+			"verification": ["bun scripts/scient/rename-identity.ts --check"]
+		},
+		"GEN-WORDING": {
+			"status": "active",
+			"contract": "The agent calls itself Scient Agent wherever a person or a model reads its words, prompts and the Python client's README included. The prompts give the model a research and coding role and match explanations to the reader's expertise. Regenerated at every alignment.",
+			"owned": [
+				"scripts/scient/rename-wording.ts",
+				"scripts/scient/rename-wording.test.ts",
+				"scripts/scient/lib/text-spans.ts",
+				"scripts/scient/lib/format.ts"
+			],
+			"verification": ["bun scripts/scient/rename-wording.ts --check"]
+		},
+		"SA-RELEASE": {
+			"status": "active",
+			"contract": "Only Scient's own workflow builds, signs and drafts releases, and only of the version right after the latest published release, whose tag publishing the draft creates; Oh My Pi's publishing and repository automation is removed, and so is its Nix packaging, which installs and configures a stock omp. A pull request merges into main only when Scient's workflow passed on it. Dependabot updates only the actions Scient's workflow uses; Oh My Pi's dependencies change through an alignment.",
+			"owned": [
+				"SCIENT.md",
+				"scient/alignments/*.md",
+				".github/README.md",
+				".github/dependabot.yml",
+				".github/workflows/scient.yml",
+				".github/workflows/scient-native.yml",
+				".github/workflows/scient-platform.yml",
+				".github/workflows/scient-compress.yml",
+				"scripts/scient/install-native.sh",
+				"scripts/scient/isolation-check.ts",
+				"scripts/scient/isolation-check.test.ts",
+				"scripts/scient/lib/isolation-rpc.ts",
+				"scripts/scient/lib/within.ts",
+				"scripts/scient/lib/scratch.ts",
+				"scripts/scient/ci-workflow.test.ts",
+				"scripts/scient/capability-check.ts",
+				"scripts/scient/fixtures/desktop-0.6.34-wire.json",
+				"scripts/scient/fixtures/desktop-0.6.34-extension.mjs",
+				"scripts/scient/responsiveness-check.ts",
+				"scripts/scient/native-workflow-key.ts",
+				"scripts/scient/native-workflow-key.test.ts",
+				"scripts/scient/divergence-check.ts",
+				"scripts/scient/divergence-check.test.ts",
+				"scripts/scient/divergences.json",
+				"scripts/scient/lib/ledger.ts",
+				"scripts/scient/lib/markers.ts",
+				"scripts/scient/strip-native.ts",
+				"scripts/scient/strip-native.test.ts",
+				"scripts/scient/macos-spelling-ready.ts",
+				"scripts/scient/merge-test-timings.ts",
+				"scripts/scient/merge-test-timings.test.ts",
+				"scripts/scient/release-version.ts",
+				"scripts/scient/release-version.test.ts",
+				"scripts/scient/upstream-tests.ts",
+				"scripts/scient/upstream-tests.test.ts",
+				"scripts/scient/ci-quarantine.json"
+			],
+			"deleted": [
+				".github/workflows/ci.yml",
+				".github/workflows/bun-cache-warm.yml",
+				".github/workflows/stale.yml",
+				".github/workflows/nix.yml",
+				"flake.lock",
+				"flake.nix",
+				"nix/bun-runtime.nix",
+				"nix/bun.nix",
+				"nix/dev-shell.nix",
+				"nix/home-manager.nix",
+				"nix/native.nix",
+				"nix/nixos-module.nix",
+				"nix/package.nix"
+			],
+			"verification": [
+				"bun scripts/scient/divergence-check.ts",
+				"bun scripts/scient/isolation-check.ts <binary>",
+				"bun scripts/scient/responsiveness-check.ts <binary>",
+				"bun test scripts/scient/release-version.test.ts"
+			]
+		},
+		"SA-ANTHROPIC-COMPACTION-FIT": {
+			"status": "active",
+			"contract": "Check the transformed Anthropic native compaction input, including its instructions, before transport. A known oversized prefix goes through existing compaction error and fallback handling without submitting the request. Remove when upstream guards the native request.",
+			"owned": [
+				"packages/agent/src/scient/anthropic-compaction-fit.ts",
+				"packages/agent/test/scient/anthropic-compaction-fit.test.ts"
+			],
+			"upstream": ["packages/agent/src/compaction/anthropic.ts"],
+			"verification": ["bun test packages/agent/test/scient/anthropic-compaction-fit.test.ts"]
+		},
+		"SA-PRODUCT": {
+			"status": "active",
+			"contract": "Scient Agent reports its own release: scient.json names the product, its version and the exact Oh My Pi release; --version, the startup screen, completions and the User-Agent report the version, and --runtime-info reports all of it with the build id Scient's workflow stamps, the Scient commands a host may run (hostCommands), the plugin sources it may enable (enableSources), the host environment variables an older build ignores (hostEnvironment) and the supported auth broker transports (authBrokerTransports).",
+			"owned": [
+				"scient.json",
+				"scripts/scient/stamp-build-id.ts",
+				"packages/utils/src/scient/product.ts",
+				"packages/utils/test/scient/product.test.ts",
+				"packages/coding-agent/src/scient/build-id.ts",
+				"packages/coding-agent/src/scient/runtime-info.ts",
+				"packages/coding-agent/test/scient/runtime-info.test.ts"
+			],
+			"upstream": [
+				"packages/coding-agent/src/cli.ts",
+				"packages/coding-agent/src/commands/completions.ts",
+				"packages/coding-agent/test/profile-cli.test.ts",
+				"packages/mnemopi/test/optional-embeddings.test.ts",
+				"packages/utils/src/dirs.ts"
+			],
+			"verification": [
+				"bun --cwd=packages/utils test test/scient/product.test.ts",
+				"bun --cwd=packages/coding-agent test test/scient/runtime-info.test.ts"
+			]
+		},
+		"SA-ROOT": {
+			"status": "active",
+			"contract": "State lives under Scient Agent's config root; a host-assigned root (SCIENT_AGENT_ROOT, from the launch environment only) is authoritative, also for user config, natives, global daemons, crash logs and .env files outside it; browser state follows the active root; a sign-in helper never takes over one Oh My Pi registered. Tests never inherit a host's assignment: the root's and each package's bunfig.toml preload a file that clears the host-assigned SCIENT_AGENT_* variables, while the agent's shell children keep them.",
+			"owned": [
+				"packages/utils/src/scient/root.ts",
+				"packages/utils/test/scient/host-root.test.ts",
+				"packages/coding-agent/test/scient/user-config-root.test.ts",
+				"packages/coding-agent/test/scient/relay-launcher-root.test.ts",
+				"scripts/scient/test-preload.ts",
+				"packages/agent/bunfig.toml",
+				"packages/ai/bunfig.toml",
+				"packages/browser-relay/bunfig.toml",
+				"packages/catalog/bunfig.toml",
+				"packages/coding-agent/bunfig.toml",
+				"packages/collab-web/bunfig.toml",
+				"packages/mnemopi/bunfig.toml",
+				"packages/natives/bunfig.toml",
+				"packages/snapcompact/bunfig.toml",
+				"packages/stats/bunfig.toml",
+				"packages/tui/bunfig.toml",
+				"packages/typescript-edit-benchmark/bunfig.toml",
+				"packages/utils/bunfig.toml"
+			],
+			"upstream": [
+				"bunfig.toml",
+				"crates/natives/src/crash_handler.rs",
+				"crates/natives/src/oauth_callback/darwin.rs",
+				"crates/natives/src/oauth_callback/linux.rs",
+				"packages/coding-agent/src/tools/browser/relay/native-host-manifest.ts",
+				"packages/coding-agent/src/tools/browser/storage-state.ts",
+				"packages/metaharness/bunfig.toml",
+				"packages/utils/src/dirs.ts",
+				"packages/utils/src/env.ts"
+			],
+			"verification": [
+				"bun --cwd=packages/utils test",
+				"bun --cwd=packages/coding-agent test test/scient/user-config-root.test.ts",
+				"bun scripts/scient/isolation-check.ts <binary>"
+			]
+		},
+		"SA-DISCOVERY": {
+			"status": "active",
+			"contract": "Claude Code and Codex installed plugins (claude-plugins, codex-plugins) are opt-in sources. scient/discovery-sources.ts enables one from enabledProviders or the host's SCIENT_AGENT_ENABLE_SOURCES, unioned for discovery only and never written to settings; *, all and claude (for claude-plugins) apply, disabledProviders wins, and a load that names the source or includes disabled items sees it. scient/claude-plugin-registry.ts adds Claude Code's registry to the shared plugin roots through one hook, honouring Claude Code's enabledPlugins and project-bound installs; Scient's own registries keep their plugin ids. Oh My Pi 19.4.0 migrates other legacy foreign home-directory config and retains project-local discovery for Claude Code, Codex and OpenCode. SA-ROOT’s dotenv protections apply.",
+			"owned": [
+				"packages/coding-agent/src/scient/discovery-sources.ts",
+				"packages/coding-agent/src/scient/claude-plugin-registry.ts",
+				"packages/coding-agent/test/scient/discovery-sources.test.ts"
+			],
+			"upstream": [
+				"packages/coding-agent/src/capability/index.ts",
+				"packages/coding-agent/src/capability/types.ts",
+				"packages/coding-agent/src/config/model-settings.ts",
+				"docs/environment-variables.md",
+				"docs/settings.md",
+				"packages/coding-agent/src/discovery/helpers.ts",
+				"packages/coding-agent/src/discovery/claude-plugins.ts",
+				"packages/coding-agent/src/discovery/agent-plugins.ts",
+				"packages/coding-agent/src/discovery/omp-extension-roots.ts"
+			],
+			"verification": [
+				"bun --cwd=packages/coding-agent test test/scient/discovery-sources.test.ts",
+				"bun --cwd=packages/utils test test/scient/host-root.test.ts"
+			]
+		},
+		"SA-CODEX-SSE-RETRY-TEST": {
+			"status": "upstreamed",
+			"contract": "The Codex SSE recovery, retry-budget and cancellation tests advance the clock only after the body is being read so the pre-response watchdog cannot consume the transport retry budget under runner load.",
+			"disposition": "Oh My Pi v19.4.9 carries f3070b9b0f: the stalled SSE body advances fake timers only when the iterator pulls it, after the first-event watchdog is armed, and each of the three tests runs on fake timers. Retired with the 19.4.9 alignment."
+		},
+		"SA-NATIVE-EMBED-PATH-TEST": {
+			"status": "active",
+			"contract": "Use a canonical temporary directory for the native manifest and extraction test so /var and /private/var do not make identical addon paths compare differently on macOS. Keep manifest metadata and round-trip extraction assertions. Remove when Oh My Pi accounts for temp path aliases.",
+			"upstream": ["packages/natives/test/embed-native.test.ts"],
+			"verification": ["bun test packages/natives/test/embed-native.test.ts"]
+		},
+		"SA-NATIVE-CACHE": {
+			"status": "active",
+			"contract": "An absolute SCIENT_AGENT_ROOT keeps the native cache under that root regardless of SCIENT_AGENT_NATIVES_DIR. A compiled binary with a matching embedded manifest loads only its embedded addon. Oh My Pi extracts each addon into a folder named for its content. Each use refreshes the folder before loading when writable, including a cache hit. A valid preinstalled addon can load from a read-only cache. Another build on the same package version may prune the folder after a week unused.",
+			"owned": [
+				"packages/natives/test/scient/build-cache.test.ts",
+				"packages/natives/test/scient/compiled-addon.test.ts"
+			],
+			"upstream": ["packages/natives/native/loader-state.js", "packages/natives/test/embed-native.test.ts"],
+			"verification": ["bun --cwd=packages/natives test"]
+		},
+		"SA-SERVICES": {
+			"status": "active",
+			"contract": "Oh My Pi's self-updater and its background auto-update, startup update check, startup marketplace refresh and automatic issue reports stay off; a host or installer replaces the executable.",
+			"owned": ["packages/coding-agent/src/scient/updates.ts", "packages/coding-agent/test/scient/services.test.ts"],
+			"upstream": [
+				"packages/coding-agent/src/cli/auto-update.ts",
+				"packages/coding-agent/src/cli/update-cli.ts",
+				"packages/coding-agent/src/commands/update.ts",
+				"packages/coding-agent/src/main.ts",
+				"packages/coding-agent/src/modes/settings.ts",
+				"packages/coding-agent/src/tools/settings.ts",
+				"packages/coding-agent/test/settings-manager.test.ts",
+				"packages/coding-agent/test/modes/components/settings-multiselect.test.ts",
+				"packages/coding-agent/test/tools/report-tool-issue.test.ts",
+				"packages/coding-agent/test/update-cli.test.ts"
+			],
+			"verification": ["bun --cwd=packages/coding-agent test test/scient/services.test.ts"]
+		},
+		"SA-RPC-START": {
+			"status": "active",
+			"contract": "Over RPC the agent starts without a model; a host signs in and picks one afterwards. An explicit unresolvable --model still ends the run. Desktop's restricted RPC UI probe can load its single explicit custom-model extension while model tool admission, ambient extension discovery and all other restricted behavior stay the same.",
+			"upstream": [
+				"packages/coding-agent/src/cli/args.ts",
+				"packages/coding-agent/src/main.ts",
+				"packages/coding-agent/src/sdk.ts"
+			],
+			"owned": ["packages/coding-agent/test/scient/host-custom-model-extension.test.ts"],
+			"verification": [
+				"bun scripts/scient/isolation-check.ts <binary>",
+				"bun --cwd=packages/coding-agent test test/scient/host-custom-model-extension.test.ts"
+			]
+		},
+		"SA-AUTH": {
+			"status": "active",
+			"contract": "A host sees each sign-in's kind, whether it is stored and the store it shares; sign-out over RPC removes it or fails; a broker's sign-ins stay with the broker; a sign-in completed in another process reaches a running session. Otari emits its key portal before the region prompt, which lets RPC hosts handle the full sequence.",
+			"owned": [
+				"packages/coding-agent/src/scient/sign-in-providers.ts",
+				"packages/coding-agent/src/scient/reload-sign-ins.ts",
+				"packages/coding-agent/test/scient/sign-in-providers.test.ts",
+				"packages/coding-agent/test/scient/reload-sign-ins.test.ts"
+			],
+			"upstream": [
+				"packages/ai/src/auth/pool.ts",
+				"packages/ai/src/auth/types.ts",
+				"packages/ai/src/registry/oauth/otari.ts",
+				"packages/ai/test/otari-login.test.ts",
+				"packages/coding-agent/src/config/model-registry.ts",
+				"packages/coding-agent/src/modes/rpc/rpc-client.ts",
+				"packages/coding-agent/src/modes/rpc/rpc-mode.ts",
+				"packages/coding-agent/src/modes/rpc/rpc-types.ts",
+				"packages/coding-agent/src/modes/rpc/wire/commands.ts",
+				"packages/coding-agent/src/modes/rpc/wire/state.ts",
+				"packages/coding-agent/src/slash-commands/helpers/logout.ts",
+				"packages/coding-agent/src/thread/services/auth-protocol.ts",
+				"packages/coding-agent/src/thread/services/auth-remote.ts",
+				"packages/coding-agent/src/thread/services/auth.ts",
+				"packages/coding-agent/test/modes/components/logout-account-selector.test.ts"
+			],
+			"verification": [
+				"bun --cwd=packages/coding-agent test test/scient/sign-in-providers.test.ts test/scient/reload-sign-ins.test.ts"
+			]
+		},
+		"SA-AUTH-BROKER-UNIX": {
+			"status": "active",
+			"contract": "A launch-env-only dev default shares ChatGPT over a Unix socket in a private directory without redirects, an HTTP proxy or TCP fallback. The scope is the client's: from that default the agent reads, writes and reports only ChatGPT, and other provider sign-ins stay local. The server serves its root like any broker; the dev root holds only ChatGPT. Explicit brokers take precedence.",
+			"owned": [
+				"packages/ai/src/scient/auth-broker-unix.ts",
+				"packages/ai/test/scient/auth-broker-unix.test.ts",
+				"packages/coding-agent/src/scient/start-auth-broker.ts"
+			],
+			"upstream": [
+				"packages/ai/src/auth-broker/client.ts",
+				"packages/ai/src/auth-broker/discover.ts",
+				"packages/ai/src/auth-broker/hybrid-store.ts",
+				"packages/ai/src/auth-broker/server.ts",
+				"packages/ai/src/auth/sources.ts",
+				"packages/ai/src/auth/store.ts",
+				"packages/ai/src/auth/usage.ts",
+				"packages/coding-agent/src/cli/auth-broker-cli.ts",
+				"packages/coding-agent/src/commands/auth-broker.ts",
+				"packages/coding-agent/src/session/auth-broker-config.ts"
+			],
+			"verification": [
+				"bun --cwd=packages/ai test test/scient/auth-broker-unix.test.ts test/auth-broker-wire.test.ts"
+			]
+		},
+		"SA-WORKER": {
+			"status": "active",
+			"contract": "Oh My Pi's per-user daemon, which hosts the shared workers (tiny model, embeddings, word prediction), names its build by Scient Agent's release, so a newer release always has an older release's daemon re-exec into it and drop its workers, whatever the binaries' file times. Oh My Pi's package version, which two Scient Agent releases on one Oh My Pi release share, would leave the order to the binaries' modification times.",
+			"owned": ["packages/coding-agent/test/scient/daemon-build.test.ts"],
+			"upstream": ["packages/coding-agent/src/daemon/build.ts", "packages/coding-agent/test/daemon/build.test.ts"],
+			"verification": [
+				"bun --cwd=packages/coding-agent test test/scient/daemon-build.test.ts test/daemon/build.test.ts"
+			]
+		},
+		"SA-BRAND": {
+			"status": "active",
+			"contract": "Pages a person sees (the sign-in result page, the stats dashboard) carry Scient Agent's symbol and colors. The compiled Windows executable carries Scient Agent's symbol as its icon, Scient as its publisher and copyright holder, and Scient Agent's release as its file and product version.",
+			"owned": [
+				"packages/utils/src/scient/brand.ts",
+				"packages/utils/src/scient/scient-agent-symbol.svg.txt",
+				"packages/utils/src/scient/scient-agent-favicon.ico",
+				"packages/ai/src/scient/callback-page.ts",
+				"packages/ai/test/scient/callback-page.test.ts"
+			],
+			"upstream": [
+				"packages/ai/src/registry/oauth/callback-server.ts",
+				"packages/coding-agent/scripts/compile-binary.ts",
+				"packages/stats/build.ts",
+				"packages/stats/src/client/app/Shell.tsx"
+			],
+			"verification": ["bun --cwd=packages/ai test test/scient/callback-page.test.ts"]
+		},
+		"SA-POLICY": {
+			"status": "active",
+			"contract": "An agent working here reads SCIENT.md first, and its rule on keeping Scient's changes apart comes before Oh My Pi's guidance; Scient accepts AI-assisted pull request descriptions, and the contributor stays responsible for them. Its pull requests meet SCIENT.md's definition of done.",
+			"upstream": [".github/PULL_REQUEST_TEMPLATE.md", "AGENTS.md", "CONTRIBUTING.md"]
+		},
+		"SA-SECURITY": {
+			"status": "active",
+			"contract": "Security reports for Scient Agent go to Scient privately, by email or a private advisory on ScientFactory/scient-agent, never to Oh My Pi's maintainer or advisories.",
+			"upstream": [".github/SECURITY.md"]
+		},
+		"SA-BUILD": {
+			"status": "active",
+			"contract": "Scient builds the native addon with cargo on the pinned toolchain: stable expressions where Oh My Pi's Bazel build allows unstable ones.",
+			"upstream": ["crates/vfs/src/canonicalize.rs", "crates/vfs/src/native/windows.rs", "crates/vfs/src/path.rs"]
+		},
+		"SA-RPC-SPOOL": {
+			"status": "active",
+			"contract": "The RPC output spool, where frames wait while a host is not reading, is in a folder that names the owning process, so an agent that starts removes the spools of agents that were killed. Oh My Pi caps the spool itself since v19.4.4 (#21437, for can1357/oh-my-pi#16139); Scient's 2 GiB cap and PI_RPC_SPOOL_MAX_BYTES are retired.",
+			"owned": [
+				"packages/coding-agent/src/scient/rpc-spool.ts",
+				"packages/coding-agent/test/scient/rpc-spool.test.ts"
+			],
+			"upstream": ["packages/coding-agent/src/modes/rpc/rpc-output.ts"],
+			"verification": ["bun --cwd=packages/coding-agent test test/scient/rpc-spool.test.ts"]
+		},
+		"SA-EXPORT": {
+			"status": "active",
+			"contract": "An HTML export from a compiled Scient Agent carries Scient's viewer inside the page: the viewer Oh My Pi hosts is Oh My Pi's, and Scient's differs by its wording, so its checksum would not match. The wording generator refreshes the pin in viewer.generated.json.",
+			"owned": [
+				"packages/coding-agent/src/scient/export-viewer.ts",
+				"packages/coding-agent/test/scient/export-viewer.test.ts"
+			],
+			"upstream": [
+				"packages/coding-agent/src/export/html/index.ts",
+				"packages/coding-agent/scripts/compile-binary.ts"
+			],
+			"verification": ["bun --cwd=packages/coding-agent test test/scient/export-viewer.test.ts"]
+		},
+		"SA-HOST-PAGES": {
+			"status": "active",
+			"contract": "A host with its own browser sets SCIENT_AGENT_HOST_PAGES=1: the stats dashboard then reports its address, and the agent opens no system browser beside the host.",
+			"owned": ["packages/coding-agent/src/scient/host-pages.ts"],
+			"upstream": ["packages/coding-agent/src/slash-commands/helpers/stats-dashboard.ts"]
+		},
+		"SA-SHELL-TRACE": {
+			"status": "active",
+			"contract": "The bash tool records no execution trace unless the user turns the shell visualization on: Scient Agent's host draws none, and every live frame of a running command would carry the whole trace, up to megabytes, to the host and the session file.",
+			"owned": ["packages/coding-agent/test/scient/shell-trace.test.ts"],
+			"upstream": [
+				"packages/coding-agent/src/modes/settings.ts",
+				"packages/coding-agent/test/bash-failure-result.test.ts",
+				"packages/coding-agent/test/job-widgets/bash-widget.test.ts"
+			],
+			"verification": ["bun --cwd=packages/coding-agent test test/scient/shell-trace.test.ts"]
+		},
+		"SA-ASK-FORM": {
+			"status": "active",
+			"contract": "An RPC host that enables set_ask_dialog receives the ask tool's form on one ask card. Choices carry their options and recommendation, text fields accept free text, and the question text includes the form's other content. A field that fails validation returns on the card with the reason. Other hosts receive Oh My Pi's whole form request.",
+			"owned": [
+				"packages/coding-agent/src/scient/rpc-form.ts",
+				"packages/coding-agent/test/scient/rpc-form.test.ts"
+			],
+			"upstream": [
+				"packages/coding-agent/src/modes/rpc/rpc-mode.ts",
+				"packages/coding-agent/test/rpc-extension-ui.test.ts"
+			],
+			"verification": [
+				"bun --cwd=packages/coding-agent test test/scient/rpc-form.test.ts test/rpc-extension-ui.test.ts"
+			]
+		},
+		"SA-NEXT-MESSAGE": {
+			"status": "active",
+			"contract": "A host asks for Oh My Pi's composer prediction of the user's next message with predict_next_message, which runs outside the command queue, so a prediction never delays the next prompt, and a turn or compaction that starts cancels it. It is Oh My Pi's prompt and reply parsing on the session's model and context; the session's history is not changed and the request is recorded in its usage. The host's own switch decides whether to ask.",
+			"owned": [
+				"packages/coding-agent/src/scient/next-message.ts",
+				"packages/coding-agent/test/scient/next-message.test.ts"
+			],
+			"upstream": [
+				"packages/coding-agent/src/modes/rpc/rpc-mode.ts",
+				"packages/coding-agent/src/modes/rpc/rpc-types.ts",
+				"packages/coding-agent/src/modes/rpc/wire/commands.ts"
+			],
+			"verification": ["bun --cwd=packages/coding-agent test test/scient/next-message.test.ts"]
+		},
+		"SA-MAC-GRANT": {
+			"status": "active",
+			"contract": "On macOS a Screen Recording or Accessibility grant made while the agent runs counts at once, with no restart: macOS keeps each process's first answer, so when the agent's own answer is no, a short-lived child process asks again before computer control refuses. The child's checks never prompt; a refusal is reused for two seconds and a grant for the life of the process. A general fix, to be offered upstream.",
+			"owned": ["crates/natives/src/desktop/macos/scient/fresh_grant.rs"],
+			"upstream": [
+				"crates/natives/src/desktop/macos/ax.rs",
+				"crates/natives/src/desktop/macos/capture.rs",
+				"crates/natives/src/desktop/macos/mod.rs"
+			],
+			"verification": ["bun run test:rs"]
+		},
+		"SA-AX-QUIET": {
+			"status": "active",
+			"contract": "On macOS the agent sends no Accessibility (AX) message while it is not trusted: making an application element, the AX hit-test behind window probes, and the AXHidden read before showing an application all check trust first, without a prompt. An AX message from an untrusted process makes macOS ask for Accessibility, so a computer call that refuses for lack of a permission raised that prompt. Only the host asks. Probes then answer nothing, as they do when an application doesn't answer. A general fix, to be offered upstream.",
+			"owned": [],
+			"upstream": [
+				"crates/natives/src/desktop/macos/applications.rs",
+				"crates/natives/src/desktop/macos/ax.rs",
+				"crates/natives/src/desktop/macos/mod.rs"
+			],
+			"verification": ["bun run test:rs"]
+		},
+		"SA-USAGE-RESET": {
+			"status": "active",
+			"contract": "A prompt_result for a usage-limited turn carries error.resetAt, the epoch ms at which the provider said the limit resets: its retry hint, the account's usage report, or an earlier provider-stated block, whichever is latest. A stated time is read from \"resets at <time>\" as well as upstream's \"reset at <time>\", by recovery too. It is absent when the provider gave no time; the heuristic wait for a hintless error is never reported. A usage-limited failure that arrived without an HTTP status reports error.httpStatus 429, so a host that keys its usage-limit state on 429 shows it; a status the provider sent is never replaced. Hosts that do not read it are unaffected. The \"resets at\" reading is a candidate to propose to Oh My Pi.",
+			"owned": [
+				"packages/coding-agent/src/scient/usage-reset.ts",
+				"packages/coding-agent/test/scient/usage-reset.test.ts",
+				"packages/utils/src/scient/retry-hint.ts",
+				"packages/utils/test/scient/retry-hint.test.ts"
+			],
+			"upstream": [
+				"packages/coding-agent/src/modes/rpc/rpc-prompt-results.ts",
+				"packages/coding-agent/src/modes/rpc/rpc-types.ts",
+				"packages/coding-agent/src/modes/rpc/wire/frames.ts",
+				"packages/coding-agent/src/session/turn-recovery.ts",
+				"packages/utils/src/fetch-retry.ts"
+			],
+			"verification": [
+				"bun --cwd=packages/coding-agent test test/scient/usage-reset.test.ts",
+				"bun --cwd=packages/utils test test/scient/retry-hint.test.ts"
+			]
+		},
+		"SA-FAILURE-KIND": {
+			"status": "active",
+			"contract": "A prompt_result for a failed turn carries error.kinds, the error classifier's labels for that failure (one label per AIError.Flag: auth-failed, context-overflow, transient, usage-limit, ...), plus network when the request never reached the provider: no HTTP status and Oh My Pi's network diagnosis (classifyNetworkCause, or a sentence networkFailureMessage wrote) names a DNS, connection, offline or certificate failure. It is absent when no kind is recognized. The labels are the classifier's closed vocabulary and carry no provider text. Hosts that do not read it are unaffected.",
+			"owned": [
+				"packages/coding-agent/src/scient/failure-kind.ts",
+				"packages/coding-agent/test/scient/failure-kind.test.ts"
+			],
+			"upstream": [
+				"packages/coding-agent/src/modes/rpc/rpc-prompt-results.ts",
+				"packages/coding-agent/src/modes/rpc/rpc-types.ts",
+				"packages/coding-agent/src/modes/rpc/wire/frames.ts",
+				"packages/coding-agent/test/rpc-prompt-result.test.ts"
+			],
+			"verification": [
+				"bun --cwd=packages/coding-agent test test/scient/failure-kind.test.ts test/rpc-prompt-result.test.ts"
+			]
+		},
+		"SA-ACCESS-POLICY": {
+			"status": "active",
+			"contract": "A provider's refusal to serve a model outside the apps it lists (OpenRouter's 403 \"... is only available on agentic harnesses ...\") classifies as AIError.Flag.AccountPolicy, as Anthropic's organization denials do, so recovery walks the fallback chain and a host reports account-policy instead of only a failed sign-in. Another 403 stays a failed sign-in. A candidate to propose to Oh My Pi.",
+			"owned": ["packages/ai/src/scient/access-policy.ts", "packages/ai/test/scient/access-policy.test.ts"],
+			"upstream": ["packages/ai/src/error/flags.ts"],
+			"verification": ["bun --cwd=packages/ai test test/scient/access-policy.test.ts"]
+		},
+		"SA-CCA-STRING-ENUMS": {
+			"status": "retired",
+			"contract": "A tool schema sent to Cloud Code Assist in the legacy parameters field (Claude models on Google Antigravity) keeps an enum only when every value is a string, as the Gemini parametersJsonSchema path already does: Google's function declarations take string enums only and reject the whole request for any other (400 \"Invalid value at ...enum[0] (TYPE_STRING), -1\"). The node keeps its type, given or inferred. A candidate to propose to Oh My Pi.",
+			"disposition": "Oh My Pi 19.4.0 removed the native Google Antigravity and Gemini CLI transports and their Cloud Code Assist schema encoder in 8203466db6. The standalone Antigravity CLI is a different transport."
+		},
+		"SA-WEBMCP-FEATURE": {
+			"status": "upstreamed",
+			"contract": "Every Chromium the agent launches enables the WebMCP feature beside WebMCPTesting and DevToolsWebMCPSupport. Chrome 157 and newer expose document.modelContext to pages only under WebMCP; older Chromes ignore the unknown name and keep using WebMCPTesting. Drop this when Oh My Pi enables WebMCP itself.",
+			"disposition": "Oh My Pi 18.20.3 enables WebMCP itself: launch.ts launches Chromium with --enable-features=WebMCP,WebMCPTesting,DevToolsWebMCPSupport, the exact flag this hook added. Retired with the 18.20.3 alignment; upstream's browser-open-options test covers it."
+		},
+		"SA-LIVE-HOST-DELEGATION": {
+			"status": "active",
+			"contract": "live_connect accepts hostDelegation. When it is true, each request the realtime model delegates goes to the host as a live_delegation frame ({ text }) instead of starting a turn in the session; the host sends it as the user's message, and the live session reads that turn's progress and final answer as before. A host that runs the turn somewhere else, such as another session, reports it with live_report ({ text, final? }): progress as commentary, and with final the answer, which ends the delegation; a report without an active delegation is dropped. Without the flag, delegation is unchanged.",
+			"owned": [
+				"packages/coding-agent/src/scient/live-host-delegation.ts",
+				"packages/coding-agent/test/scient/live-host-delegation.test.ts"
+			],
+			"upstream": [
+				"packages/coding-agent/src/live/controller.ts",
+				"packages/coding-agent/src/modes/rpc/rpc-live.ts",
+				"packages/coding-agent/src/modes/rpc/rpc-mode.ts",
+				"packages/coding-agent/src/modes/rpc/rpc-types.ts",
+				"packages/coding-agent/src/modes/rpc/wire/commands.ts",
+				"packages/coding-agent/src/modes/rpc/wire/frames.ts",
+				"packages/coding-agent/src/modes/rpc/wire/index.ts"
+			],
+			"verification": ["bun --cwd=packages/coding-agent test test/scient/live-host-delegation.test.ts"]
+		},
+		"SA-MCP-APP-ONLY-TOOLS": {
+			"status": "active",
+			"contract": "MCP tools whose _meta.ui.visibility is set and leaves out \"model\" are kept for an MCP App's own UI, so MCPTool.fromTools does not offer them to the model; the server's raw tool list is unchanged. A general fix to offer upstream.",
+			"owned": [
+				"packages/coding-agent/src/scient/mcp-app-only-tools.ts",
+				"packages/coding-agent/test/scient/mcp-app-only-tools.test.ts"
+			],
+			"upstream": ["packages/coding-agent/src/mcp/tool-bridge.ts"],
+			"verification": ["bun --cwd=packages/coding-agent test test/scient/mcp-app-only-tools.test.ts"]
+		},
+		"SA-CHATGPT-APPS": {
+			"status": "active",
+			"contract": "The person's ChatGPT apps (Gmail, Google Drive and the others they connected in ChatGPT) through the stored openai-codex sign-in, from the MCP server the Codex apps use (chatgpt.com/backend-api/ps/mcp), with the shared OAuth retry refreshing or rotating the credential. `scient-agent apps [--json]` lists the connected apps as {\"apps\":[{\"id\",\"name\",\"description\"?,\"tools\",\"readOnlyTools\"}]}, or prints {\"error\":{\"kind\",\"message\"}} and exits 1, the kind being signed-out or unavailable. A host that sets SCIENT_AGENT_CHATGPT_APPS (`all`, app ids, `-<id>` to leave one out) gets the apps listed in the background at session start, so the listing never delays ready, and the chosen apps' tools registered as discoverable tools named chatgpt__<app>__<tool> through the late tool registration path, unless the session has shut down: from the first prompt's input handler, which waits for the listing up to MCP_DISCOVERY_TURN_WAIT_MS so that turn's tools and prompt include them, or when the list arrives with no prompt waiting, or in the factory when the listing is already in (subagents), each app one catalog row keyed by its id; ChatGPT's own connector_openai_* features, and tools an MCP App keeps for its own UI (_meta.ui.visibility without \"model\"), are never listed or registered. The chatgpt__ prefix keeps every ChatGPT tool apart from a host connector for the same service, whichever registers first. Without the variable nothing changes.",
+			"owned": [
+				"packages/coding-agent/src/scient/apps-command.ts",
+				"packages/coding-agent/src/scient/chatgpt-apps.ts",
+				"packages/coding-agent/src/scient/chatgpt-apps-extension.ts",
+				"packages/coding-agent/src/scient/command-help.ts",
+				"packages/coding-agent/test/scient/chatgpt-apps.test.ts"
+			],
+			"upstream": ["packages/coding-agent/src/cli-commands.ts", "packages/coding-agent/src/sdk.ts"],
+			"verification": ["bun --cwd=packages/coding-agent test test/scient/chatgpt-apps.test.ts"]
+		},
+		"SA-DICTATION": {
+			"status": "active",
+			"contract": "`scient-agent dictate <file> [--language xx] [--json]` transcribes a recording with ChatGPT's dictation service, the one the ChatGPT and Codex apps use, through the stored openai-codex sign-in, which the shared OAuth retry refreshes or rotates. With --json it prints {\"text\"} on success, or {\"error\":{\"kind\",\"message\"}} and exits 1, the kind being signed-out, invalid-audio, rate-limited or unavailable. Nothing else changes.",
+			"owned": [
+				"packages/coding-agent/src/scient/command-help.ts",
+				"packages/coding-agent/src/scient/dictate-command.ts",
+				"packages/coding-agent/src/scient/dictation.ts",
+				"packages/coding-agent/test/scient/dictation.test.ts"
+			],
+			"upstream": ["packages/coding-agent/src/cli-commands.ts"],
+			"verification": ["bun --cwd=packages/coding-agent test test/scient/dictation.test.ts"]
+		},
+		"SA-PROMPT-CACHE": {
+			"status": "active",
+			"contract": "An assistant reply's message_end frame carries promptCache ({ tier, touchedAt, ttlMs }), the prompt-cache entry the reply's response confirmed, while the next request would still read it. It is absent for an inferred entry, a changed conversation, a model without a declared lifetime, and a cache that never expires. Each time an active warming run stops, by any cause, a cache_warming_stopped frame names the reason, stamps stoppedAt (epoch ms at the agent, independent of delivery time), and carries the same confirmed entry as warming left it (touchedAt is the last refresh that hit), absent on the same terms, so a host compacts an idle conversation on a five-minute cache while it is still warm. The agent's own idle compaction stays off over RPC, so a host that compacts before the entry expires never races it. Hosts that do not read these are unaffected.",
+			"owned": [
+				"packages/coding-agent/src/scient/prompt-cache.ts",
+				"packages/coding-agent/test/scient/prompt-cache.test.ts"
+			],
+			"upstream": [
+				"packages/coding-agent/src/main.ts",
+				"packages/coding-agent/src/modes/controllers/event-controller.ts",
+				"packages/coding-agent/src/modes/rpc/rpc-client.ts",
+				"packages/coding-agent/src/modes/rpc/rpc-mode.ts",
+				"packages/coding-agent/src/modes/rpc/wire/events.ts",
+				"packages/coding-agent/src/session/agent-session-events.ts",
+				"packages/coding-agent/src/session/agent-session.ts",
+				"packages/coding-agent/src/session/cache-warmer.ts"
+			],
+			"verification": ["bun --cwd=packages/coding-agent test test/scient/prompt-cache.test.ts"]
+		},
+		"SA-BROWSER-DEADLINE": {
+			"status": "upstreamed",
+			"contract": "Native Tern target resolution shares a single deadline and a late reply cannot authorize input.",
+			"disposition": "Oh My Pi 19.2.1 includes 9ad5cd9307: one deadline for retries and wire requests, rejection of expired points, and preservation of the last actionability error without swallowing cancellation. Upstream browser-tern-dom.test.ts covers expired requests, late points and unrelated errors."
+		},
+		"SA-PLAN-MODE": {
+			"status": "active",
+			"contract": "An RPC host can plan with the agent: the plan command (op get, enter or exit) turns plan mode on or off. In plan mode the agent changes nothing but its plan file until it proposes the plan through xd://propose. The proposal sends a plan_proposed frame (title, planFilePath, markdown), then asks the host to approve it with a select request while the tool call waits. Only an explicit approve leaves plan mode, and the same run goes on to carry out the plan; Refine asks the host what to change (an input request), and that answer, like any typed answer, reaches the model as feedback; planning goes on. An answer that arrives after plan mode was left never approves, and a new, switched or forked conversation leaves plan mode. Each time plan mode turns on or off, a plan_updated frame ({ enabled, planFilePath? }) tells the host. Planning is refused while a goal is set. Hosts that do not send plan are unaffected.",
+			"owned": [
+				"packages/coding-agent/src/scient/rpc-plan.ts",
+				"packages/coding-agent/test/scient/rpc-plan.test.ts"
+			],
+			"upstream": [
+				"packages/coding-agent/src/modes/rpc/rpc-mode.ts",
+				"packages/coding-agent/src/modes/rpc/rpc-types.ts",
+				"packages/coding-agent/src/modes/rpc/wire/commands.ts",
+				"packages/coding-agent/src/modes/rpc/wire/frames.ts",
+				"packages/coding-agent/src/modes/rpc/wire/index.ts",
+				"packages/coding-agent/src/modes/rpc/wire/state.ts"
+			],
+			"verification": ["bun --cwd=packages/coding-agent test test/scient/rpc-plan.test.ts"]
+		},
+		"SA-RELAY-CONNECT": {
+			"status": "upstreamed",
+			"contract": "Overlapping connection attempts share one discovery relay connection. A delayed hello from a previous link cannot replace the current tab list and strand a tab while its debugger is attaching.",
+			"disposition": "Oh My Pi 19.1.1 replaced the extension's direct WebSocket with a native messaging port. connectRelay() records the port synchronously, so another call reuses it. Writing the instance id no longer reconnects. Each linked notification creates a new epoch, and the worker checks that epoch after building the hello. Side-panel hellos are also bound to their own port. Retired with the 19.1.1 alignment."
+		},
+		"SA-CONTEXT": {
+			"status": "active",
+			"contract": "When read is active, the command catalog shows each MCP server as one row, keyed by the id its extension sets (mcpServerId, such as a ChatGPT app id) or else its case-folded server name, which is all a shipped Desktop sends. Rows list at most 4,000 UTF-8 bytes of command names each and 8,000 overall, smallest rows first, so a large server mounted first never starves the rest; larger rows show a count. Servers mounted after the prompt is committed reach the mount notice as the same rows. Read-only help://services/<key> pages list live remote names, exact commands and summaries. Bash provides schema-derived --help and execution. Explicitly inlined help, tools without a server name and sessions without read retain upstream command discovery. Grouped command names and their wire aliases remain callable through eval without repeating in its advertised list. When the system prompt's skill list passes 16,000 UTF-8 bytes, plugin and package skill sources collapse, largest first, until it fits, each to one row of its name, count and exact skill names, every skill still loadable through skill://; the person's own and project skills keep their descriptions, and prompt attribution follows the rendered rows. The computer manual loads at help://eval/computer or inline without read. Computer policy stays in the system prompt.",
+			"owned": [
+				"packages/coding-agent/src/scient/command-catalog.ts",
+				"packages/coding-agent/src/scient/command-catalog.md",
+				"packages/coding-agent/src/scient/command-service-row.md",
+				"packages/coding-agent/src/scient/skill-listing.ts",
+				"packages/coding-agent/test/scient/skill-listing.test.ts",
+				"packages/coding-agent/test/scient/command-catalog.test.ts",
+				"packages/coding-agent/test/scient/context-session.test.ts",
+				"packages/coding-agent/test/scient/eval-docs.test.ts"
+			],
+			"upstream": [
+				"packages/coding-agent/src/sdk.ts",
+				"packages/coding-agent/src/session/session-tools.ts",
+				"packages/coding-agent/src/internal-urls/help-protocol.ts",
+				"packages/coding-agent/src/tools/computer.ts",
+				"packages/coding-agent/src/system-prompt.ts",
+				"packages/coding-agent/test/agent-session-tool-rebuild-skip.test.ts",
+				"packages/coding-agent/test/sdk-mcp-instructions.test.ts"
+			],
+			"verification": [
+				"bun test packages/coding-agent/test/scient/command-catalog.test.ts packages/coding-agent/test/scient/context-session.test.ts packages/coding-agent/test/scient/eval-docs.test.ts packages/coding-agent/test/scient/skill-listing.test.ts"
+			]
+		},
+		"SA-CODEX-PLUGINS": {
+			"status": "active",
+			"contract": "Opt-in user source codex-plugins (enabledProviders or SCIENT_AGENT_ENABLE_SOURCES; codex does not imply it) imports skills and MCP servers from Codex plugins enabled in $CODEX_HOME/config.toml (default ~/.codex, merged over system config.toml; [plugins._default] and [features] plugins apply), and from the online-catalog plugins a host lists in SCIENT_AGENT_CODEX_REMOTE_PLUGINS (a JSON list of <name>@<marketplace> ids Codex keeps with the ChatGPT account, not in config.toml; config.toml decides an id it also lists), read through the capability file cache. CODEX_HOME, the host list and forwarded plugin values come from the agent's environment without project dotenv values. Deliberately not carried over from Codex: the stdio environment allowlist (servers inherit the agent's environment, as upstream MCP servers do), approval settings (default_tools_approval_mode, approval_mode, output_token_limit), and administrator requirements/managed configuration. Reads the highest semver version in plugins/cache with Codex manifest precedence (root Agent Plugins plugin.json, else .codex-plugin, .claude-plugin, .cursor-plugin), package-contained paths and skills (respecting [[skills.config]]), and skips host-only OpenAI plugins/launchers, unsupported auth/environments, disabled entries, and servers with tool filters. Servers are named <plugin>@<marketplace>:<server>, keep literal envPolicy and origin-locked headerPolicy, and run on upstream MCP hosting, daemon sharing, timeouts, and URL-keyed OAuth (with a one-time idempotent migration of legacy mcp_oauth:server:* rows on SQLite store open, and discovered-server guards so /mcp reauth, /mcp unauth, and /mcp enable|disable never copy plugin servers into user mcp.json). Hosts list and sign in via `scient-agent mcp list|login` (hostCommands), and RPC sessions pick up external sign-ins before prompts via McpSignInPickup.",
+			"owned": [
+				"packages/ai/src/scient/mcp-oauth-migration.ts",
+				"packages/ai/test/scient/mcp-oauth-migration.test.ts",
+				"packages/coding-agent/src/scient/codex-plugins.ts",
+				"packages/coding-agent/test/scient/codex-plugins.test.ts",
+				"packages/coding-agent/test/scient/codex-plugins-oauth.test.ts",
+				"packages/coding-agent/src/scient/mcp-command.ts",
+				"packages/coding-agent/src/scient/mcp-sign-in-pickup.ts",
+				"packages/coding-agent/test/scient/mcp-host-command.test.ts"
+			],
+			"upstream": [
+				"packages/ai/src/auth/sqlite-credential-store.ts",
+				"packages/coding-agent/src/cli-commands.ts",
+				"packages/coding-agent/src/discovery/index.ts",
+				"packages/coding-agent/src/mcp/manager.ts",
+				"packages/coding-agent/src/mcp/oauth-reauth.ts",
+				"packages/coding-agent/src/modes/controllers/mcp-command-controller.ts",
+				"packages/coding-agent/src/modes/rpc/rpc-mode.ts"
+			],
+			"verification": [
+				"bun --cwd=packages/coding-agent test test/scient/codex-plugins.test.ts test/scient/codex-plugins-oauth.test.ts test/scient/mcp-host-command.test.ts"
+			]
+		},
+		"SA-HINT-STORE": {
+			"status": "upstreamed",
+			"contract": "Concurrent first opens of the skill hint cache serialize WAL initialization so neither session loses its cache to SQLITE_BUSY. This backports Oh My Pi commit 6756add71f5e93755993ecf6bfb89694d83c2626. Drop the hook when aligning to 19.2.1 or later.",
+			"disposition": "Oh My Pi v19.2.1 carries 6756add71f5e, serializing SQLite WAL initialization and improving the concurrent child-process test."
+		},
+		"SA-DAEMON-OPEN-LEASE": {
+			"status": "upstreamed",
+			"contract": "A daemon client whose connection closes while its open is still waiting for the unit to be created (its own creation or another client's) does not leave the unit pinned: the lease taken after disconnected() already ran is dropped as disconnected() would drop it, with the reconnect grace and the module's released() hook, and the closed connection keeps no lease record. Offered to Oh My Pi as can1357/oh-my-pi#20263. At the next alignment, retire this contract as upstreamed if Oh My Pi merged that fix, or replace it with Oh My Pi's own fix if it fixed this differently.",
+			"disposition": "Oh My Pi v19.2.1 carries 758714ee5618 from PR #20263. It releases acquisitions that complete after a client has closed."
+		},
+		"SA-LSP-ACQUIRE-DISCONNECT": {
+			"status": "upstreamed",
+			"contract": "A client that disconnects while an LSP acquire resolves its working directory leaves the first free instance key available for the next client. Offered to Oh My Pi as https://github.com/can1357/oh-my-pi/pull/20277. At the next alignment, retire this contract as upstreamed if Oh My Pi merged the fix, or replace it with Oh My Pi's own fix if it fixed this differently.",
+			"disposition": "Oh My Pi v19.2.1 carries 094eec3c64 from PR #20277. A closed connection releases a tentative acquisition and the next client can take the free key."
+		},
+		"SA-DAEMON-REJOIN": {
+			"status": "upstreamed",
+			"contract": "Oh My Pi's daemon test \"a client reconnecting within the grace adopts the same process\" reopens the unit only after describe shows the daemon dropped the closed connection's lease, as the grace test above it waits. The harness's close() settles when the client socket closes, before the daemon handles the close, so the open could be counted beside the stale lease (leases 2), which failed Scient's main on 2026-11-22. Test-only; the daemon's connection-bound lease accounting is unchanged. This inherited flake needs an upstream fix.",
+			"disposition": "Oh My Pi 19.4.0 carries 112c5ec5be and incorporates the wait for the daemon to drop the reconnecting lease into its consolidated lifecycle test."
+		},
+		"SA-SESSION-CONTINUATION-TIE": {
+			"status": "upstreamed",
+			"contract": "A continued transcript wins over its parent when their last turns share a millisecond. Backported from Oh My Pi e84479c766 for 19.4.0.",
+			"disposition": "Oh My Pi v19.4.2 carries e84479c766: the continuation picker keeps a copy whose last turn ties its parent's."
+		},
+		"SA-ACP-BOOTSTRAP-CLOSE": {
+			"status": "upstreamed",
+			"contract": "The session-start updates an ACP agent sends 50 ms after a new session are dropped with a warning when the client has already closed the transport. Added for 19.4.2.",
+			"disposition": "Oh My Pi v19.4.3 carries 72f7778e11: the bootstrap update call catches and logs the failed write."
+		},
+		"SA-VISION-REQUEST-ORDER": {
+			"status": "active",
+			"contract": "Preserve newest-first dispatch for batched image descriptions despite asynchronous image writes and cache reads. Keep concurrent responses, and let an image that needs no request release its slot. Remove when Oh My Pi guarantees the dispatch order.",
+			"owned": [
+				"packages/coding-agent/src/scient/vision-request-order.ts",
+				"packages/coding-agent/test/scient/vision-request-order.test.ts"
+			],
+			"upstream": ["packages/coding-agent/src/utils/image-vision-fallback.ts"],
+			"verification": [
+				"bun test packages/coding-agent/test/scient/vision-request-order.test.ts packages/coding-agent/test/utils/image-vision-fallback.test.ts"
+			]
+		},
+		"SA-RELAY-BLANK-FRAME": {
+			"status": "active",
+			"contract": "When Chrome still refuses to drive a tab, retry the blank srcdoc navigation once if the replacement document has not committed and the parent can observe a same-origin replacement. Skip the retry for opaque parents and frames sandboxed without allow-same-origin. Preserve nonblank srcdoc and report the iframe once.",
+			"owned": ["packages/coding-agent/test/scient/browser-relay-blank-frame.test.ts"],
+			"upstream": ["packages/browser-relay/CHANGELOG.md", "packages/browser-relay/extension/foreign-frames.ts"],
+			"verification": [
+				"bun --cwd=packages/coding-agent test test/scient/browser-relay-blank-frame.test.ts",
+				"bun --cwd=packages/coding-agent test test/tools/browser-relay-tab-isolation.test.ts"
+			]
+		},
+		"SA-RELAY-SAVE-CARD-TEST": {
+			"status": "upstreamed",
+			"contract": "Backport Oh My Pi 8398711e64 (not in a release yet) to the synthetic relay save-card test: poll the frame list instead of waiting on frame events, because Puppeteer waitForFrame re-checks only on an attach or navigation, and name the frame URLs on timeout. Remove when Oh My Pi ships it. The earlier fixture correction, 78610b4948, is in 19.4.4 already.",
+			"disposition": "Oh My Pi v19.4.5 carries 8398711e64, the frame-list polling and timeout URLs this backport carried. Retired with the 19.4.8 alignment."
+		},
+		"SA-NATIVE-CACHE-RECLAIM": {
+			"status": "upstreamed",
+			"contract": "On Linux, a process whose memory map the agent cannot read never counts as holding a native addon cache, whoever owns it, so idle caches are reclaimed on hosts running systemd --user (desktops, WSL, GitHub-hosted runners). Backported from Oh My Pi 843f973b6d for 19.4.4.",
+			"disposition": "Oh My Pi v19.4.5 carries 843f973b6d: an unreadable memory map no longer counts as holding a cache. Retired with the 19.4.8 alignment."
+		}
+	}
+}
