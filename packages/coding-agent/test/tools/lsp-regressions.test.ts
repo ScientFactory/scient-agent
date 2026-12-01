@@ -411,7 +411,7 @@ function diag(message: string, line = 0, severity: Diagnostic["severity"] = 1): 
 }
 
 /**
- * `loadConfig` walks the user config directories (~/.omp/agent, ~/.pi/agent,
+ * `loadConfig` walks the user config directories (~/.scient-agent/agent, ~/.pi/agent,
  * ~/.claude), which resolve from os.homedir(). A developer with a real
  * lsp.json there flips loadConfig off its auto-detect path onto the override
  * path, where their rootMarkers replace the packaged ones — so these tests
@@ -527,8 +527,13 @@ describe("lsp regressions", () => {
 	});
 
 	it("uses a custom server languageId for disk and in-memory document opens", async () => {
-		const server = { command: process.execPath, fileTypes: [".gd"], languageId: "gdscript", rootMarkers: [".omp"] };
-		await Bun.write(path.join(cwd, ".omp", "lsp.json"), JSON.stringify({ servers: { "fake-gd": server } }));
+		const server = {
+			command: process.execPath,
+			fileTypes: [".gd"],
+			languageId: "gdscript",
+			rootMarkers: [".scient-agent"],
+		};
+		await Bun.write(path.join(cwd, ".scient-agent", "lsp.json"), JSON.stringify({ servers: { "fake-gd": server } }));
 		const filePath = path.join(cwd, "foo.gd");
 		const unsavedPath = path.join(cwd, "unsaved.gd");
 		await Bun.write(filePath, "extends Node\n");
@@ -3100,7 +3105,7 @@ describe("lsp regressions", () => {
 	});
 
 	it("reload invalidates the per-cwd config cache so a newly written lsp.json is observed (#3546)", async () => {
-		// `getConfig` caches the first `loadConfig` per cwd; creating `.omp/lsp.json` afterwards left the tool
+		// `getConfig` caches the first `loadConfig` per cwd; creating `.scient-agent/lsp.json` afterwards left the tool
 		// stuck on "No language servers configured". Both `reload *` and a bare `reload` must re-read config.
 		const server = { ...FAKE_TS, resolvedCommand: "/bin/true" };
 		const loadConfigSpy = vi.spyOn(lspConfig, "loadConfig").mockImplementation((): LspConfig => ({

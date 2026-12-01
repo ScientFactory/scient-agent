@@ -235,11 +235,14 @@ describe("KeybindingsManager.create", () => {
 	});
 
 	it("merges default user keybindings when create uses the active profile with no arguments (#4867)", async () => {
-		const saved = ["PI_CONFIG_DIR", "PI_CODING_AGENT_DIR", "OMP_PROFILE", "PI_PROFILE"].map(
-			name => [name, process.env[name]] as const,
-		);
+		const saved = [
+			"SCIENT_AGENT_CONFIG_DIR",
+			"SCIENT_AGENT_DIR",
+			"SCIENT_AGENT_PROFILE",
+			"SCIENT_AGENT_PROFILE_FALLBACK",
+		].map(name => [name, process.env[name]] as const);
 		try {
-			process.env.PI_CONFIG_DIR = path.relative(os.homedir(), tempDir);
+			process.env.SCIENT_AGENT_CONFIG_DIR = path.relative(os.homedir(), tempDir);
 			__resetDirsFromEnvForTests();
 			const activeProfile = path.join(getProfileRootDir("work"), "agent");
 			await writeKeybindingsYaml(path.join(getProfileRootDir(undefined), "agent"), {

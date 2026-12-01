@@ -366,10 +366,10 @@ describe("autoresearch slash command", () => {
 	let dbDir: TempDir;
 	beforeEach(() => {
 		dbDir = TempDir.createSync("@pi-autoresearch-cmd-");
-		process.env.OMP_AUTORESEARCH_DB_DIR = dbDir.path();
+		process.env.SCIENT_AGENT_AUTORESEARCH_DB_DIR = dbDir.path();
 	});
 	afterEach(() => {
-		delete process.env.OMP_AUTORESEARCH_DB_DIR;
+		delete process.env.SCIENT_AGENT_AUTORESEARCH_DB_DIR;
 		closeAllAutoresearchStorages();
 		dbDir.removeSync();
 	});

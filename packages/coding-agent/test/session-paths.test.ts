@@ -187,8 +187,8 @@ describe("custom session-file registry", () => {
 		const agentDir = useAgentDir();
 		const cwd = makeTempDir("omp-cwd-");
 		// A relative extensionless --session path registers the exact file, not its parent.
-		writeTerminalBreadcrumb(cwd, path.join(".omp-sessions", "work"));
-		const expectedFile = path.join(cwd, ".omp-sessions", "work");
+		writeTerminalBreadcrumb(cwd, path.join(".scient-agent-sessions", "work"));
+		const expectedFile = path.join(cwd, ".scient-agent-sessions", "work");
 		expect(readText(markerFor(expectedFile))).toBe(expectedFile);
 
 		// The root glob scan covers managed JSONL but skips dot entries, so those must register.

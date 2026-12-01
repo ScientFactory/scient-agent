@@ -7,7 +7,7 @@ import { getConfigRootDir, setAgentDir, TempDir } from "@oh-my-pi/pi-utils";
 
 /** Points the agent dir at a fresh temp dir for each test; returns its path getter. */
 export function useTempAgentDir(prefix: string): () => string {
-	const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+	const originalAgentDir = process.env.SCIENT_AGENT_DIR;
 	let dir: TempDir | undefined;
 	beforeEach(() => {
 		resetSettingsForTest();
@@ -22,7 +22,7 @@ export function useTempAgentDir(prefix: string): () => string {
 			setAgentDir(originalAgentDir);
 		} else {
 			setAgentDir(path.join(getConfigRootDir(), "agent"));
-			delete process.env.PI_CODING_AGENT_DIR;
+			delete process.env.SCIENT_AGENT_DIR;
 		}
 		await dir?.remove().catch(() => {});
 		dir = undefined;

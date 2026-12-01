@@ -28,7 +28,7 @@ describe("/extensions tool rows", () => {
 	it("joins live tools by source file without re-resolving paths as the selection moves", () => {
 		const root = fs.mkdtempSync(path.join(os.tmpdir(), "omp-ext-tool-join-"));
 		try {
-			const toolsDir = path.join(root, "real", ".omp", "tools");
+			const toolsDir = path.join(root, "real", ".scient-agent", "tools");
 			fs.mkdirSync(toolsDir, { recursive: true });
 			const linked = path.join(root, "linked");
 			fs.symlinkSync(path.join(root, "real"), linked, "junction");
@@ -39,7 +39,7 @@ describe("/extensions tool rows", () => {
 				["a", "b", "c"].map(suffix => ({
 					name: `tool${i}_${suffix}`,
 					source: "extension" as const,
-					sourcePath: path.join(linked, ".omp", "tools", path.basename(file)),
+					sourcePath: path.join(linked, ".scient-agent", "tools", path.basename(file)),
 				})),
 			);
 			const model = new ExtensionListModel(files.map(toolExt), {

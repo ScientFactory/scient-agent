@@ -26,15 +26,15 @@ let originalEnv: string | undefined;
 
 beforeEach(async () => {
 	tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "gh-forge-index-"));
-	originalEnv = process.env.OMP_GITHUB_CACHE_DB;
-	process.env.OMP_GITHUB_CACHE_DB = path.join(tempDir, "github-cache.db");
+	originalEnv = process.env.SCIENT_AGENT_GITHUB_CACHE_DB;
+	process.env.SCIENT_AGENT_GITHUB_CACHE_DB = path.join(tempDir, "github-cache.db");
 	resetCacheForTests();
 });
 
 afterEach(async () => {
 	resetCacheForTests();
-	if (originalEnv === undefined) delete process.env.OMP_GITHUB_CACHE_DB;
-	else process.env.OMP_GITHUB_CACHE_DB = originalEnv;
+	if (originalEnv === undefined) delete process.env.SCIENT_AGENT_GITHUB_CACHE_DB;
+	else process.env.SCIENT_AGENT_GITHUB_CACHE_DB = originalEnv;
 	await removeWithRetries(tempDir);
 });
 

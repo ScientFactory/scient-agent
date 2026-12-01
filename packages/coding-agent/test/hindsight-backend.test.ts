@@ -340,9 +340,9 @@ describe("hindsightBackend live bank routing (#1902)", () => {
 		{
 			name: "bankId changes",
 			key: "hindsight.bankId",
-			from: "omp",
+			from: "scient-agent",
 			to: "Minigames",
-			before: "omp",
+			before: "scient-agent",
 			after: "Minigames",
 		},
 		{
@@ -350,15 +350,15 @@ describe("hindsightBackend live bank routing (#1902)", () => {
 			key: "hindsight.scoping",
 			from: "global",
 			to: "per-project",
-			before: "omp",
-			after: "omp-proj",
+			before: "scient-agent",
+			after: "scient-agent-proj",
 		},
 		{
 			name: "bankId is rewritten unchanged",
 			key: "hindsight.bankId",
-			from: "omp",
-			to: "omp",
-			before: "omp",
+			from: "scient-agent",
+			to: "scient-agent",
+			before: "scient-agent",
 			after: undefined,
 		},
 	] as const)(
@@ -409,14 +409,14 @@ describe("hindsightBackend live bank routing (#1902)", () => {
 			bankId: "Minigames",
 			cwd: "/work/_NEW_XenGameKit",
 			before: "Minigames-_new_xengamekit",
-			after: "omp-_new_xengamekit",
+			after: "scient-agent-_new_xengamekit",
 		},
 		{
 			scoping: "global",
 			bankId: "Minigames-_NEW_XenGameKit",
 			cwd: "/tmp",
 			before: "Minigames-_NEW_XenGameKit",
-			after: "omp",
+			after: "scient-agent",
 		},
 	])(
 		"routes future retains to the default bank when bankId is reset to blank ($scoping)",
@@ -443,7 +443,7 @@ describe("hindsightBackend live bank routing (#1902)", () => {
 	it("coalesces synchronous routing edits so rebuilt states do not leak agent listeners", async () => {
 		const retainSpy = vi.spyOn(HindsightApi.prototype, "retain").mockResolvedValue({} as never);
 		const settings = hsSettings({ "hindsight.retainEveryNTurns": 1 });
-		cfgHindsightBankId.set(settings, "omp");
+		cfgHindsightBankId.set(settings, "scient-agent");
 		cfgHindsightScoping.set(settings, "global");
 		const session = await startSession(settings, {
 			sessionId: "s-coalesce",
@@ -504,14 +504,14 @@ describe("hindsightBackend cwd rebind", () => {
 		cfgHindsightScoping.set(settings, "per-project");
 		const deps = { sessionId: "s-cwd-move", cwd: "/work/source" };
 		const session = await startSession(settings, deps);
-		expect(state(session).bankId).toBe("omp-source");
+		expect(state(session).bankId).toBe("scient-agent-source");
 
 		deps.cwd = "/work/destination";
 		await rebindMemoryBackendForCwd(session as never, hindsightRan);
 		// No extra yield after rebind: the next retain must already use the destination.
-		expect(state(session).bankId).toBe("omp-destination");
+		expect(state(session).bankId).toBe("scient-agent-destination");
 		await retainAndFlush(session, "fact from the destination project");
-		expect(retainBatchSpy.mock.calls.map(call => call[0])).toEqual(["omp-destination"]);
+		expect(retainBatchSpy.mock.calls.map(call => call[0])).toEqual(["scient-agent-destination"]);
 	});
 
 	it.each([
@@ -619,7 +619,9 @@ describe("hindsightBackend cwd rebind", () => {
 
 it("delivers a queued retain even when the session pointer clears before the flush (#1902)", async () => {
 	const retainBatchSpy = stubRetainBatch();
-	const session = await startSession(hsSettings({ "hindsight.bankId": "omp" }), { sessionId: "s-dispose-flush" });
+	const session = await startSession(hsSettings({ "hindsight.bankId": "scient-agent" }), {
+		sessionId: "s-dispose-flush",
+	});
 	const st = state(session);
 	await st.enqueueRetain("call-durable", [{ content: "durable fact", context: "test context" }]);
 
@@ -629,7 +631,7 @@ it("delivers a queued retain even when the session pointer clears before the flu
 
 	expect(retainBatchSpy).toHaveBeenCalledTimes(1);
 	const [bankId, items] = retainBatchSpy.mock.calls[0];
-	expect(bankId).toBe("omp");
+	expect(bankId).toBe("scient-agent");
 	expect(items).toHaveLength(1);
 	expect(items[0].content).toBe("durable fact");
 	expect(items[0].timestamp).toBeInstanceOf(Date);

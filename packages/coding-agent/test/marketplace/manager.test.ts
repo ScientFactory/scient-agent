@@ -101,7 +101,7 @@ describe("MarketplaceManager", () => {
 
 	beforeEach(() => {
 		root = fs.mkdtempSync(path.join(os.tmpdir(), "omp-mgr-test-"));
-		// Distinct project runtime root, mirroring production (~/.omp/plugins vs <project>/.omp/plugins).
+		// Distinct project runtime root, mirroring production (~/.scient-agent/plugins vs <project>/.scient-agent/plugins).
 		manager = createManager(root, path.join(root, "project", "installed_plugins.json"));
 		mkt = writeMarketplace(path.join(root, "mkt"), "test-marketplace", [{ name: "hello-plugin" }], {
 			"plugins/hello-plugin/.claude-plugin/plugin.json": { name: "hello-plugin", version: "1.0.0" },
@@ -198,7 +198,7 @@ describe("MarketplaceManager", () => {
 		fs.mkdirSync(cwd);
 		spyOn(os, "homedir").mockReturnValue(fakeHome);
 		const added = await addHello();
-		const catalog = "~/.omp/plugins/cache/marketplaces/test-marketplace/marketplace.json";
+		const catalog = "~/.scient-agent/plugins/cache/marketplaces/test-marketplace/marketplace.json";
 		const registryPath = path.join(root, "marketplaces.json");
 		const registry = await readMarketplacesRegistry(registryPath);
 		await writeMarketplacesRegistry(registryPath, {
@@ -428,7 +428,7 @@ describe("MarketplaceManager", () => {
 
 	it("exposes a user-scope install to the runtime loader but not to OMP extension roots", async () => {
 		const home = path.join(root, "home");
-		const pluginsDir = path.join(home, ".omp", "plugins");
+		const pluginsDir = path.join(home, ".scient-agent", "plugins");
 		const homeManager = createManager(pluginsDir);
 		await homeManager.addMarketplace(mkt);
 		await homeManager.installPlugin("hello-plugin", "test-marketplace");
@@ -448,9 +448,9 @@ describe("MarketplaceManager", () => {
 
 	it("exposes a project-scope install to the runtime loader from the project's own plugins root", async () => {
 		const home = path.join(root, "home");
-		const userPlugins = path.join(home, ".omp", "plugins");
+		const userPlugins = path.join(home, ".scient-agent", "plugins");
 		const anchor = path.join(root, "anchor");
-		const projectPlugins = path.join(anchor, ".omp", "plugins");
+		const projectPlugins = path.join(anchor, ".scient-agent", "plugins");
 		fs.mkdirSync(projectPlugins, { recursive: true });
 		const scoped = createManager(userPlugins, path.join(projectPlugins, "installed_plugins.json"));
 		await scoped.addMarketplace(mkt);

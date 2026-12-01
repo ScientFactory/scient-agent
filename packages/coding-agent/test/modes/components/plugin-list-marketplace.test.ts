@@ -173,11 +173,11 @@ describe("marketplace plugin detail", () => {
 	it("exposes the enable toggle and metadata, with home-relative paths shortened to ~", async () => {
 		noRuntime();
 		const home = os.homedir();
-		const installPath = `${home}/.omp/cache/plugins/plugin@mkt`;
+		const installPath = `${home}/.scient-agent/cache/plugins/plugin@mkt`;
 		const plugin = marketplace("plugin@mkt", { gitCommitSha: "abc1234", enabled: false, installPath });
 		await withPage({ start: { kind: "mkt", plugin } }, async page => {
-			const text = await page.until("~/.omp/cache/plugins/plugin@mkt");
-			for (const shown of ["Enabled", "0.4.2", "abc1234", "user", "~/.omp/cache/plugins/plugin@mkt"]) {
+			const text = await page.until("~/.scient-agent/cache/plugins/plugin@mkt");
+			for (const shown of ["Enabled", "0.4.2", "abc1234", "user", "~/.scient-agent/cache/plugins/plugin@mkt"]) {
 				expect(text).toContain(shown);
 			}
 			expect(text).not.toContain(home);

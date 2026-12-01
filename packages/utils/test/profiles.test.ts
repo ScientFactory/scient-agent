@@ -51,14 +51,14 @@ describe("profile directories", () => {
 	beforeEach(async () => {
 		originalAgentDir = getAgentDir();
 		originalProfile = getActiveProfile();
-		hadAgentOverride = process.env.PI_CODING_AGENT_DIR !== undefined;
-		restoreRoots = saveEnv("PI_CONFIG_DIR", ...xdgKeys);
-		restoreProfileEnv = saveEnv("OMP_PROFILE", "PI_PROFILE");
+		hadAgentOverride = process.env.SCIENT_AGENT_DIR !== undefined;
+		restoreRoots = saveEnv("SCIENT_AGENT_CONFIG_DIR", ...xdgKeys);
+		restoreProfileEnv = saveEnv("SCIENT_AGENT_PROFILE", "SCIENT_AGENT_PROFILE_FALLBACK");
 		tempRoot = path.join(os.tmpdir(), "pi-utils-profiles", Snowflake.next());
-		configDir = `.omp-profile-test-${Snowflake.next()}`;
+		configDir = `.scient-agent-profile-test-${Snowflake.next()}`;
 		await fs.mkdir(tempRoot, { recursive: true });
-		process.env.PI_CONFIG_DIR = configDir;
-		for (const key of [...xdgKeys, "PI_CODING_AGENT_DIR"]) delete process.env[key];
+		process.env.SCIENT_AGENT_CONFIG_DIR = configDir;
+		for (const key of [...xdgKeys, "SCIENT_AGENT_DIR"]) delete process.env[key];
 		// Other suites can mutate the pre-profile snapshot via setAgentDir.
 		__resetProfileSnapshotForTests();
 	});
@@ -104,7 +104,7 @@ describe("profile directories", () => {
 	it("keeps XDG-backed named profile state under profile-specific roots", async () => {
 		if (process.platform === "win32") return;
 
-		const roots = setupXdg().map(dir => path.join(dir, "omp", "profiles", "work"));
+		const roots = setupXdg().map(dir => path.join(dir, "scient-agent", "profiles", "work"));
 		await Promise.all(roots.map(dir => fs.mkdir(dir, { recursive: true })));
 		const [data, state] = roots;
 
@@ -124,18 +124,18 @@ describe("profile directories", () => {
 		expect(firstAgentDir).toBe(path.join(os.homedir(), configDir, "profiles", "work", "agent"));
 
 		// Migrating default-profile data must not move a named profile.
-		await Promise.all(roots.map(dir => fs.mkdir(path.join(dir, "omp"), { recursive: true })));
+		await Promise.all(roots.map(dir => fs.mkdir(path.join(dir, "scient-agent"), { recursive: true })));
 
 		setProfile(undefined);
 		setProfile("work");
 		expect(getAgentDir()).toBe(firstAgentDir);
 	});
 
-	it("restores the pre-profile PI_CODING_AGENT_DIR override on reset", () => {
+	it("restores the pre-profile SCIENT_AGENT_DIR override on reset", () => {
 		const customAgentDir = path.join(tempRoot, "custom-agent");
 		setAgentDir(customAgentDir);
 		expect(getAgentDir()).toBe(customAgentDir);
-		expect(process.env.PI_CODING_AGENT_DIR).toBe(customAgentDir);
+		expect(process.env.SCIENT_AGENT_DIR).toBe(customAgentDir);
 
 		setProfile("work");
 		expect(getActiveProfile()).toBe("work");
@@ -144,17 +144,17 @@ describe("profile directories", () => {
 		setProfile(undefined);
 		expect(getActiveProfile()).toBeUndefined();
 		// Critical: reset must restore the user's override, not delete it.
-		expect(process.env.PI_CODING_AGENT_DIR).toBe(customAgentDir);
+		expect(process.env.SCIENT_AGENT_DIR).toBe(customAgentDir);
 		expect(getAgentDir()).toBe(customAgentDir);
 	});
 
-	it("clears PI_CODING_AGENT_DIR on reset when nothing was set originally", () => {
-		delete process.env.PI_CODING_AGENT_DIR;
+	it("clears SCIENT_AGENT_DIR on reset when nothing was set originally", () => {
+		delete process.env.SCIENT_AGENT_DIR;
 		// Force a baseline snapshot of "no override" via setProfile so a stale
 		// module-load snapshot from a previous test cannot leak in.
 		setProfile("work");
 		setProfile(undefined);
-		expect(process.env.PI_CODING_AGENT_DIR).toBeUndefined();
+		expect(process.env.SCIENT_AGENT_DIR).toBeUndefined();
 	});
 
 	it("does not restore a profile-derived agent dir as the default baseline", () => {
@@ -162,13 +162,13 @@ describe("profile directories", () => {
 		setProfile("work");
 		const workAgentDir = path.join(os.homedir(), configDir, "profiles", "work", "agent");
 		expect(getAgentDir()).toBe(workAgentDir);
-		expect(process.env.PI_CODING_AGENT_DIR).toBe(workAgentDir);
+		expect(process.env.SCIENT_AGENT_DIR).toBe(workAgentDir);
 
 		__resetProfileSnapshotForTests();
 
 		setProfile(undefined);
 		expect(getActiveProfile()).toBeUndefined();
-		expect(process.env.PI_CODING_AGENT_DIR).toBeUndefined();
+		expect(process.env.SCIENT_AGENT_DIR).toBeUndefined();
 		expect(getAgentDir()).toBe(path.join(os.homedir(), configDir, "agent"));
 	});
 });
@@ -180,7 +180,7 @@ it.each([
 	["   ", "work", undefined],
 	["default", "work", undefined],
 	[undefined, undefined, undefined],
-] as const)("resolves OMP_PROFILE=%j before PI_PROFILE=%j", (primary, legacy, expected) => {
+] as const)("resolves SCIENT_AGENT_PROFILE=%j before SCIENT_AGENT_PROFILE_FALLBACK=%j", (primary, legacy, expected) => {
 	expect(resolveProfileEnv(primary, legacy)).toBe(expected);
 });
 
@@ -235,34 +235,37 @@ describe("dirs module import behavior", () => {
 			declareWorkerHostEntry();
 			process.stdout.write(JSON.stringify([process.env.OMP_WORKER_HOST_PROBE, workerHostEntry() === Bun.main]));
 		`,
-			{ PI_CODING_AGENT_DIR: agentDir, OMP_WORKER_HOST_PROBE: undefined },
+			{ SCIENT_AGENT_DIR: agentDir, OMP_WORKER_HOST_PROBE: undefined },
 		);
 		expect(result).toEqual([null, true]);
 	});
 
-	it.each(["", "default"])("ignores the inherited named profile agent dir for OMP_PROFILE=%j", async ompProfile => {
-		const config = ".omp-default-profile";
-		const result = await probe(
-			root,
-			`
+	it.each(["", "default"])(
+		"ignores the inherited named profile agent dir for SCIENT_AGENT_PROFILE=%j",
+		async ompProfile => {
+			const config = ".scient-agent-default-profile";
+			const result = await probe(
+				root,
+				`
 			import { getActiveProfile, getAgentDir } from ${dirsUrl};
 			process.stdout.write(JSON.stringify([getActiveProfile(), getAgentDir()]));
 		`,
-			{
-				HOME: root,
-				USERPROFILE: root,
-				PI_CONFIG_DIR: config,
-				OMP_PROFILE: ompProfile,
-				PI_PROFILE: "work",
-				PI_CODING_AGENT_DIR: path.join(root, config, "profiles", "work", "agent"),
-			},
-		);
-		expect(result).toEqual([null, path.join(root, config, "agent")]);
-	});
+				{
+					HOME: root,
+					USERPROFILE: root,
+					SCIENT_AGENT_CONFIG_DIR: config,
+					SCIENT_AGENT_PROFILE: ompProfile,
+					SCIENT_AGENT_PROFILE_FALLBACK: "work",
+					SCIENT_AGENT_DIR: path.join(root, config, "profiles", "work", "agent"),
+				},
+			);
+			expect(result).toEqual([null, path.join(root, config, "agent")]);
+		},
+	);
 
 	it("honors XDG dir keys from a profile .env applied after the resolver froze", async () => {
 		if (process.platform === "win32") return;
-		const config = ".omp-env-xdg";
+		const config = ".scient-agent-env-xdg";
 		const xdgState = path.join(root, "xdg-state");
 		const xdgProfile = path.join(xdgState, "omp", "profiles", "work");
 		const agent = path.join(root, config, "profiles", "work", "agent");
@@ -278,10 +281,10 @@ describe("dirs module import behavior", () => {
 		`,
 			{
 				HOME: root,
-				PI_CONFIG_DIR: config,
-				OMP_PROFILE: "work",
-				PI_PROFILE: "work",
-				PI_CODING_AGENT_DIR: undefined,
+				SCIENT_AGENT_CONFIG_DIR: config,
+				SCIENT_AGENT_PROFILE: "work",
+				SCIENT_AGENT_PROFILE_FALLBACK: "work",
+				SCIENT_AGENT_DIR: undefined,
 				XDG_DATA_HOME: undefined,
 				XDG_STATE_HOME: undefined,
 				XDG_CACHE_HOME: undefined,

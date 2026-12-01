@@ -14,7 +14,7 @@ const cliEntry = path.join(import.meta.dir, "..", "src", "cli.ts");
 const ACTIVE_PYTHON_ENV_VARS = ["VIRTUAL_ENV", "CONDA_PREFIX", "CONDA_DEFAULT_ENV"] as const;
 
 async function runSetup(cwd: string, ...setupArgs: string[]) {
-	const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: "1", PI_CODING_AGENT_DIR: path.join(cwd, "agent") };
+	const env: NodeJS.ProcessEnv = { ...process.env, NO_COLOR: "1", SCIENT_AGENT_DIR: path.join(cwd, "agent") };
 	for (const name of ACTIVE_PYTHON_ENV_VARS) delete env[name];
 	const proc = Bun.spawn([process.execPath, cliEntry, "setup", ...setupArgs], {
 		cwd,
@@ -73,7 +73,7 @@ describe("omp setup", () => {
 
 	posixIt("python probes the project-configured interpreter instead of the PATH interpreter", async () => {
 		const interpreter = await stubPython(path.join(cwd, "configured-python"), 0);
-		await Bun.write(path.join(cwd, ".omp", "config.yml"), `python:\n  interpreter: ${interpreter}\n`);
+		await Bun.write(path.join(cwd, ".scient-agent", "config.yml"), `python:\n  interpreter: ${interpreter}\n`);
 		const result = await runSetup(cwd, "python", "--json");
 		expect(result.error).toBe("");
 		expect(result.exitCode).toBe(0);

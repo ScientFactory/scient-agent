@@ -43,7 +43,7 @@ function textOf(result: { content: Array<{ type: string; text?: string }> }): st
 
 describe.skipIf(!SSH_OK)("ssh:// handler against a real localhost ssh", () => {
 	const handler = new SshProtocolHandler();
-	const TMP = `/tmp/omp-ssh-e2e-${process.pid}`;
+	const TMP = `/tmp/scient-agent-ssh-e2e-${process.pid}`;
 	const url = (file: string) => parseInternalUrl(`ssh://localhost${TMP}/${file}`);
 	const read = async (file: string) => (await handler.resolve(url(file))).content;
 
@@ -130,7 +130,7 @@ describe.skipIf(!SSH_OK)("ssh:// handler against a real localhost ssh", () => {
 });
 
 describe.skipIf(!SSH_OK)("ssh:// through the real read/grep/write tools (localhost)", () => {
-	const TMP = `/tmp/omp-ssh-tools-e2e-${process.pid}`;
+	const TMP = `/tmp/scient-agent-ssh-tools-e2e-${process.pid}`;
 	const session: ToolSession = {
 		cwd: os.tmpdir(),
 		hasUI: false,

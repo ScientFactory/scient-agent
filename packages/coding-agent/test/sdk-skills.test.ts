@@ -63,7 +63,7 @@ describe("createAgentSession skills option", () => {
 
 	beforeEach(() => {
 		tempDir = path.join(os.tmpdir(), `pi-sdk-test-${Date.now()}-${Math.random().toString(36).slice(2)}`);
-		const projectSkills = path.join(tempDir, ".omp", "skills");
+		const projectSkills = path.join(tempDir, ".scient-agent", "skills");
 		writeSkill(path.join(projectSkills, "test-skill"), "test-skill");
 		const externalSkillDir = path.join(tempDir, "external-symlinked-skill");
 		writeSkill(externalSkillDir, "symlinked-skill");
@@ -71,7 +71,7 @@ describe("createAgentSession skills option", () => {
 		originalHome = process.env.HOME;
 		tempHomeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-sdk-home-"));
 		process.env.HOME = tempHomeDir;
-		fs.mkdirSync(path.join(tempHomeDir, ".omp", "agent", "skills"), { recursive: true });
+		fs.mkdirSync(path.join(tempHomeDir, ".scient-agent", "agent", "skills"), { recursive: true });
 	});
 
 	// Every session binds process state (discovery toggles, effects, the shared-LSP mode) until disposed.
@@ -94,7 +94,7 @@ describe("createAgentSession skills option", () => {
 	/** Points the process agent dir at the temp home, as managed skills write there. */
 	function useHomeAgentDir(): string {
 		previousAgentDir = getAgentDir();
-		const agentDir = path.join(tempHomeDir, ".omp", "agent");
+		const agentDir = path.join(tempHomeDir, ".scient-agent", "agent");
 		setAgentDir(agentDir);
 		return agentDir;
 	}
@@ -109,7 +109,7 @@ describe("createAgentSession skills option", () => {
 	});
 
 	it("discovers project and symlinked skills even when the user skills directory is missing", async () => {
-		const userAgentDir = path.join(tempHomeDir, ".omp", "agent");
+		const userAgentDir = path.join(tempHomeDir, ".scient-agent", "agent");
 		removeSyncWithRetries(path.join(userAgentDir, "skills"));
 		fs.writeFileSync(path.join(userAgentDir, "placeholder.txt"), "placeholder");
 
@@ -121,7 +121,7 @@ describe("createAgentSession skills option", () => {
 	it("SDK invocation root scope isolates disabled discovery and merges normal discovery", async () => {
 		const explicitPackage = path.join(tempDir, "sdk-explicit-extension");
 		const settingsPackage = path.join(tempDir, "sdk-settings-extension");
-		const pluginsDir = path.join(tempHomeDir, ".omp", "plugins");
+		const pluginsDir = path.join(tempHomeDir, ".scient-agent", "plugins");
 		createExtensionSkill(explicitPackage, "sdk-explicit-skill");
 		createExtensionSkill(settingsPackage, "sdk-settings-skill");
 		createExtensionSkill(path.join(pluginsDir, "node_modules", "sdk-installed-extension"), "sdk-installed-skill");
@@ -158,7 +158,7 @@ describe("createAgentSession skills option", () => {
 
 	it("refreshSkills reloads project skills on an existing session", async () => {
 		const session = await createSession();
-		const runtimeSkillDir = path.join(tempDir, ".omp", "skills", "runtime-added-skill");
+		const runtimeSkillDir = path.join(tempDir, ".scient-agent", "skills", "runtime-added-skill");
 		writeSkill(runtimeSkillDir, "runtime-added-skill");
 		expect(hasSkill(session.skills, "runtime-added-skill")).toBe(false);
 

@@ -11,7 +11,7 @@ import { getConfigRootDir, removeSyncWithRetries, setAgentDir } from "@oh-my-pi/
 
 /** Points the agent dir at a fresh temp dir (with a `project` cwd inside) for each test, then restores it. */
 export function useTempAgentDir(prefix: string): { dir: string; cwd: string } {
-	const original = process.env.PI_CODING_AGENT_DIR;
+	const original = process.env.SCIENT_AGENT_DIR;
 	const dirs = { dir: "", cwd: "" };
 	beforeEach(() => {
 		closeSessionIndex();
@@ -28,7 +28,7 @@ export function useTempAgentDir(prefix: string): { dir: string; cwd: string } {
 			setAgentDir(original);
 		} else {
 			setAgentDir(path.join(getConfigRootDir(), "agent"));
-			delete process.env.PI_CODING_AGENT_DIR;
+			delete process.env.SCIENT_AGENT_DIR;
 		}
 		removeSyncWithRetries(dirs.dir);
 	});

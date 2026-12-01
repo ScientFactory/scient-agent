@@ -10,7 +10,7 @@ async function runCliProcess(args: string[], env: Record<string, string>) {
 	const proc = Bun.spawn([process.execPath, cliEntry, ...args], {
 		stdout: "pipe",
 		stderr: "pipe",
-		env: { ...process.env, NO_COLOR: "1", PI_CODING_AGENT_DIR: agentDir(), ...env },
+		env: { ...process.env, NO_COLOR: "1", SCIENT_AGENT_DIR: agentDir(), ...env },
 	});
 	const [exitCode, output, error] = await Promise.all([
 		proc.exited,
@@ -64,8 +64,8 @@ describe("config CLI schema coverage", () => {
 	it("reports the value written to config.yml and the layer that still overrides it", async () => {
 		const overlayPath = path.join(agentDir(), "overlay.yml");
 		await Bun.write(overlayPath, "compaction:\n  enabled: false\n");
-		const previousConfigFiles = process.env.PI_CONFIG_FILES;
-		process.env.PI_CONFIG_FILES = overlayPath;
+		const previousConfigFiles = process.env.SCIENT_AGENT_CONFIG_FILES;
+		process.env.SCIENT_AGENT_CONFIG_FILES = overlayPath;
 		try {
 			expect(await runConfigJson({ action: "set", key: "compaction.enabled", value: "true", flags: {} })).toEqual({
 				key: "compaction.enabled",
@@ -73,18 +73,18 @@ describe("config CLI schema coverage", () => {
 				overriddenBy: "overlay",
 			});
 		} finally {
-			if (previousConfigFiles === undefined) delete process.env.PI_CONFIG_FILES;
-			else process.env.PI_CONFIG_FILES = previousConfigFiles;
+			if (previousConfigFiles === undefined) delete process.env.SCIENT_AGENT_CONFIG_FILES;
+			else process.env.SCIENT_AGENT_CONFIG_FILES = previousConfigFiles;
 		}
 	});
 
-	it("loads PI_CONFIG_FILES overlays in path-list order", async () => {
+	it("loads SCIENT_AGENT_CONFIG_FILES overlays in path-list order", async () => {
 		const overlays = ["high", "max"].map(level => path.join(agentDir(), `${level}-overlay.yml`));
 		await Promise.all(
 			overlays.map(file => Bun.write(file, `defaultThinkingLevel: ${path.basename(file, "-overlay.yml")}\n`)),
 		);
 		const { exitCode, output, error } = await runCliProcess(["config", "get", "defaultThinkingLevel", "--json"], {
-			PI_CONFIG_FILES: overlays.join(path.delimiter),
+			SCIENT_AGENT_CONFIG_FILES: overlays.join(path.delimiter),
 		});
 		expect([exitCode, error]).toEqual([0, ""]);
 		expect(JSON.parse(output)).toMatchObject({ key: "defaultThinkingLevel", value: "max", type: "enum" });
@@ -97,7 +97,7 @@ describe("config list --scope", () => {
 	const writeConfigs = (global: string, project = "defaultThinkingLevel: high\n") =>
 		Promise.all([
 			Bun.write(path.join(agentDir(), "config.yml"), global),
-			Bun.write(path.join(projectDir.path(), ".omp", "config.yml"), project),
+			Bun.write(path.join(projectDir.path(), ".scient-agent", "config.yml"), project),
 		]);
 	const listLayer = (scope: "global" | "project") =>
 		runConfigJson<Record<string, Record<string, unknown>>>({ action: "list", flags: { scope } });

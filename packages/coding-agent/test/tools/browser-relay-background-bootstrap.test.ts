@@ -60,7 +60,9 @@ const EXTENSION_ID = "a".repeat(32);
 
 it("links the native host with its extension id, says hello only once linked, and advertises its capabilities", () => {
 	const { linkRequests, postedBeforeLinked, sent } = runProbe({ downloads: true });
-	expect(linkRequests).toEqual([{ host: "sh.omp.browser", first: { t: "link", extensionId: EXTENSION_ID } }]);
+	expect(linkRequests).toEqual([
+		{ host: "com.scientfactory.agent.browser", first: { t: "link", extensionId: EXTENSION_ID } },
+	]);
 	expect(postedBeforeLinked).toEqual([{ t: "link", extensionId: EXTENSION_ID }]);
 	expect(sent[0]).toMatchObject({ t: "hello", downloadsProtocol: 1, overlayProtocol: 1, panelProtocol: 1 });
 });

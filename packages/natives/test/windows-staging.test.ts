@@ -36,7 +36,7 @@ describe("windows native addon staging", () => {
 	});
 
 	it("probes staged candidates first, then the leaf package, then core nativeDir, never user data", () => {
-		const versionedDir = "C:\\Users\\Admin\\.omp\\natives\\15.0.1";
+		const versionedDir = "C:\\Users\\Admin\\.scient-agent\\natives\\15.0.1";
 		const userDataDir = "C:\\Users\\Admin\\AppData\\Local\\omp";
 		const leafPackageDir = "C:\\Users\\Admin\\node_modules\\@oh-my-pi\\pi-natives-win32-x64";
 		const resolve = (leaf?: string) =>

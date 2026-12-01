@@ -376,7 +376,7 @@ describe("settings registry", () => {
 			// Only path-scoped global entries: the built-in interceptor rules must survive the merge.
 			bashInterceptor: { patterns: [{ path: box.cwd, patterns: [scopedRule] }] },
 		});
-		await writeYaml(path.join(box.cwd, ".omp", "config.yml"), {
+		await writeYaml(path.join(box.cwd, ".scient-agent", "config.yml"), {
 			bash: { patterns: [rule("make build*", "allow")] },
 			bashInterceptor: { patterns: [projectRule] },
 		});

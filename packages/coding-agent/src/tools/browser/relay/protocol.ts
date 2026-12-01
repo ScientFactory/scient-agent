@@ -114,7 +114,7 @@ export interface PanelCollabHost {
 export const OVERLAY_PROTOCOL_VERSION = 1;
 
 /** Tag of the overlay's host element, the only node it adds to a page; click delivery checks ignore its mutations. */
-export const OVERLAY_HOST_TAG = "omp-overlay";
+export const OVERLAY_HOST_TAG = "scient-agent-overlay";
 
 /** Hello capability of an extension whose side panel sends {@link PanelCall}s. */
 export const PANEL_PROTOCOL_VERSION = 1;
@@ -255,7 +255,7 @@ export type ExtToRelayMessage =
 	| ({ t: "rpcResult" } & RequestResult);
 
 /** Native messaging host name registered by `omp browser-relay install`. */
-export const NATIVE_HOST = "sh.omp.browser";
+export const NATIVE_HOST = "com.scientfactory.agent.browser";
 
 /**
  * Extension → native host. The first message picks the port's purpose: `open` a chat (`omp --mode rpc` in `cwd`,

@@ -1009,7 +1009,7 @@ export const cfgGithubCacheEnabled = register({
 		tab: "tools",
 		group: "GitHub",
 		label: "GitHub View Cache",
-		description: "Cache forge overviews and diffs in ~/.omp/cache/github-cache.db",
+		description: "Cache forge overviews and diffs in ~/.scient-agent/cache/github-cache.db",
 	},
 });
 

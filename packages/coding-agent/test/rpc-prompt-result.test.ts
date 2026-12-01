@@ -148,7 +148,7 @@ describe("RpcPromptResults", () => {
 	});
 
 	test.each([
-		[400, "400 invalid_request_error: bad block", "\nraw-http-request=/home/u/.omp/logs/x.json", false],
+		[400, "400 invalid_request_error: bad block", "\nraw-http-request=/home/u/.scient-agent/logs/x.json", false],
 		[529, "529 overloaded_error: Overloaded", "", true],
 	] as const)(
 		"reports provider HTTP %d without local diagnostics",

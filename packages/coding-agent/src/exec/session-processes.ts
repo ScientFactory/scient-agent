@@ -23,7 +23,7 @@ import {
 } from "@oh-my-pi/pi-natives";
 
 /** Environment variable naming the agent session whose bash tool call started a process. */
-export const BASH_SESSION_ENV = "OMP_BASH_SESSION";
+export const BASH_SESSION_ENV = "SCIENT_AGENT_BASH_SESSION";
 
 /**
  * {@link BASH_SESSION_ENV} value for the processes this omp process's bash calls start under

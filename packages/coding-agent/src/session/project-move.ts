@@ -223,7 +223,7 @@ async function stage(
 	priorStat?: fs.Stats,
 ): Promise<StagedEdit> {
 	const stat = priorStat ?? (await fs.promises.stat(file));
-	const dir = await fs.promises.mkdtemp(path.join(path.dirname(file), ".omp-mv-"));
+	const dir = await fs.promises.mkdtemp(path.join(path.dirname(file), ".scient-agent-mv-"));
 	scratch.push(dir);
 	const next = path.join(dir, "new");
 	await write(next, stat.mode & 0o777);

@@ -1,5 +1,5 @@
 /**
- * Issue #2462: prompt templates discovered from `cwd/.omp/prompts/` were never surfaced in the
+ * Issue #2462: prompt templates discovered from `cwd/.scient-agent/prompts/` were never surfaced in the
  * slash-command autocomplete picker; `refreshSlashCommandState` must pass `session.promptTemplates`.
  */
 import { afterEach, describe, expect, it, vi } from "bun:test";

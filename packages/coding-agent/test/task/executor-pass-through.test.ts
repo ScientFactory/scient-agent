@@ -72,7 +72,7 @@ function preloaded(extensionPath: string, toolPath: string) {
 describe("runSubprocess parent-discovery pass-through (issue #2190)", () => {
 	it("forwards rules, extension policy, preloaded sources, and the credential resolver by identity", async () => {
 		const rules: Rule[] = [{ name: "rule-a" } as unknown as Rule];
-		const sources = preloaded("/abs/parent/.omp/extensions/foo.ts", "tools/x.ts");
+		const sources = preloaded("/abs/parent/.scient-agent/extensions/foo.ts", "tools/x.ts");
 		const extensionRoots = () => ({
 			explicit: ["/abs/parent/explicit-extension"],
 			mode: "explicit-only" as const,
@@ -587,7 +587,7 @@ describe("runSubprocess names the main session of its subagent tree", () => {
 
 	describe("through a revive", () => {
 		const MOCK_API_SOURCE = "test/executor-pass-through-root-session";
-		const ENV_KEYS = ["HOME", "PI_CODING_AGENT_DIR", "OMP_PROFILE", "PI_PROFILE"] as const;
+		const ENV_KEYS = ["HOME", "SCIENT_AGENT_DIR", "SCIENT_AGENT_PROFILE", "SCIENT_AGENT_PROFILE_FALLBACK"] as const;
 		/** The grandchild's assignment: no other prompt holds it, so it marks the grandchild's own requests. */
 		const GRANDCHILD_TASK = `omp-test-grandchild-${Bun.randomUUIDv7("hex")}`;
 		let savedEnv: Record<string, string | undefined> = {};
@@ -610,7 +610,7 @@ describe("runSubprocess names the main session of its subagent tree", () => {
 			await fs.promises.mkdir(home, { recursive: true });
 			restoreEnvValue("HOME", home);
 			vi.spyOn(os, "homedir").mockReturnValue(home);
-			setAgentDir(path.join(home, ".omp", "agent"));
+			setAgentDir(path.join(home, ".scient-agent", "agent"));
 			AgentLifecycleManager.resetGlobalForTests();
 			registerMockApi(MOCK_API_SOURCE);
 		}, 15_000);

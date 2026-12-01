@@ -56,7 +56,7 @@ describe("native loader candidate resolution", () => {
 	});
 
 	it("places embedded-extracted candidates ahead of build-host candidates for linux-x64 standalone", () => {
-		const versionedDir = "/home/u/.omp/natives/14.5.2";
+		const versionedDir = "/home/u/.scient-agent/natives/14.5.2";
 		const userDataDir = "/home/u/.local/bin";
 		const nativeDir = "/build-host/packages/natives/native";
 		const candidates = resolveLoaderCandidates({
@@ -68,7 +68,7 @@ describe("native loader candidate resolution", () => {
 			userDataDir,
 		});
 		const versionedModern = path.join(versionedDir, "pi_natives.linux-x64-modern.node");
-		// Extraction lands in ~/.omp/natives/<v>; `omp update` writes the binary to ~/.local/bin on linux.
+		// Extraction lands in ~/.scient-agent/natives/<v>; `omp update` writes the binary to ~/.local/bin on linux.
 		expect(candidates).toContain(versionedModern);
 		expect(candidates).toContain(path.join(versionedDir, "pi_natives.linux-x64-baseline.node"));
 		expect(candidates).toContain(path.join(userDataDir, "pi_natives.linux-x64-modern.node"));
@@ -89,7 +89,7 @@ describe("native loader candidate resolution", () => {
 				leafPackageDir: leaf,
 				nativeDir,
 				execDir,
-				versionedDir: "/home/u/.omp/natives/15.5.15",
+				versionedDir: "/home/u/.scient-agent/natives/15.5.15",
 				userDataDir: "/home/u/.local/bin",
 			});
 
@@ -106,7 +106,7 @@ describe("native loader candidate resolution", () => {
 
 	it("never probes the shared version-directory paths when the binary embeds its own addon", () => {
 		// A file there may come from any build of this version and passes the release-version check.
-		const versionedDir = "/home/u/.omp/natives/18.20.2";
+		const versionedDir = "/home/u/.scient-agent/natives/18.20.2";
 		const userData = "/home/u/.local/bin/pi_natives.linux-x64-modern.node";
 		const candidates = [path.join(versionedDir, "pi_natives.linux-x64-modern.node"), userData];
 		const own = [

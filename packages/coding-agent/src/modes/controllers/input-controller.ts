@@ -3287,7 +3287,9 @@ export class InputController {
 
 		const currentText = this.ctx.composer.expandedText();
 		try {
-			const result = await this.ctx.suspend(() => openInEditor(editorCmd, currentText, { extension: ".omp.md" }));
+			const result = await this.ctx.suspend(() =>
+				openInEditor(editorCmd, currentText, { extension: ".scient-agent.md" }),
+			);
 			if (result !== null) this.ctx.composer.setText(result);
 		} catch (error) {
 			this.ctx.showWarning(

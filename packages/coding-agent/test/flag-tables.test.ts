@@ -55,15 +55,15 @@ it.each([
 	expect(parseArgs([flag, "continue"])).toMatchObject({ [key]: true, messages: ["continue"], unrecognizedFlags: [] });
 });
 
-it("prefers --session-dir over PI_CODING_AGENT_SESSION_DIR", () => {
-	const previous = Bun.env.PI_CODING_AGENT_SESSION_DIR;
-	Bun.env.PI_CODING_AGENT_SESSION_DIR = "/env/sessions";
+it("prefers --session-dir over SCIENT_AGENT_SESSION_DIR", () => {
+	const previous = Bun.env.SCIENT_AGENT_SESSION_DIR;
+	Bun.env.SCIENT_AGENT_SESSION_DIR = "/env/sessions";
 	try {
 		expect(parseArgs([]).sessionDir).toBe("/env/sessions");
 		expect(parseArgs(["--session-dir", "/cli/sessions"]).sessionDir).toBe("/cli/sessions");
 	} finally {
-		if (previous === undefined) delete Bun.env.PI_CODING_AGENT_SESSION_DIR;
-		else Bun.env.PI_CODING_AGENT_SESSION_DIR = previous;
+		if (previous === undefined) delete Bun.env.SCIENT_AGENT_SESSION_DIR;
+		else Bun.env.SCIENT_AGENT_SESSION_DIR = previous;
 	}
 });
 

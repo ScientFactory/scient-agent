@@ -795,9 +795,9 @@ export class Settings {
 	#configFiles: string[] = [];
 	/** Global settings from config.yml/config.yaml */
 	#global: RawSettings = {};
-	/** Project settings from .omp/config.yml etc */
+	/** Project settings from .scient-agent/config.yml etc */
 	#project: RawSettings = {};
-	/** Last successfully loaded native .omp/config.yml contents. */
+	/** Last successfully loaded native .scient-agent/config.yml contents. */
 	#projectFileSettings: RawSettings = {};
 	/** Logical config paths whose malformed targets were moved aside. */
 	#quarantinedYamlTargets = new Map<string, string>();
@@ -1863,7 +1863,7 @@ export class Settings {
 
 	/**
 	 * Re-scope this instance to a new working directory *in place*: reload the
-	 * project layer (`.omp/config.yml` etc.) from `cwd`, re-resolve
+	 * project layer (`.scient-agent/config.yml` etc.) from `cwd`, re-resolve
 	 * path-scoped settings against it, and notify listeners (and process-wide
 	 * effects: theme, symbols, …) of every value the new scope changes. Global
 	 * settings and runtime overrides are preserved.
@@ -1981,7 +1981,7 @@ export class Settings {
 	}
 
 	/**
-	 * Raw project settings layer (`.omp/config.yml`, `.omp/settings.json`),
+	 * Raw project settings layer (`.scient-agent/config.yml`, `.scient-agent/settings.json`),
 	 * deep-cloned. Companion to {@link getGlobalSettings} for the legacy
 	 * pi `SettingsManager` shim's `getProjectSettings()`; an {@link overlay}
 	 * likewise reports its parent's layer under its own.
@@ -2018,7 +2018,7 @@ export class Settings {
 	/**
 	 * Provenance of the effective `extensions` array for extension-root
 	 * sub-discovery. `"project"` only when a project settings provider owns it
-	 * (`.omp/config.yml` or `.omp/settings.json`, both merged into the project
+	 * (`.scient-agent/config.yml` or `.scient-agent/settings.json`, both merged into the project
 	 * layer) and no higher user-level layer (a `--config` overlay or a runtime
 	 * override) replaces it; otherwise `"user"`.
 	 * Callers pass this into {@link EffectiveExtensionRoots.configuredLevel} so

@@ -25,7 +25,7 @@ import * as path from "node:path";
 import { isBunTestRuntime, logger } from "@oh-my-pi/pi-utils";
 
 /** The master key's vault entry, shared by every agent dir and profile on this machine. */
-const VAULT_ENTRY = { service: "sh.omp.agent", name: "credential-key" } as const;
+const VAULT_ENTRY = { service: "com.scientfactory.agent", name: "credential-key" } as const;
 const KEY_BYTES = 32;
 const SALT_BYTES = 16;
 const NONCE_BYTES = 12;

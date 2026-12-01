@@ -63,7 +63,7 @@ test("print-mode suggestions for a provider-qualified miss never list other prov
 test("print mode warns on stderr naming a stale configured default and its replacement", async () => {
 	using home = TempDir.createSync("@pi-cli-stale-default-");
 	await Bun.write(
-		home.join(".omp", "agent", "config.yml"),
+		home.join(".scient-agent", "agent", "config.yml"),
 		"modelRoles:\n  default: anthropic/claude-sonnet-9-9\nretry:\n  enabled: false\n",
 	);
 	// The fallback model's request fails at the dead proxy; stop the run once the warning is out.
