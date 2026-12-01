@@ -1,0 +1,49 @@
+name: Scient Agent compression
+
+on:
+   workflow_call:
+      inputs:
+         target:
+            type: string
+            required: true
+
+defaults:
+   run:
+      shell: bash
+
+jobs:
+   # Compress exactly the bytes used for release, including macOS signing.
+   compress:
+      name: Compress the binary
+      runs-on: ubuntu-24.04
+      timeout-minutes: 30
+      steps:
+         - uses: actions/download-artifact@v8
+           with:
+              name: scient-agent-${{ inputs.target }}
+              path: release
+
+         - name: Compress and verify round trip
+           working-directory: release
+           env:
+              TARGET: ${{ inputs.target }}
+           run: |
+              set -euo pipefail
+              binary="scient-agent-$TARGET"
+              if [[ "$TARGET" == windows-* ]]; then binary="$binary.exe"; fi
+              sha256sum -c "$binary.sha256"
+              mkdir ../compressed
+              # A window of 2^27 (128 MiB): Desktop refuses a copy that needs more.
+              zstd -q -19 --long=27 -T0 "$binary" -o "../compressed/$binary.zst"
+              unpacked="$(zstd -q -d --long=27 -c "../compressed/$binary.zst" | sha256sum | cut -d' ' -f1)"
+              if [ "$unpacked" != "$(cut -d' ' -f1 "$binary.sha256")" ]; then
+                 echo "::error::$binary.zst does not unpack to $binary."
+                 exit 1
+              fi
+              (cd ../compressed && sha256sum "$binary.zst" | tee "$binary.zst.sha256")
+
+         - uses: actions/upload-artifact@v7
+           with:
+              name: scient-agent-compressed-${{ inputs.target }}
+              path: compressed/
+              if-no-files-found: error
