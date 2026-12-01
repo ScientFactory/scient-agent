@@ -166,7 +166,10 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 		['path.join(cache, "omp"', `path.join(cache, "${COMMAND}"`],
 		['path.join(data, "omp"', `path.join(data, "${COMMAND}"`],
 	],
-	"packages/utils/test/profiles.test.ts": [['path.join(dir, "omp"', `path.join(dir, "${COMMAND}"`]],
+	"packages/utils/test/profiles.test.ts": [
+		['path.join(dir, "omp"', `path.join(dir, "${COMMAND}"`],
+		['path.join(xdgState, "omp"', `path.join(xdgState, "${COMMAND}"`],
+	],
 	"packages/coding-agent/test/debug/report-bundle-logs.test.ts": [
 		['path.join(root, "state", "omp")', `path.join(root, "state", "${COMMAND}")`],
 	],
@@ -246,6 +249,10 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 		['"omp OAuth Callback Transaction"', `"${PRODUCT} OAuth Callback Transaction"`],
 	],
 	// What the agent registers as with services it signs in to or reports to.
+	"packages/ai/test/google-interactions.test.ts": [
+		["toMatch(/^omp\\//)", `toMatch(/^${COMMAND}\\//)`],
+		["toMatch(/^omp\\/\\d/)", `toMatch(/^${COMMAND}\\/\\d/)`],
+	],
 	"packages/ai/test/openai-compat-user-agent.test.ts": [
 		["toMatch(/^omp\\/\\d+\\.\\d+\\.\\d+$/)", `toMatch(/^${COMMAND}\\/\\d+\\.\\d+\\.\\d+$/)`],
 	],
