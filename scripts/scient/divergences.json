@@ -106,6 +106,7 @@
 			"upstream": [
 				"packages/coding-agent/src/cli.ts",
 				"packages/coding-agent/src/commands/completions.ts",
+				"packages/coding-agent/test/profile-cli.test.ts",
 				"packages/mnemopi/test/optional-embeddings.test.ts",
 				"packages/utils/src/dirs.ts"
 			],
@@ -658,6 +659,16 @@
 			"contract": "Backport Oh My Pi 78610b49482b6bf9cc720de79981718d8f5fda33 to the synthetic relay save-card test. Verify submission and cleared frames before leaving the page, polling the frame list because Puppeteer waitForFrame does not observe detachment. Chrome can keep refusing to reattach over a blocked decoy's error document. The same tab must report the save card exactly once after an ordinary local navigation and redact decoy details.",
 			"upstream": ["packages/coding-agent/test/tools/browser-relay-tab-isolation.test.ts"],
 			"verification": ["bun --cwd=packages/coding-agent test test/tools/browser-relay-tab-isolation.test.ts"]
+		},
+		"SA-SESSION-CONTINUATION-TIE": {
+			"status": "active",
+			"contract": "Backport Oh My Pi e84479c766bd45dda35c43dcdc9ecf61c94c39f8 so a continued transcript wins over its parent when their last turns share a millisecond. Retire this backport at the first alignment that includes the upstream fix.",
+			"upstream": [
+				"packages/coding-agent/CHANGELOG.md",
+				"packages/coding-agent/src/session/session-listing.ts",
+				"packages/coding-agent/test/session-manager/continue-relocation.test.ts"
+			],
+			"verification": ["bun --cwd=packages/coding-agent test test/session-manager/continue-relocation.test.ts"]
 		},
 		"SA-CREDENTIAL-VAULT": {
 			"status": "active",

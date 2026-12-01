@@ -8,6 +8,11 @@
 - Send newer images for description before older attachments when the active model needs image descriptions.
 
 <!-- scient(SA-VISION-REQUEST-ORDER): end -->
+<!-- scient(SA-SESSION-CONTINUATION-TIE): begin - Record the upstream tie-break fix. -->
+
+- Resuming a session that went on in another file opens that newer copy even when its last turn landed in the same millisecond as the original's.
+
+<!-- scient(SA-SESSION-CONTINUATION-TIE): end -->
 
 ## [19.4.0] - 2026-11-30
 
