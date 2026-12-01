@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { onForeignFramesHidden, pastForeignFrames } from "../extension/foreign-frames";
+import { onForeignFramesHidden, pastForeignFrames } from "../../../browser-relay/extension/foreign-frames";
 
 const CARD_URL = "chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/notification.html";
 
