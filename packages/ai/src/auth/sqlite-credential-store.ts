@@ -758,10 +758,14 @@ export class SqliteAuthCredentialStore implements AuthCredentialStore {
 			encrypt =
 				sealedRows ||
 				(this.#db.query("SELECT 1 FROM auth_credentials LIMIT 1").get() === null &&
-					(await credentialVaultAvailable()));
+					// scient(SA-CREDENTIAL-VAULT): begin - Match the scope of the database being opened or written.
+					(await credentialVaultAvailable(this.#db.filename)));
+			// scient(SA-CREDENTIAL-VAULT): end
 		}
 		if (!this.#cipher && (encrypt || sealedRows)) {
-			this.#cipher = await loadCredentialCipher({ create: encrypt });
+			// scient(SA-CREDENTIAL-VAULT): begin - Match the scope of the database being opened or written.
+			this.#cipher = await loadCredentialCipher(this.#db.filename, { create: encrypt });
+			// scient(SA-CREDENTIAL-VAULT): end
 		}
 		if (this.#cipher && this.#sealedIdentityKeysPending) this.#backfillSealedIdentityKeys();
 		this.#encrypt = encrypt && this.#cipher !== undefined;
@@ -846,12 +850,16 @@ export class SqliteAuthCredentialStore implements AuthCredentialStore {
 	 */
 	async rekey(masterKey: Uint8Array): Promise<number> {
 		const next = new CredentialCipher(masterKey);
-		this.#cipher ??= await loadCredentialCipher();
+		// scient(SA-CREDENTIAL-VAULT): begin - Read this database's current key: another process may have rekeyed it.
+		this.#cipher = (await loadCredentialCipher(this.#db.filename, { reload: true })) ?? this.#cipher;
+		// scient(SA-CREDENTIAL-VAULT): end
 		const current = this.#cipher;
 		// A row neither key opens fails here, before the vault changes.
 		this.#openSealedRows(current, next);
-		const previousKey = current ? await readCredentialMasterKey() : null;
-		const stored = await storeCredentialMasterKey(masterKey);
+		// scient(SA-CREDENTIAL-VAULT): begin - Match the scope of the database being opened or written.
+		const previousKey = current ? await readCredentialMasterKey(this.#db.filename) : null;
+		const stored = await storeCredentialMasterKey(this.#db.filename, masterKey);
+		// scient(SA-CREDENTIAL-VAULT): end
 		let resealed: number;
 		try {
 			resealed = this.#db
@@ -871,7 +879,9 @@ export class SqliteAuthCredentialStore implements AuthCredentialStore {
 		} catch (error) {
 			if (previousKey !== null) {
 				try {
-					await storeCredentialMasterKey(Buffer.from(previousKey, "base64"));
+					// scient(SA-CREDENTIAL-VAULT): begin - Match the scope of the database being opened or written.
+					await storeCredentialMasterKey(this.#db.filename, Buffer.from(previousKey, "base64"));
+					// scient(SA-CREDENTIAL-VAULT): end
 				} catch (restoreError) {
 					logger.error("Could not put the previous credential master key back in the OS vault", {
 						error: restoreError,
