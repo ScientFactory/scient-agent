@@ -686,6 +686,25 @@
 			"contract": "Backport Oh My Pi 8398711e64 (not in a release yet) to the synthetic relay save-card test: poll the frame list instead of waiting on frame events, because Puppeteer waitForFrame re-checks only on an attach or navigation, and name the frame URLs on timeout. Remove when Oh My Pi ships it. The earlier fixture correction, 78610b4948, is in 19.4.4 already.",
 			"disposition": "Oh My Pi v19.4.5 carries 8398711e64, the frame-list polling and timeout URLs this backport carried. Retired with the 19.4.8 alignment."
 		},
+		"SA-CREDENTIAL-VAULT": {
+			"status": "active",
+			"contract": "Each persistent credential database has a separate key in Scient Agent’s OS-vault service, including when one process opens several roots. The vault scope is keyed by the canonical database path. CLI import/export, SQL unlock and rekey, named secrets, and synchronous legacy extension reads use the selected database. The same rooted database opened through a symlink retains its key. Moving that database requires explicit key transfer. A database's first key is created under a file lock beside the canonical database, which every process opening it shares whatever its root, and no vault call waits while the database's write lock is held.",
+			"owned": [
+				"packages/ai/src/scient/credential-vault-scope.ts",
+				"packages/ai/test/scient/credential-vault-scope.test.ts"
+			],
+			"upstream": [
+				"docs/providers.md",
+				"packages/ai/src/auth/credential-cipher.ts",
+				"packages/ai/src/auth/sqlite-credential-store.ts",
+				"packages/coding-agent/src/commands/auth.ts",
+				"packages/coding-agent/src/extensibility/legacy-pi-coding-agent-shim.ts",
+				"packages/coding-agent/src/secrets/store.ts"
+			],
+			"verification": [
+				"bun test packages/ai/test/scient/credential-vault-scope.test.ts packages/ai/test/auth-storage-sealed-credentials.test.ts"
+			]
+		},
 		"SA-NATIVE-CACHE-RECLAIM": {
 			"status": "upstreamed",
 			"contract": "On Linux, a process whose memory map the agent cannot read never counts as holding a native addon cache, whoever owns it, so idle caches are reclaimed on hosts running systemd --user (desktops, WSL, GitHub-hosted runners). Backported from Oh My Pi 843f973b6d for 19.4.4.",
