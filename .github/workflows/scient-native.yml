@@ -112,6 +112,17 @@ jobs:
            if: steps.native-cache.outputs.cache-hit != 'true'
            run: bun install --frozen-lockfile
 
+         # Bun 1.4.5 cannot delete a folder on ReFS (EFAULT), which some Windows
+         # runners use for D:. C: is NTFS, so the build's temporary folders go there
+         # through a link. The build copies its outputs out of them.
+         - name: Put the Windows build folder on C
+           if: runner.os == 'Windows' && steps.native-cache.outputs.cache-hit != 'true'
+           shell: pwsh
+           run: |
+              Get-Volume | Where-Object { $_.DriveLetter -in 'C', 'D' } | ForEach-Object { "$($_.DriveLetter): $($_.FileSystemType)" }
+              New-Item -ItemType Directory -Force -Path C:\scient-native-build | Out-Null
+              New-Item -ItemType Junction -Path packages/natives/native/.build -Target C:\scient-native-build | Out-Null
+
          - name: Build the native addon
            if: steps.native-cache.outputs.cache-hit != 'true'
            run: bun run build:native
