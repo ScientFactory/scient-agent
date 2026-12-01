@@ -144,6 +144,7 @@ async function check(launch: Launch, home: string): Promise<string | undefined> 
 		if (!isReady) return fail(exited ? "the agent exited before it was ready." : "no ready within 30 s.");
 		if (readyMs > launch.maxReadyMs)
 			return fail(`ready took ${Math.round(readyMs)} ms (at most ${launch.maxReadyMs} ms).`);
+		const answerTimeoutMs = MAX_ANSWER_MS + 1_000;
 		let slowest = 0;
 		for (let sample = 0; sample < SAMPLES; sample++) {
 			const id = `state-${sample}`;
@@ -151,18 +152,19 @@ async function check(launch: Launch, home: string): Promise<string | undefined> 
 			answers.set(id, reply.resolve);
 			const sent = performance.now();
 			child.stdin.write(`${JSON.stringify({ id, type: "get_state" })}\n`);
-			const frame = await within(reply.promise, 30_000, undefined);
+			const frame = await within(reply.promise, answerTimeoutMs, undefined);
 			const took = performance.now() - sent;
 			slowest = Math.max(slowest, took);
 			if (exited) return fail("the agent exited while it was being sampled.");
-			if (frame === undefined) return fail(`get_state ${sample + 1} had no answer within 30 s.`);
+			if (frame === undefined)
+				return fail(`get_state ${sample + 1} had no answer within ${Math.round(answerTimeoutMs / 1000)} s.`);
 			if (frame.command !== "get_state" || frame.success !== true)
 				return fail(`get_state ${sample + 1} failed: ${JSON.stringify(frame).slice(0, 300)}`);
 			if (took > MAX_ANSWER_MS)
 				return fail(
 					`get_state ${sample + 1} took ${Math.round(took)} ms (at most ${MAX_ANSWER_MS} ms): something blocks the agent's event loop.`,
 				);
-			await Bun.sleep(SAMPLE_EVERY_MS);
+			if (sample + 1 < SAMPLES) await Bun.sleep(SAMPLE_EVERY_MS);
 		}
 		if (exited) return fail("the agent exited while it was being sampled.");
 		const startedDiscovery = /capability:(?:mcps|skills):codex-plugins:start/.test(stderr);
@@ -175,17 +177,24 @@ async function check(launch: Launch, home: string): Promise<string | undefined> 
 			launch.expectsCodexDiscovery &&
 			process.platform === "win32" &&
 			!stderr.includes("codex-plugins:windows-policy:spawned")
-		)
-			return fail("the Windows policy lookup never ran, so this check proved nothing.");
+		) {
+			const policyLines = stderr.match(/codex-plugins:windows-policy:[^\n]+/g)?.join("; ") ?? "none";
+			return fail(
+				`the Windows policy lookup never ran (ready=${Math.round(readyMs)}ms, slowest=${Math.round(slowest)}ms, exited=${exited}, events=${policyLines}).`,
+			);
+		}
 		// The runners carry no Codex policy, so a working lookup answers; a broken one fails closed unseen.
 		// It runs in the background and may outlast the sampling on a cold machine.
 		if (launch.expectsCodexDiscovery && process.platform === "win32") {
 			const outcome = /codex-plugins:windows-policy:(answered|unanswered)/;
+			const waitStarted = performance.now();
 			for (let waited = 0; !outcome.test(stderr) && waited < 45_000 && !exited; waited += 250) await Bun.sleep(250);
-			if (!stderr.includes("codex-plugins:windows-policy:answered"))
+			if (!stderr.includes("codex-plugins:windows-policy:answered")) {
+				const policyLines = stderr.match(/codex-plugins:windows-policy:[^\n]+/g)?.join("; ") ?? "no outcome";
 				return fail(
-					`the Windows policy lookup gave no usable answer (${stderr.match(/codex-plugins:windows-policy:[^\n]+/g)?.join("; ") ?? "no outcome"}).`,
+					`the Windows policy lookup gave no usable answer after ${Math.round(performance.now() - waitStarted)}ms (ready=${Math.round(readyMs)}ms, slowest=${Math.round(slowest)}ms, exited=${exited}; events: ${policyLines}).`,
 				);
+			}
 		}
 		child.stdin.end();
 		const code = await within(child.exited, 15_000, "running" as const);
