@@ -42,6 +42,9 @@ import { cfgImagesDescribeForTextModels } from "../session/settings";
 import describeUserPrompt from "../prompts/tools/image-attachment-describe.md" with { type: "text" };
 import describeSystemPrompt from "../prompts/tools/image-attachment-describe-system.md" with { type: "text" };
 import offlineNoVisionTemplate from "../prompts/tools/image-attachment-offline.md" with { type: "text" };
+// scient(SA-VISION-REQUEST-ORDER): begin - Order dispatch after asynchronous image preparation.
+import { type StartVisionRequest, VisionRequestOrder } from "../scient/vision-request-order";
+// scient(SA-VISION-REQUEST-ORDER): end
 
 /** Telemetry tag for the oneshot vision-description calls. */
 const ONESHOT_KIND = "image_attachment_describe";
@@ -232,7 +235,9 @@ interface ImageDescription {
 interface ImageDescriber {
 	/** Whether a vision request can be made now. */
 	canRequest(): boolean;
-	describe(image: ImageContent, signal?: AbortSignal): Promise<ImageDescription>;
+	// scient(SA-VISION-REQUEST-ORDER): begin - Batch callers can reserve dispatch priority.
+	describe(image: ImageContent, signal?: AbortSignal, startRequest?: StartVisionRequest): Promise<ImageDescription>;
+	// scient(SA-VISION-REQUEST-ORDER): end
 }
 
 async function createImageDescriber(deps: DescribeAttachedImagesDeps): Promise<ImageDescriber> {
@@ -241,7 +246,13 @@ async function createImageDescriber(deps: DescribeAttachedImagesDeps): Promise<I
 	const apiKey = visionModel ? await deps.modelRegistry.getApiKey(visionModel, deps.sessionId) : undefined;
 	const telemetry = resolveTelemetry(deps.telemetryConfig, deps.sessionId);
 	const canRequest = () => Boolean(visionModel && apiKey) && !deps.costGate?.check();
-	const describe = async (image: ImageContent, signal?: AbortSignal): Promise<ImageDescription> => {
+	// scient(SA-VISION-REQUEST-ORDER): begin - Leave unbatched callers on the immediate path.
+	const describe = async (
+		image: ImageContent,
+		signal?: AbortSignal,
+		startRequest?: StartVisionRequest,
+	): Promise<ImageDescription> => {
+		// scient(SA-VISION-REQUEST-ORDER): end
 		const localUrl = await saveImage(image, localRoot);
 		// Kept beside the saved image, so a resumed session does not pay for the description again.
 		const saved = path.join(localRoot, `${imageFileName(image)}.description.md`);
@@ -261,7 +272,10 @@ async function createImageDescriber(deps: DescribeAttachedImagesDeps): Promise<I
 		if (deps.costGate?.check()) {
 			return { text: formatImageBlock(localUrl, DESCRIPTION_UNAVAILABLE_NOTE), outcome: "unrequested" };
 		}
-		const description = await describeImage(image, visionModel, deps, telemetry, signal);
+		// scient(SA-VISION-REQUEST-ORDER): begin - Wait at the point where the request starts.
+		const request = () => describeImage(image, visionModel, deps, telemetry, signal);
+		const description = await (startRequest ? startRequest(request) : request());
+		// scient(SA-VISION-REQUEST-ORDER): end
 		if (!description) return { text: formatImageBlock(localUrl, DESCRIPTION_UNAVAILABLE_NOTE), outcome: "failed" };
 		// Losing the saved copy only costs a resumed session another request; keep the paid-for description.
 		await Bun.write(saved, description).catch(err =>
@@ -453,6 +467,9 @@ export class ImageDescriptions {
 			// Newest first: the image the current prompt asks about must not wait behind a history backlog that
 			// the caller's wait cannot cover.
 			let next = work.length;
+			// scient(SA-VISION-REQUEST-ORDER): begin - Keep provider dispatch in worker claim order.
+			const requestOrder = new VisionRequestOrder();
+			// scient(SA-VISION-REQUEST-ORDER): end
 			// A failed request means the vision model is failing now: the rest of this run waits for the retry
 			// delay instead of queueing more requests against it.
 			let failing = false;
@@ -463,7 +480,14 @@ export class ImageDescriptions {
 						if (item.entry.outcome === "failed") item.entry.retryAt = Date.now() + FAILED_DESCRIPTION_RETRY_MS;
 						continue;
 					}
-					await this.#describe(item.key, item.entry, item.image, getDescriber, timeoutMs);
+					// scient(SA-VISION-REQUEST-ORDER): begin - Cached descriptions and errors must release their slot too.
+					const slot = requestOrder.reserve();
+					try {
+						await this.#describe(item.key, item.entry, item.image, getDescriber, timeoutMs, slot.start);
+					} finally {
+						slot.release();
+					}
+					// scient(SA-VISION-REQUEST-ORDER): end
 					if (item.entry.outcome === "failed") failing = true;
 				}
 			};
@@ -479,10 +503,15 @@ export class ImageDescriptions {
 		image: ImageContent,
 		getDescriber: () => Promise<ImageDescriber>,
 		timeoutMs: number,
+		// scient(SA-VISION-REQUEST-ORDER): begin - Forward the claimed dispatch slot.
+		startRequest: StartVisionRequest,
+		// scient(SA-VISION-REQUEST-ORDER): end
 	): Promise<void> {
 		try {
 			const describer = await getDescriber();
-			const result = await describer.describe(image, AbortSignal.timeout(timeoutMs));
+			// scient(SA-VISION-REQUEST-ORDER): begin - Keep the existing per-image timeout.
+			const result = await describer.describe(image, AbortSignal.timeout(timeoutMs), startRequest);
+			// scient(SA-VISION-REQUEST-ORDER): end
 			entry.text = result.text;
 			entry.outcome = result.outcome;
 			entry.retryAt = result.outcome === "failed" ? Date.now() + FAILED_DESCRIPTION_RETRY_MS : undefined;
