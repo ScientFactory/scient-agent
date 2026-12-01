@@ -177,14 +177,14 @@ describe("Bun installation", () => {
 });
 
 describe("native addon cache", () => {
-	it("gets the same key across refs, reserves publication for main, and misses on toolchain or SDK changes", async () => {
+	it("gets the same key across refs, saves on main and PRs only, skips tool setup on hits, and misses on toolchain or SDK changes", async () => {
 		const step = native.steps.find(s => s.id === "native-env")!;
 		const restore = native.steps.find(s => s.id === "native-cache")!;
 		const save = native.steps.find(s => s.id === "save-native")!;
 		// Use the real key step with controllable tool/SDK output on either host.
 		const bin = path.join(temp, "bin");
 		await fs.mkdir(bin);
-		for (const tool of ["rustc", "cargo", "cmake", "ninja", "xcodebuild", "cc", "xcrun"]) {
+		for (const tool of ["cmake", "xcodebuild", "cc", "xcrun"]) {
 			const file = path.join(bin, tool);
 			await Bun.write(file, tool === "xcrun" ? '#!/bin/sh\necho "$SDK_BUILD"' : '#!/bin/sh\necho "$COMPILER_BUILD"');
 			await fs.chmod(file, 0o755);
@@ -212,10 +212,11 @@ describe("native addon cache", () => {
 		}
 		const main = await environment("push", "refs/heads/main");
 		expect(main.name).toMatch(/^[0-9a-f]{64}$/);
-		expect(main.publish).toBe("true");
+		expect(main.save).toBe("true");
 		expect(await environment("workflow_dispatch", "refs/heads/main")).toEqual(main);
+		// PRs save to their own ref-scoped cache (`refs/pull/<n>/merge`) so repeated pushes reuse addons.
+		expect(await environment("pull_request", "refs/pull/1/merge")).toEqual(main);
 		for (const [event, ref] of [
-			["pull_request", "refs/pull/1/merge"],
 			["pull_request_target", "refs/heads/main"],
 			["workflow_run", "refs/heads/main"],
 			["push", "refs/heads/scient/feature"],
@@ -223,7 +224,7 @@ describe("native addon cache", () => {
 		]) {
 			const candidate = await environment(event, ref);
 			expect(candidate.name).toBe(main.name);
-			expect(candidate.publish).toBeUndefined();
+			expect(candidate.save).toBeUndefined();
 		}
 		expect((await environment("push", "refs/heads/main", "456")).name).not.toBe(main.name);
 		expect((await environment("push", "refs/heads/main", "123", "xyz")).name).not.toBe(main.name);
@@ -234,10 +235,13 @@ describe("native addon cache", () => {
 		);
 		expect(restore.with["restore-keys"]).toBeUndefined();
 		expect(save.with.key).toBe(expression("steps.native-cache.outputs.cache-primary-key"));
-		expect(save.if).toBe(
-			"steps.native-cache.outputs.cache-hit != 'true' && steps.native-env.outputs.publish == 'true'",
-		);
-		for (const name of ["Build the native addon", "Strip the native addons"]) {
+		expect(save.if).toBe("steps.native-cache.outputs.cache-hit != 'true' && steps.native-env.outputs.save == 'true'");
+		for (const name of [
+			"Install build tools",
+			"Install dependencies",
+			"Build the native addon",
+			"Strip the native addons",
+		]) {
 			expect(native.steps.find(s => s.name === name)?.if).toBe("steps.native-cache.outputs.cache-hit != 'true'");
 		}
 		const { build } = await workflow("scient-platform");
