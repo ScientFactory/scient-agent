@@ -61,6 +61,7 @@
 			"upstream": ["scripts/host-detect.ts"],
 			"deleted": [
 				".github/workflows/ci.yml",
+				".github/workflows/bun-cache-warm.yml",
 				".github/workflows/stale.yml",
 				".github/workflows/nix.yml",
 				"flake.lock",
@@ -105,6 +106,7 @@
 			"upstream": [
 				"packages/coding-agent/src/cli.ts",
 				"packages/coding-agent/src/commands/completions.ts",
+				"packages/coding-agent/test/profile-cli.test.ts",
 				"packages/mnemopi/test/optional-embeddings.test.ts",
 				"packages/utils/src/dirs.ts"
 			],
@@ -137,15 +139,21 @@
 		},
 		"SA-DISCOVERY": {
 			"status": "active",
-			"contract": "A host can add foreign user discovery sources with SCIENT_AGENT_ENABLE_SOURCES, unioned with enabledProviders only for discovery; disabledProviders wins and settings reads and writes never acquire the environment additions. SA-ROOT's dotenv protections apply.",
+			"contract": "A host can add foreign user discovery sources with SCIENT_AGENT_ENABLE_SOURCES, unioned with enabledProviders only for discovery; disabledProviders wins and settings reads and writes never acquire the environment additions. Claude and Codex plugin registries remain live opt-ins. Oh My Pi 19.4.0 migrates other legacy foreign home-directory config and retains project-local discovery for Claude Code, Codex and OpenCode. SA-ROOT’s dotenv protections apply.",
 			"owned": [
 				"packages/coding-agent/src/scient/discovery-sources.ts",
 				"packages/coding-agent/test/scient/discovery-sources.test.ts"
 			],
 			"upstream": [
 				"packages/coding-agent/src/capability/index.ts",
+				"packages/coding-agent/src/capability/types.ts",
+				"packages/coding-agent/src/config/model-settings.ts",
 				"docs/environment-variables.md",
-				"docs/settings.md"
+				"docs/settings.md",
+				"packages/coding-agent/src/discovery/helpers.ts",
+				"packages/coding-agent/src/discovery/claude-plugins.ts",
+				"packages/coding-agent/src/discovery/agent-plugins.ts",
+				"packages/coding-agent/src/discovery/omp-extension-roots.ts"
 			],
 			"verification": [
 				"bun --cwd=packages/coding-agent test test/scient/discovery-sources.test.ts",
@@ -171,10 +179,7 @@
 				"packages/natives/test/scient/build-cache.test.ts",
 				"packages/natives/test/scient/compiled-addon.test.ts"
 			],
-			"upstream": [
-				"packages/natives/native/loader-state.js",
-				"packages/natives/test/issue-823-repro.test.ts"
-			],
+			"upstream": ["packages/natives/native/loader-state.js", "packages/natives/test/embed-native.test.ts"],
 			"verification": ["bun --cwd=packages/natives test"]
 		},
 		"SA-SERVICES": {
@@ -188,8 +193,8 @@
 				"packages/coding-agent/src/main.ts",
 				"packages/coding-agent/src/modes/settings.ts",
 				"packages/coding-agent/src/tools/settings.ts",
-				"packages/coding-agent/test/modes/components/settings-multiselect.test.ts",
 				"packages/coding-agent/test/settings-manager.test.ts",
+				"packages/coding-agent/test/modes/components/settings-multiselect.test.ts",
 				"packages/coding-agent/test/tools/report-tool-issue.test.ts",
 				"packages/coding-agent/test/update-cli.test.ts"
 			],
@@ -232,7 +237,8 @@
 				"packages/coding-agent/src/slash-commands/helpers/logout.ts",
 				"packages/coding-agent/src/thread/services/auth-protocol.ts",
 				"packages/coding-agent/src/thread/services/auth-remote.ts",
-				"packages/coding-agent/src/thread/services/auth.ts"
+				"packages/coding-agent/src/thread/services/auth.ts",
+				"packages/coding-agent/test/modes/components/logout-account-selector.test.ts"
 			],
 			"verification": [
 				"bun --cwd=packages/coding-agent test test/scient/sign-in-providers.test.ts test/scient/reload-sign-ins.test.ts"
@@ -265,10 +271,7 @@
 			"status": "active",
 			"contract": "Oh My Pi's per-user daemon, which hosts the shared workers (tiny model, embeddings, word prediction), names its build by Scient Agent's release, so a newer release always has an older release's daemon re-exec into it and drop its workers, whatever the binaries' file times. Oh My Pi's package version, which two Scient Agent releases on one Oh My Pi release share, would leave the order to the binaries' modification times.",
 			"owned": ["packages/coding-agent/test/scient/daemon-build.test.ts"],
-			"upstream": [
-				"packages/coding-agent/src/daemon/build.ts",
-				"packages/coding-agent/test/daemon/build.test.ts"
-			],
+			"upstream": ["packages/coding-agent/src/daemon/build.ts", "packages/coding-agent/test/daemon/build.test.ts"],
 			"verification": [
 				"bun --cwd=packages/coding-agent test test/scient/daemon-build.test.ts test/daemon/build.test.ts"
 			]
@@ -303,11 +306,7 @@
 		"SA-BUILD": {
 			"status": "active",
 			"contract": "Scient builds the native addon with cargo on the pinned toolchain: stable expressions where Oh My Pi's Bazel build allows unstable ones.",
-			"upstream": [
-				"crates/vfs/src/canonicalize.rs",
-				"crates/vfs/src/native/windows.rs",
-				"crates/vfs/src/path.rs"
-			]
+			"upstream": ["crates/vfs/src/canonicalize.rs", "crates/vfs/src/native/windows.rs", "crates/vfs/src/path.rs"]
 		},
 		"SA-RPC-SPOOL": {
 			"status": "active",
@@ -361,7 +360,9 @@
 				"packages/coding-agent/src/modes/rpc/rpc-mode.ts",
 				"packages/coding-agent/test/rpc-extension-ui.test.ts"
 			],
-			"verification": ["bun --cwd=packages/coding-agent test test/scient/rpc-form.test.ts test/rpc-extension-ui.test.ts"]
+			"verification": [
+				"bun --cwd=packages/coding-agent test test/scient/rpc-form.test.ts test/rpc-extension-ui.test.ts"
+			]
 		},
 		"SA-NEXT-MESSAGE": {
 			"status": "active",
@@ -423,7 +424,10 @@
 		"SA-FAILURE-KIND": {
 			"status": "active",
 			"contract": "A prompt_result for a failed turn carries error.kinds, the error classifier's labels for that failure (one label per AIError.Flag: auth-failed, context-overflow, transient, usage-limit, ...), plus network when the request never reached the provider: no HTTP status and Oh My Pi's network diagnosis (classifyNetworkCause, or a sentence networkFailureMessage wrote) names a DNS, connection, offline or certificate failure. It is absent when no kind is recognized. The labels are the classifier's closed vocabulary and carry no provider text. Hosts that do not read it are unaffected.",
-			"owned": ["packages/coding-agent/src/scient/failure-kind.ts", "packages/coding-agent/test/scient/failure-kind.test.ts"],
+			"owned": [
+				"packages/coding-agent/src/scient/failure-kind.ts",
+				"packages/coding-agent/test/scient/failure-kind.test.ts"
+			],
 			"upstream": [
 				"packages/coding-agent/src/modes/rpc/rpc-prompt-results.ts",
 				"packages/coding-agent/src/modes/rpc/rpc-types.ts",
@@ -442,11 +446,9 @@
 			"verification": ["bun --cwd=packages/ai test test/scient/access-policy.test.ts"]
 		},
 		"SA-CCA-STRING-ENUMS": {
-			"status": "active",
+			"status": "retired",
 			"contract": "A tool schema sent to Cloud Code Assist in the legacy parameters field (Claude models on Google Antigravity) keeps an enum only when every value is a string, as the Gemini parametersJsonSchema path already does: Google's function declarations take string enums only and reject the whole request for any other (400 \"Invalid value at ...enum[0] (TYPE_STRING), -1\"). The node keeps its type, given or inferred. A candidate to propose to Oh My Pi.",
-			"owned": ["packages/ai/test/scient/cca-string-enums.test.ts"],
-			"upstream": ["packages/ai/src/utils/schema/normalize.ts"],
-			"verification": ["bun --cwd=packages/ai test test/scient/cca-string-enums.test.ts test/google-tool-schema.test.ts"]
+			"disposition": "Oh My Pi 19.4.0 removed the native Google Antigravity and Gemini CLI transports and their Cloud Code Assist schema encoder in 8203466db6. The standalone Antigravity CLI is a different transport."
 		},
 		"SA-WEBMCP-FEATURE": {
 			"status": "upstreamed",
@@ -627,15 +629,9 @@
 			"disposition": "Oh My Pi v19.2.1 carries 094eec3c64 from PR #20277. A closed connection releases a tentative acquisition and the next client can take the free key."
 		},
 		"SA-DAEMON-REJOIN": {
-			"status": "active",
+			"status": "upstreamed",
 			"contract": "Oh My Pi's daemon test \"a client reconnecting within the grace adopts the same process\" reopens the unit only after describe shows the daemon dropped the closed connection's lease, as the grace test above it waits. The harness's close() settles when the client socket closes, before the daemon handles the close, so the open could be counted beside the stale lease (leases 2), which failed Scient's main on 2026-11-22. Test-only; the daemon's connection-bound lease accounting is unchanged. This inherited flake needs an upstream fix.",
-			"owned": [],
-			"upstream": [
-				"packages/coding-agent/test/daemon/unit-lifecycle.test.ts"
-			],
-			"verification": [
-				"bun --cwd=packages/coding-agent test test/daemon/unit-lifecycle.test.ts"
-			]
+			"disposition": "Oh My Pi 19.4.0 carries 112c5ec5be and incorporates the wait for the daemon to drop the reconnecting lease into its consolidated lifecycle test."
 		},
 		"SA-VISION-REQUEST-ORDER": {
 			"status": "active",
@@ -663,8 +659,34 @@
 			"status": "active",
 			"contract": "Backport Oh My Pi 78610b49482b6bf9cc720de79981718d8f5fda33 to the synthetic relay save-card test. Verify submission and cleared frames before leaving the page, polling the frame list because Puppeteer waitForFrame does not observe detachment. Chrome can keep refusing to reattach over a blocked decoy's error document. The same tab must report the save card exactly once after an ordinary local navigation and redact decoy details.",
 			"upstream": ["packages/coding-agent/test/tools/browser-relay-tab-isolation.test.ts"],
+			"verification": ["bun --cwd=packages/coding-agent test test/tools/browser-relay-tab-isolation.test.ts"]
+		},
+		"SA-SESSION-CONTINUATION-TIE": {
+			"status": "active",
+			"contract": "Backport Oh My Pi e84479c766bd45dda35c43dcdc9ecf61c94c39f8 so a continued transcript wins over its parent when their last turns share a millisecond. Retire this backport at the first alignment that includes the upstream fix.",
+			"upstream": [
+				"packages/coding-agent/CHANGELOG.md",
+				"packages/coding-agent/src/session/session-listing.ts",
+				"packages/coding-agent/test/session-manager/continue-relocation.test.ts"
+			],
+			"verification": ["bun --cwd=packages/coding-agent test test/session-manager/continue-relocation.test.ts"]
+		},
+		"SA-CREDENTIAL-VAULT": {
+			"status": "active",
+			"contract": "Each persistent credential database has a separate key in Scient Agent’s OS-vault service, including when one process opens several roots. The vault scope is keyed by the canonical database path. CLI import/export, SQL unlock and rekey, and synchronous legacy extension reads use the selected database. The same rooted database opened through a symlink retains its key. Moving that database requires explicit key transfer.",
+			"owned": [
+				"packages/ai/src/scient/credential-vault-scope.ts",
+				"packages/ai/test/scient/credential-vault-scope.test.ts"
+			],
+			"upstream": [
+				"docs/providers.md",
+				"packages/ai/src/auth/credential-cipher.ts",
+				"packages/ai/src/auth/sqlite-credential-store.ts",
+				"packages/coding-agent/src/commands/auth.ts",
+				"packages/coding-agent/src/extensibility/legacy-pi-coding-agent-shim.ts"
+			],
 			"verification": [
-				"bun --cwd=packages/coding-agent test test/tools/browser-relay-tab-isolation.test.ts"
+				"bun test packages/ai/test/scient/credential-vault-scope.test.ts packages/ai/test/auth-storage-sealed-credentials.test.ts"
 			]
 		}
 	}

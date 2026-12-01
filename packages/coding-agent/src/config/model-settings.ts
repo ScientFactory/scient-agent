@@ -56,6 +56,20 @@ export const cfgAuthBrokerToken = register({
 	credential: true,
 });
 
+/**
+ * Force sealing new credentials in this machine's agent.db under a master key kept in the OS
+ * credential vault on or off. Unset, a store keeps its mode: encrypted stays encrypted, plaintext
+ * stays plaintext, and a fresh store encrypts when the vault answers without prompting (never on
+ * headless hosts). Like the broker connection, read by `@oh-my-pi/pi-ai/auth-broker/discover` from
+ * env + global config.yml only; this definition owns validation, CLI, and `cfg://` display.
+ */
+export const cfgAuthEncrypt = register({
+	id: "auth.encrypt",
+	type: "boolean",
+	default: undefined,
+	env: "SCIENT_AGENT_AUTH_ENCRYPT",
+});
+
 export const cfgAuthAccountPolicies = register({
 	id: "auth.accountPolicies",
 	type: "array",
@@ -98,19 +112,20 @@ export const cfgEnabledModels = register({
 	pathScoped: { valuesKey: "models" },
 });
 
-export const cfgEnabledProviders = register({
-	id: "enabledProviders",
-	type: "array",
-	default: EMPTY_STRING_ARRAY,
-	pathScoped: { valuesKey: "providers" },
-});
-
 export const cfgDisabledProviders = register({
 	id: "disabledProviders",
 	type: "array",
 	default: EMPTY_STRING_ARRAY,
 	pathScoped: { valuesKey: "providers" },
 });
+// scient(SA-DISCOVERY): begin - Preserve explicitly configured foreign sources.
+export const cfgEnabledProviders = register({
+	id: "enabledProviders",
+	type: "array",
+	default: EMPTY_STRING_ARRAY,
+	pathScoped: { valuesKey: "providers" },
+});
+// scient(SA-DISCOVERY): end
 
 export const cfgModelRoleStorage = register({
 	id: "modelRoleStorage",

@@ -162,7 +162,7 @@ export function listHostMcpServers(
 	windowMs = LIST_WAIT_MS,
 ): Promise<McpServerStatusLine[]> {
 	return withHostMcpManager(cwd, idleMs, authStorage, async manager => {
-		const loaded = await manager.connectServers(configs, sources, undefined, windowMs, { live: true });
+		const loaded = await manager.connectServers(configs, sources, undefined, windowMs, undefined, { live: true });
 		return Object.keys(configs).map(name => serverStatusLine(manager, name, loaded, authStorage));
 	});
 }

@@ -36,7 +36,7 @@ export class HelpProtocolHandler implements ProtocolHandler {
 		// scient(SA-CONTEXT): begin - Preserve service keys that URL would normalize as dot segments.
 		const target = parseHelpUrl(url.rawHost === "services" ? (url.rawHref ?? url.href) : url.href);
 		// scient(SA-CONTEXT): end
-		if (!target) throw new ToolError(`Invalid help:// URL: ${url.href}. Use help://<tool>/<topic>.`);
+		if (!target) throw new ToolError(`Invalid help:// URL: ${url.href}. Use help://<tool-name>/<topic>.`);
 		const { tool, topic } = target;
 		if (!tool) throw new ToolError("help:// needs a tool and topic: use help://<tool>/<topic>.");
 		const content = topic === null ? this.#listTopics(session, tool) : this.#topic(session, tool, topic);

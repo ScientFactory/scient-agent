@@ -6,7 +6,6 @@
  */
 // Import capability definitions (ensures capabilities are defined before providers register)
 import "../capability/context-file";
-import "../capability/extension";
 import "../capability/extension-module";
 import "../capability/hook";
 import "../capability/instruction";
@@ -28,20 +27,14 @@ import "./builtin";
 import "./builtin-defaults";
 import "./claude";
 import "./claude-plugins";
-import "./cline";
 import "./agents";
 import "./codex";
-import "./cursor";
-import "./gemini";
 import "./opencode";
-import "./github";
 import "./mcp-json";
 import "./omp-plugins";
 import "./skillshare";
 import "./ssh";
 import "./ssh-config";
-import "./vscode";
-import "./windsurf";
 // scient(SA-CODEX-PLUGINS): begin - Installed, enabled Codex plugins.
 import "../scient/codex-plugins";
 // scient(SA-CODEX-PLUGINS): end
@@ -51,23 +44,18 @@ export {
 	cacheStats,
 	// Provider management
 	disableProvider,
-	disableUserSource,
 	enableProvider,
-	enableUserSource,
 	getAllCapabilitiesInfo,
 	getAllProvidersInfo,
 	// Introspection
 	getCapability,
 	getCapabilityInfo,
 	getDisabledProviders,
-	getEnabledProviders,
 	getProviderInfo,
 	// Initialization
 	initializeWithSettings,
 	invalidate,
-	isForeignUserProvider,
 	isProviderEnabled,
-	isUserSourceEnabled,
 	listCapabilities,
 	// Loading API
 	loadCapability,
@@ -75,10 +63,8 @@ export {
 	reset,
 	resetCapabilityForTests,
 	setDisabledProviders,
-	setEnabledProviders,
 } from "../capability";
 export type { ContextFile } from "../capability/context-file";
-export type { Extension, ExtensionManifest } from "../capability/extension";
 export type { ExtensionModule } from "../capability/extension-module";
 export type { Hook } from "../capability/hook";
 export type { Instruction } from "../capability/instruction";

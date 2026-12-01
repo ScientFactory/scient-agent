@@ -342,13 +342,16 @@ export function directoryIsEnterableSync(dir: string): boolean {
 }
 
 /**
- * Project directory when it is enterable, otherwise a safe fallback.
- * Used by spawns that must preserve project-relative behavior when healthy.
+ * `dir` (default: the project directory) when it is enterable, otherwise the
+ * project directory, otherwise the home directory. Used by spawns that must
+ * preserve directory-relative behavior when healthy but still start after the
+ * directory was removed (e.g. a deleted worktree).
  */
-export function getSafeProjectCwd(): string {
+export function getSafeProjectCwd(dir?: string): string {
+	if (dir !== undefined && directoryIsEnterableSync(dir)) return dir;
 	try {
-		const dir = getProjectDir();
-		if (directoryIsEnterableSync(dir)) return dir;
+		const projectDir = getProjectDir();
+		if (directoryIsEnterableSync(projectDir)) return projectDir;
 	} catch {}
 	return os.homedir();
 }
@@ -682,6 +685,11 @@ export function getReportsDir(): string {
 	return dirs.rootSubdir("reports", "state");
 }
 
+/** Get the debug signal directory (~/.scient-agent/debug): `omp debug` request and result files, keyed by pid. */
+export function getDebugSignalDir(): string {
+	return dirs.rootSubdir("debug", "state");
+}
+
 /**
  * Get the self-update state directory (~/.scient-agent/update): the background
  * auto-update's status file and worker log, and the lock that keeps two
@@ -964,6 +972,11 @@ export function getAvatarCacheDir(): string {
 	return dirs.rootSubdir(path.join("cache", "avatars"), "cache");
 }
 
+/** Get the directory holding the `bun` stub a compiled omp appends to its JS eval kernel's PATH (~/.scient-agent/cache/bun-stub). */
+export function getBunStubDir(): string {
+	return dirs.rootSubdir(path.join("cache", "bun-stub"), "cache");
+}
+
 /** Get the local FastEmbed model cache directory (~/.scient-agent/cache/fastembed). */
 export function getFastembedCacheDir(): string {
 	return dirs.rootSubdir(path.join("cache", "fastembed"), "cache");
@@ -1094,11 +1107,6 @@ export function getBlobsDir(agentDir?: string): string {
 /** Get the custom themes directory (~/.scient-agent/agent/themes). */
 export function getCustomThemesDir(agentDir?: string): string {
 	return dirs.agentSubdir(agentDir, "themes");
-}
-
-/** Get the tools directory (~/.scient-agent/agent/tools). */
-export function getToolsDir(agentDir?: string): string {
-	return dirs.agentSubdir(agentDir, "tools");
 }
 
 /** Get the slash commands directory (~/.scient-agent/agent/commands). */

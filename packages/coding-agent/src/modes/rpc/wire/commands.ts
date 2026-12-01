@@ -87,6 +87,11 @@ export const rpcCommands: readonly RpcCommandSpec[] = [
 		result: "CancellationResult",
 	},
 	{
+		name: "clear_context",
+		doc: "Clear the conversation in place, as the TUI's `/clear` does: the session id, title, model, settings and transcript file survive. Fails with `session_busy` while a response streams or a foreground bash/eval runs.",
+		result: { droppedCount: "number" },
+	},
+	{
 		name: "open_session",
 		doc: "Continue the newest non-empty session in a directory, or start a fresh one there. Give provider and modelId together to override the saved model; otherwise an unavailable saved model fails the request.",
 		params: { sessionDir: "string", "provider?": "string", "modelId?": "string" },
@@ -426,9 +431,9 @@ export const rpcCommands: readonly RpcCommandSpec[] = [
 	{
 		name: "logout",
 		// scient(SA-AUTH): begin - A host signs out every stored sign-in of an entry when it names no credential.
-		doc: "Remove one stored credential, or all stored provider sign-ins when credentialId is omitted. `remainingSource` names auth that still applies after account-specific sign-out.",
+		doc: "Remove one stored credential, or all stored provider sign-ins when credentialId is omitted. `remainingSource` names auth that still applies after account-specific sign-out. `signOutError` reports provider-side revocation failures.",
 		params: { providerId: "string", "credentialId?": "number.integer" },
-		result: { "remainingSource?": "string", "providerId?": "string" },
+		result: { "remainingSource?": "string", "providerId?": "string", "signOutError?": "string" },
 		// scient(SA-AUTH): end
 	},
 

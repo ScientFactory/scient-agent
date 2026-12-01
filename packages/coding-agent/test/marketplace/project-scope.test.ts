@@ -1,13 +1,4 @@
-/**
- * Tests for project-scope registry resolution contracts.
- *
- * resolveActiveProjectRegistryPath: walk-up, .git fallback, null return, canonical path.
- * listClaudePluginRoots: project entries shadow user entries for same plugin ID.
- *
- * Note: helpers.ts imports @oh-my-pi/pi-natives (Rust addon via glob).
- * This file imports from helpers.ts directly — the native addon IS present in the
- * test environment (verified: `bun run import-helpers.ts` succeeds).
- */
+/** Project-scope registry anchoring rules and project-over-user shadowing in listClaudePluginRoots. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -18,36 +9,39 @@ import {
 	resolveActiveProjectRegistryPath,
 	resolveOrDefaultProjectRegistryPath,
 } from "@oh-my-pi/pi-coding-agent/discovery/helpers";
-import { MarketplaceManager } from "@oh-my-pi/pi-coding-agent/extensibility/plugins/marketplace/manager";
 import { getEnabledPlugins } from "@oh-my-pi/pi-coding-agent/extensibility/plugins/loader";
 import type { InstalledPluginEntry } from "@oh-my-pi/pi-coding-agent/extensibility/plugins/marketplace";
-import {
-	addInstalledPlugin,
-	buildPluginId,
-	readInstalledPluginsRegistry,
-	writeInstalledPluginsRegistry,
-} from "@oh-my-pi/pi-coding-agent/extensibility/plugins/marketplace";
-import { removeSyncWithRetries } from "@oh-my-pi/pi-utils";
+import { writeInstalledPluginsRegistry } from "@oh-my-pi/pi-coding-agent/extensibility/plugins/marketplace";
+import { MarketplaceManager } from "@oh-my-pi/pi-coding-agent/extensibility/plugins/marketplace/manager";
 import * as piUtils from "@oh-my-pi/pi-utils";
+import { removeSyncWithRetries } from "@oh-my-pi/pi-utils";
 import { restoreEnvValue } from "../helpers/settings-test-state";
 
-// ── Fixtures ──────────────────────────────────────────────────────────────────
-
 function makeEntry(installPath: string, scope: InstalledPluginEntry["scope"] = "user"): InstalledPluginEntry {
-	return {
-		scope,
-		installPath,
-		version: "1.0.0",
-		installedAt: "2025-01-01T00:00:00.000Z",
-		lastUpdated: "2025-01-01T00:00:00.000Z",
-	};
+	const at = "2025-01-01T00:00:00.000Z";
+	return { scope, installPath, version: "1.0.0", installedAt: at, lastUpdated: at };
 }
 
-// ── resolveActiveProjectRegistryPath ─────────────────────────────────────────
+/** `<anchor>/.scient-agent/plugins/installed_plugins.json`. */
+function registryAt(anchor: string): string {
+	return path.join(anchor, ".scient-agent", "plugins", "installed_plugins.json");
+}
 
-describe("resolveActiveProjectRegistryPath", () => {
+function writeUserRegistry(registryPath: string, installPath: string): Promise<void> {
+	return writeInstalledPluginsRegistry(registryPath, {
+		version: 2,
+		plugins: { "sample@local": [makeEntry(installPath)] },
+	});
+}
+
+describe("project registry resolution", () => {
 	let tmpDir: string;
 	let originalConfigDir: string | undefined;
+	const at = (...parts: string[]) => path.join(tmpDir, ...parts);
+	const mkdirs = (...dirs: string[]) => {
+		for (const dir of dirs) fs.mkdirSync(at(dir), { recursive: true });
+	};
+	const mockHome = (home = at("isolated-home")) => vi.spyOn(os, "homedir").mockReturnValue(home);
 
 	beforeEach(() => {
 		originalConfigDir = process.env.SCIENT_AGENT_CONFIG_DIR;
@@ -61,139 +55,103 @@ describe("resolveActiveProjectRegistryPath", () => {
 		removeSyncWithRetries(tmpDir);
 	});
 
-	it("walk-up finds nearest .scient-agent/ directory", async () => {
-		// Layout: tmpDir/.scient-agent/   +   tmpDir/sub/nested/  (cwd)
-		// Resolver must climb from cwd → sub → tmpDir and find .scient-agent/ there.
-		fs.mkdirSync(path.join(tmpDir, ".scient-agent"), { recursive: true });
-		const cwd = path.join(tmpDir, "sub", "nested");
-		fs.mkdirSync(cwd, { recursive: true });
+	// [name, dirs, cwd, expected anchor, mocked os.tmpdir()]; every row is full-length so Bun never passes `done`.
+	it.each<[string, string[], string, string | null, string | null]>([
+		[
+			"walk-up stops at the nearest .scient-agent/",
+			[".scient-agent", "sub/.scient-agent"],
+			"sub/nested",
+			"sub",
+			null,
+		],
+		["falls back to the .git root without .scient-agent/", [".git"], "sub", "", null],
+		[
+			"prefers a plain ancestor .scient-agent above the git root",
+			[".scient-agent", "project/.git"],
+			"project",
+			"",
+			null,
+		],
+		["ignores a temp root's .scient-agent/plugins", ["tmp/.scient-agent/plugins"], "tmp/scratch/work", null, "tmp"],
+		["ignores a temp root's .git", ["tmp/.git"], "tmp/scratch/work", null, "tmp"],
+		[
+			"finds a project's .scient-agent below the temp root",
+			["tmp/project/.scient-agent"],
+			"tmp/project/sub",
+			"tmp/project",
+			"tmp",
+		],
+	])("%s", async (_name, dirs, cwd, anchor, tmp) => {
+		mkdirs(...dirs, cwd);
+		if (tmp) vi.spyOn(os, "tmpdir").mockReturnValue(at(tmp));
+		mockHome();
 
-		const result = await resolveActiveProjectRegistryPath(cwd);
-
-		expect(result).toBe(path.join(tmpDir, ".scient-agent", "plugins", "installed_plugins.json"));
+		const expected = anchor === null ? null : registryAt(at(anchor));
+		expect(await resolveActiveProjectRegistryPath(at(cwd))).toBe(expected);
+		// Canonical: the anchor itself resolves to the same registry as any directory below it.
+		if (anchor !== null) expect(await resolveActiveProjectRegistryPath(at(anchor))).toBe(expected);
 	});
 
-	it("walk-up stops at the nearest .scient-agent/ — does not skip to a more distant one", async () => {
-		// Layout: tmpDir/.scient-agent/   +   tmpDir/sub/.scient-agent/   +   tmpDir/sub/nested/  (cwd)
-		// Resolver must stop at tmpDir/sub/.scient-agent/, not climb further to tmpDir/.scient-agent/.
-		fs.mkdirSync(path.join(tmpDir, ".scient-agent"), { recursive: true });
-		fs.mkdirSync(path.join(tmpDir, "sub", ".scient-agent"), { recursive: true });
-		const cwd = path.join(tmpDir, "sub", "nested");
-		fs.mkdirSync(cwd, { recursive: true });
-
-		const result = await resolveActiveProjectRegistryPath(cwd);
-
-		expect(result).toBe(path.join(tmpDir, "sub", ".scient-agent", "plugins", "installed_plugins.json"));
-	});
-
-	it("falls back to .git root when no .scient-agent/ exists", async () => {
-		// Layout: tmpDir/.git/   +   tmpDir/sub/  (cwd)
-		// No .scient-agent/ anywhere → second pass finds .git/ at tmpDir.
-		// Returned path is relative to the .git root, not .git itself.
-		fs.mkdirSync(path.join(tmpDir, ".git"), { recursive: true });
-		const cwd = path.join(tmpDir, "sub");
-		fs.mkdirSync(cwd, { recursive: true });
-
-		const result = await resolveActiveProjectRegistryPath(cwd);
-
-		expect(result).toBe(path.join(tmpDir, ".scient-agent", "plugins", "installed_plugins.json"));
-	});
-
-	it("does not load a temporary root's .scient-agent/plugins from an unanchored scratch directory", async () => {
-		const tempRoot = path.join(tmpDir, "tmp");
-		const cwd = path.join(tempRoot, "scratch", "work");
-		fs.mkdirSync(path.join(tempRoot, ".scient-agent", "plugins"), { recursive: true });
-		fs.mkdirSync(cwd, { recursive: true });
-		vi.spyOn(os, "tmpdir").mockReturnValue(tempRoot);
-		vi.spyOn(os, "homedir").mockReturnValue(path.join(tmpDir, "home"));
-
-		expect(await resolveActiveProjectRegistryPath(cwd)).toBeNull();
-	});
-
-	it("does not fall back to a temporary root's .git anchor", async () => {
-		const tempRoot = path.join(tmpDir, "tmp");
-		const cwd = path.join(tempRoot, "scratch", "work");
-		fs.mkdirSync(path.join(tempRoot, ".git"), { recursive: true });
-		fs.mkdirSync(cwd, { recursive: true });
-		vi.spyOn(os, "tmpdir").mockReturnValue(tempRoot);
-		vi.spyOn(os, "homedir").mockReturnValue(path.join(tmpDir, "home"));
-
-		expect(await resolveActiveProjectRegistryPath(cwd)).toBeNull();
-	});
-
-	it("still finds a project's .scient-agent below the temporary root", async () => {
-		const tempRoot = path.join(tmpDir, "tmp");
-		const project = path.join(tempRoot, "project");
-		const cwd = path.join(project, "sub");
-		fs.mkdirSync(path.join(project, ".scient-agent"), { recursive: true });
-		fs.mkdirSync(cwd, { recursive: true });
-		vi.spyOn(os, "tmpdir").mockReturnValue(tempRoot);
-		vi.spyOn(os, "homedir").mockReturnValue(path.join(tmpDir, "home"));
-
-		expect(await resolveActiveProjectRegistryPath(cwd)).toBe(
-			path.join(project, ".scient-agent", "plugins", "installed_plugins.json"),
-		);
+	it("returns null without an anchor up to the filesystem root, and never treats ~/.git as one", async () => {
+		expect(await resolveActiveProjectRegistryPath(path.sep)).toBeNull();
+		mkdirs("home/.git", "home/work");
+		mockHome(at("home"));
+		expect(await resolveActiveProjectRegistryPath(at("home", "work"))).toBeNull();
 	});
 
 	it("does not create a default project registry at an aliased temporary root", async () => {
-		const tempRoot = path.join(tmpDir, "tmp");
-		const alias = path.join(tmpDir, "tmp-link");
-		fs.mkdirSync(path.join(tempRoot, ".scient-agent"), { recursive: true });
-		fs.symlinkSync(tempRoot, alias, "dir");
-		vi.spyOn(os, "tmpdir").mockReturnValue(`${alias}${path.sep}`);
-		vi.spyOn(os, "homedir").mockReturnValue(path.join(tmpDir, "home"));
+		mkdirs("tmp/.scient-agent");
+		fs.symlinkSync(at("tmp"), at("tmp-link"), "dir");
+		vi.spyOn(os, "tmpdir").mockReturnValue(`${at("tmp-link")}${path.sep}`);
+		mockHome();
 
-		expect(await resolveActiveProjectRegistryPath(path.join(tempRoot, "scratch"))).toBeNull();
-		expect(await resolveOrDefaultProjectRegistryPath(tempRoot)).toBeUndefined();
+		expect(await resolveActiveProjectRegistryPath(at("tmp", "scratch"))).toBeNull();
+		expect(await resolveOrDefaultProjectRegistryPath(at("tmp"))).toBeUndefined();
 	});
 
 	it.skipIf(process.platform === "win32").each(["/tmp", "/var/tmp"])(
 		"does not create a project registry at the shared %s root even with another tmpdir",
 		async root => {
 			vi.spyOn(os, "tmpdir").mockReturnValue(tmpDir);
-			vi.spyOn(os, "homedir").mockReturnValue(path.join(tmpDir, "home"));
-
+			mockHome();
 			expect(await resolveOrDefaultProjectRegistryPath(root)).toBeUndefined();
 		},
 	);
 
-	it("skips another account's .scient-agent/agent root and falls back to the cwd's git anchor", async () => {
-		const foreignHome = path.join(tmpDir, "other-user");
-		const cwd = path.join(foreignHome, "Development", "project");
-		fs.mkdirSync(path.join(foreignHome, ".scient-agent", "agent"), { recursive: true });
-		fs.mkdirSync(path.join(foreignHome, ".scient-agent", "plugins"), { recursive: true });
-		fs.mkdirSync(path.join(cwd, ".git"), { recursive: true });
-		vi.spyOn(os, "homedir").mockReturnValue(path.join(tmpDir, "isolated-home"));
+	it.each([true, false])(
+		"skips another account's inactive .scient-agent/agent root (cwd git anchor: %p)",
+		async hasGit => {
+			const cwd = at("other-user", "work", "project");
+			mkdirs(
+				"other-user/.scient-agent/agent",
+				"other-user/.scient-agent/plugins",
+				hasGit ? "other-user/work/project/.git" : "other-user/work/project",
+			);
+			vi.spyOn(os, "tmpdir").mockReturnValue(tmpDir);
+			mockHome();
+			vi.spyOn(piUtils, "getAgentDir").mockReturnValue(at("isolated-agent"));
 
-		expect(await resolveActiveProjectRegistryPath(cwd)).toBe(
-			path.join(cwd, ".scient-agent", "plugins", "installed_plugins.json"),
-		);
-		expect(await resolveOrDefaultProjectRegistryPath(foreignHome)).toBeUndefined();
-	});
+			expect(await resolveActiveProjectRegistryPath(cwd)).toBe(hasGit ? registryAt(cwd) : null);
+			expect(await resolveOrDefaultProjectRegistryPath(at("other-user"))).toBeUndefined();
+		},
+	);
 
 	it("keeps an active repo-local .scient-agent/agent directory in project scope", async () => {
-		const project = path.join(tmpDir, "project");
-		const agentDir = path.join(project, ".scient-agent", "agent");
-		fs.mkdirSync(agentDir, { recursive: true });
-		vi.spyOn(os, "homedir").mockReturnValue(path.join(tmpDir, "isolated-home"));
-		vi.spyOn(piUtils, "getAgentDir").mockReturnValue(`${agentDir}${path.sep}`);
-		const registry = path.join(project, ".scient-agent", "plugins", "installed_plugins.json");
+		mkdirs("project/.scient-agent/agent");
+		mockHome();
+		vi.spyOn(piUtils, "getAgentDir").mockReturnValue(`${at("project", ".scient-agent", "agent")}${path.sep}`);
 
-		expect(await resolveActiveProjectRegistryPath(project)).toBe(registry);
-		expect(await resolveOrDefaultProjectRegistryPath(project)).toBe(registry);
+		expect(await resolveActiveProjectRegistryPath(at("project"))).toBe(registryAt(at("project")));
+		expect(await resolveOrDefaultProjectRegistryPath(at("project"))).toBe(registryAt(at("project")));
 	});
 
 	it.each([".", "nested"])("keeps .scient-agent/agent at or below a git root (%s) in project scope", async subdir => {
-		const project = path.join(tmpDir, "project");
-		const anchor = path.join(project, subdir);
+		const anchor = at("project", subdir);
 		const cwd = path.join(anchor, "work");
-		const home = path.join(tmpDir, "isolated-home");
+		const home = at("isolated-home");
 		const pluginsDir = path.join(anchor, ".scient-agent", "plugins");
 		const pluginDir = path.join(pluginsDir, "node_modules", "omp-project-agent");
-		fs.mkdirSync(path.join(project, ".git"), { recursive: true });
-		fs.mkdirSync(path.join(anchor, ".scient-agent", "agent"), { recursive: true });
-		fs.mkdirSync(cwd, { recursive: true });
-		fs.mkdirSync(pluginDir, { recursive: true });
+		mkdirs("project/.git", path.join("project", subdir, ".scient-agent", "agent"), path.relative(tmpDir, cwd));
 		await Bun.write(
 			path.join(pluginsDir, "package.json"),
 			JSON.stringify({ dependencies: { "omp-project-agent": "*" } }),
@@ -202,105 +160,34 @@ describe("resolveActiveProjectRegistryPath", () => {
 			path.join(pluginDir, "package.json"),
 			JSON.stringify({ name: "omp-project-agent", version: "1.0.0", omp: { tools: "tools" } }),
 		);
-		vi.spyOn(os, "homedir").mockReturnValue(home);
+		mockHome(home);
 		vi.spyOn(piUtils, "getAgentDir").mockReturnValue(path.join(home, ".scient-agent", "agent"));
-		const registry = path.join(pluginsDir, "installed_plugins.json");
 
-		expect(await resolveActiveProjectRegistryPath(cwd)).toBe(registry);
-		expect(await resolveOrDefaultProjectRegistryPath(anchor)).toBe(registry);
+		expect(await resolveActiveProjectRegistryPath(cwd)).toBe(registryAt(anchor));
+		expect(await resolveOrDefaultProjectRegistryPath(anchor)).toBe(registryAt(anchor));
 		const plugins = await getEnabledPlugins(cwd, { home });
 		expect(plugins.map(plugin => [plugin.name, plugin.scope, plugin.path])).toEqual([
 			["omp-project-agent", "project", pluginDir],
 		]);
 	});
 
-	it("skips an inactive user config root without a git anchor", async () => {
-		const foreignHome = path.join(tmpDir, "other-user");
-		const cwd = path.join(foreignHome, "scratch", "work");
-		fs.mkdirSync(path.join(foreignHome, ".scient-agent", "agent"), { recursive: true });
-		fs.mkdirSync(path.join(foreignHome, ".scient-agent", "plugins"), { recursive: true });
-		fs.mkdirSync(cwd, { recursive: true });
-		vi.spyOn(os, "tmpdir").mockReturnValue(tmpDir);
-		vi.spyOn(os, "homedir").mockReturnValue(path.join(tmpDir, "isolated-home"));
-		vi.spyOn(piUtils, "getAgentDir").mockReturnValue(path.join(tmpDir, "isolated-agent"));
-
-		expect(await resolveActiveProjectRegistryPath(cwd)).toBeNull();
-		expect(await resolveOrDefaultProjectRegistryPath(foreignHome)).toBeUndefined();
-	});
-
-	it("still prefers a plain ancestor .scient-agent above the git root", async () => {
-		const cwd = path.join(tmpDir, "project");
-		fs.mkdirSync(path.join(tmpDir, ".scient-agent"), { recursive: true });
-		fs.mkdirSync(path.join(cwd, ".git"), { recursive: true });
-		vi.spyOn(os, "homedir").mockReturnValue(path.join(tmpDir, "isolated-home"));
-
-		expect(await resolveActiveProjectRegistryPath(cwd)).toBe(
-			path.join(tmpDir, ".scient-agent", "plugins", "installed_plugins.json"),
-		);
-	});
-
-	it("returns null when neither .scient-agent/ nor .git/ found anywhere in the tree", async () => {
-		// Start at the filesystem root — guaranteed to have no .scient-agent/ or .git/ ancestors.
-		const result = await resolveActiveProjectRegistryPath(path.sep);
-
-		expect(result).toBeNull();
-	});
-
-	it("does not treat ~/.git as a project root (pass-2 home-dir guard)", async () => {
-		// Simulate a dotfiles repo managed with a bare-git technique: ~/.git exists.
-		// resolveActiveProjectRegistryPath must NOT return ~/.scient-agent/.../installed_plugins.json.
-		const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), "omp-proj-scope-home-"));
-		vi.spyOn(os, "homedir").mockReturnValue(homeDir);
-		const fakeHomeGit = path.join(homeDir, ".git");
-		await fs.promises.mkdir(fakeHomeGit, { recursive: true });
-		const cwd = path.join(homeDir, "work");
-		await fs.promises.mkdir(cwd, { recursive: true });
-		try {
-			const result = await resolveActiveProjectRegistryPath(cwd);
-			const homeOmpPath = path.join(homeDir, ".scient-agent", "plugins", "installed_plugins.json");
-			expect(result).not.toBe(homeOmpPath);
-			expect(result).toBeNull();
-		} finally {
-			removeSyncWithRetries(homeDir);
-		}
-	});
-
-	it("canonical path — /repo and /repo/src resolve to the same registry file", async () => {
-		// Both sub-directories of the same project must produce identical paths.
-		fs.mkdirSync(path.join(tmpDir, ".scient-agent"), { recursive: true });
-		const src = path.join(tmpDir, "src");
-		fs.mkdirSync(src, { recursive: true });
-
-		const fromRoot = await resolveActiveProjectRegistryPath(tmpDir);
-		const fromSrc = await resolveActiveProjectRegistryPath(src);
-
-		expect(fromRoot).not.toBeNull();
-		expect(fromRoot).toBe(fromSrc);
-	});
-
 	it("keeps a user plugin in user scope with trailing-slash or symlinked home", async () => {
-		const home = path.join(tmpDir, "home");
+		const home = at("home");
 		const cwd = path.join(home, "work");
-		const link = path.join(tmpDir, "home-link");
-		const registryPath = path.join(home, ".scient-agent", "plugins", "installed_plugins.json");
-		fs.mkdirSync(cwd, { recursive: true });
-		fs.mkdirSync(path.dirname(registryPath), { recursive: true });
-		fs.symlinkSync(home, link, "dir");
-		await writeInstalledPluginsRegistry(registryPath, {
-			version: 2,
-			plugins: { "sample@local": [makeEntry(path.join(tmpDir, "sample"))] },
-		});
+		const registryPath = registryAt(home);
+		mkdirs("home/work");
+		fs.symlinkSync(home, at("home-link"), "dir");
+		await writeUserRegistry(registryPath, at("sample"));
 
-		for (const alias of [`${home}${path.sep}`, link]) {
-			vi.spyOn(os, "homedir").mockReturnValue(alias);
+		for (const alias of [`${home}${path.sep}`, at("home-link")]) {
+			mockHome(alias);
 			expect(await resolveActiveProjectRegistryPath(cwd)).toBeNull();
-			const projectPath = await resolveOrDefaultProjectRegistryPath(cwd);
 			const manager = new MarketplaceManager({
 				marketplacesRegistryPath: path.join(home, ".scient-agent", "plugins", "marketplaces.json"),
 				installedRegistryPath: registryPath,
-				projectInstalledRegistryPath: projectPath,
-				marketplacesCacheDir: path.join(tmpDir, "marketplaces"),
-				pluginsCacheDir: path.join(tmpDir, "plugins"),
+				projectInstalledRegistryPath: await resolveOrDefaultProjectRegistryPath(cwd),
+				marketplacesCacheDir: at("marketplaces"),
+				pluginsCacheDir: at("plugins"),
 			});
 			expect((await manager.listInstalledPlugins()).map(({ scope }) => scope)).toEqual(["user"]);
 			await manager.uninstallPlugin("sample@local", undefined, { dryRun: true });
@@ -309,119 +196,70 @@ describe("resolveActiveProjectRegistryPath", () => {
 	});
 
 	it("does not use an aliased relocated user config as a project registry even at a git root", async () => {
-		const home = path.join(tmpDir, "home");
-		const project = path.join(home, "work");
 		const userConfigDir = path.join(".config", "omp");
 		restoreEnvValue("SCIENT_AGENT_CONFIG_DIR", userConfigDir);
-		fs.mkdirSync(path.join(home, userConfigDir), { recursive: true });
-		fs.mkdirSync(path.join(project, ".git"), { recursive: true });
-		fs.symlinkSync(path.join(home, userConfigDir), path.join(project, ".scient-agent"), "dir");
-		vi.spyOn(os, "homedir").mockReturnValue(home);
+		mkdirs(path.join("home", userConfigDir), "home/work/.git");
+		fs.symlinkSync(at("home", userConfigDir), at("home", "work", ".scient-agent"), "dir");
+		mockHome(at("home"));
 
-		expect(await resolveActiveProjectRegistryPath(project)).toBeNull();
-		expect(await resolveOrDefaultProjectRegistryPath(project)).toBeUndefined();
+		expect(await resolveActiveProjectRegistryPath(at("home", "work"))).toBeNull();
+		expect(await resolveOrDefaultProjectRegistryPath(at("home", "work"))).toBeUndefined();
 	});
 
 	it("defaults a fresh directory's project registry to .scient-agent with a relocated user root", async () => {
-		const cwd = path.join(tmpDir, "fresh");
-		fs.mkdirSync(cwd, { recursive: true });
+		mkdirs("fresh");
 		restoreEnvValue("SCIENT_AGENT_CONFIG_DIR", path.join(".config", "omp"));
 		vi.spyOn(os, "tmpdir").mockReturnValue(tmpDir);
-		vi.spyOn(os, "homedir").mockReturnValue(path.join(tmpDir, "isolated-home"));
+		mockHome();
 
-		expect(await resolveActiveProjectRegistryPath(cwd)).toBeNull();
-		expect(await resolveOrDefaultProjectRegistryPath(cwd)).toBe(
-			path.join(cwd, ".scient-agent", "plugins", "installed_plugins.json"),
-		);
+		expect(await resolveActiveProjectRegistryPath(at("fresh"))).toBeNull();
+		expect(await resolveOrDefaultProjectRegistryPath(at("fresh"))).toBe(registryAt(at("fresh")));
 	});
 
 	it("keeps reading a registry an older build wrote under the relocated config dir until .scient-agent has one", async () => {
-		const project = path.join(tmpDir, "legacy-project");
+		const project = at("legacy-project");
 		const userConfigDir = path.join(".config", "omp");
-		fs.mkdirSync(path.join(project, ".git"), { recursive: true });
+		mkdirs("legacy-project/.git");
 		restoreEnvValue("SCIENT_AGENT_CONFIG_DIR", userConfigDir);
-		vi.spyOn(os, "homedir").mockReturnValue(path.join(tmpDir, "isolated-home"));
+		mockHome();
 		const legacy = path.join(project, userConfigDir, "plugins", "installed_plugins.json");
-		const current = path.join(project, ".scient-agent", "plugins", "installed_plugins.json");
 		await writeInstalledPluginsRegistry(legacy, { version: 2, plugins: {} });
 
 		expect(await resolveActiveProjectRegistryPath(project)).toBe(legacy);
 		expect(await resolveOrDefaultProjectRegistryPath(project)).toBe(legacy);
 
-		await writeInstalledPluginsRegistry(current, { version: 2, plugins: {} });
-		expect(await resolveActiveProjectRegistryPath(project)).toBe(current);
+		await writeInstalledPluginsRegistry(registryAt(project), { version: 2, plugins: {} });
+		expect(await resolveActiveProjectRegistryPath(project)).toBe(registryAt(project));
 	});
 
 	it("keeps a custom-home plugin in user scope during discovery", async () => {
-		const home = path.join(tmpDir, "sdk-home");
-		const cwd = path.join(home, "work");
+		const home = at("sdk-home");
 		const userConfigDir = path.join(".config", "omp");
 		restoreEnvValue("SCIENT_AGENT_CONFIG_DIR", userConfigDir);
-		const registryPath = path.join(home, userConfigDir, "plugins", "installed_plugins.json");
-		fs.mkdirSync(cwd, { recursive: true });
-		await writeInstalledPluginsRegistry(registryPath, {
+		mkdirs("sdk-home/work");
+		await writeUserRegistry(path.join(home, userConfigDir, "plugins", "installed_plugins.json"), at("sample"));
+
+		const { roots } = await listClaudePluginRoots(home, path.join(home, "work"));
+		expect(roots.filter(root => root.id === "sample@local").map(root => root.scope)).toEqual(["user"]);
+	});
+
+	it("listClaudePluginRoots lets a project entry shadow the user entry with the same plugin ID", async () => {
+		const home = at("shadow-home");
+		const project = at("shadow-project");
+		mkdirs("shadow-project/.scient-agent/plugins");
+		const pluginId = "shared-plugin@test-mkt";
+		await writeInstalledPluginsRegistry(registryAt(home), {
 			version: 2,
-			plugins: { "sample@local": [makeEntry(path.join(tmpDir, "sample"))] },
+			plugins: { [pluginId]: [makeEntry("/user/install/shared-plugin")] },
+		});
+		await writeInstalledPluginsRegistry(registryAt(project), {
+			version: 2,
+			plugins: { [pluginId]: [makeEntry("/project/install/shared-plugin", "project")] },
 		});
 
-		try {
-			const { roots } = await listClaudePluginRoots(home, cwd);
-			expect(roots.filter(root => root.id === "sample@local").map(root => root.scope)).toEqual(["user"]);
-		} finally {
-			clearClaudePluginRootsCache();
-		}
-	});
-});
-
-// ── listClaudePluginRoots: project shadows user ───────────────────────────────
-
-describe("listClaudePluginRoots — project shadows user", () => {
-	let tmpHome: string;
-	let tmpProject: string;
-	/** Path where listClaudePluginRoots reads the user OMP registry. */
-	let userRegPath: string;
-	/** Path where listClaudePluginRoots reads the project registry (resolved from tmpProject). */
-	let projectRegPath: string;
-
-	beforeEach(() => {
-		tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), "omp-shadow-home-"));
-		tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), "omp-shadow-proj-"));
-
-		// Create .scient-agent/ in project so resolveActiveProjectRegistryPath finds it.
-		fs.mkdirSync(path.join(tmpProject, ".scient-agent", "plugins"), { recursive: true });
-
-		userRegPath = path.join(tmpHome, ".scient-agent", "plugins", "installed_plugins.json");
-		fs.mkdirSync(path.dirname(userRegPath), { recursive: true });
-
-		projectRegPath = path.join(tmpProject, ".scient-agent", "plugins", "installed_plugins.json");
-	});
-
-	afterEach(() => {
-		// Cache is keyed by home:projectPath — must clear between tests.
-		clearClaudePluginRootsCache();
-		removeSyncWithRetries(tmpHome);
-		removeSyncWithRetries(tmpProject);
-	});
-
-	it("project entry shadows user entry when plugin IDs match", async () => {
-		const pluginId = buildPluginId("shared-plugin", "test-mkt");
-
-		// User registry has the plugin at a user-side install path.
-		let userReg = await readInstalledPluginsRegistry(userRegPath);
-		userReg = addInstalledPlugin(userReg, pluginId, makeEntry("/user/install/shared-plugin"));
-		await writeInstalledPluginsRegistry(userRegPath, userReg);
-
-		// Project registry has the same plugin ID at a project-side install path.
-		let projReg = await readInstalledPluginsRegistry(projectRegPath);
-		projReg = addInstalledPlugin(projReg, pluginId, makeEntry("/project/install/shared-plugin", "project"));
-		await writeInstalledPluginsRegistry(projectRegPath, projReg);
-
-		const { roots } = await listClaudePluginRoots(tmpHome, tmpProject);
-		const matching = roots.filter(r => r.id === pluginId);
-
-		// Exactly one entry survives — the user entry is suppressed.
-		expect(matching).toHaveLength(1);
-		expect(matching[0]?.path).toBe("/project/install/shared-plugin");
-		expect(matching[0]?.scope).toBe("project");
+		const { roots } = await listClaudePluginRoots(home, project);
+		expect(roots.filter(root => root.id === pluginId).map(root => [root.path, root.scope])).toEqual([
+			["/project/install/shared-plugin", "project"],
+		]);
 	});
 });

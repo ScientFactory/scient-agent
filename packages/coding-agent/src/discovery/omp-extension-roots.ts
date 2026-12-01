@@ -363,7 +363,9 @@ async function listInstalledPluginRoots(ctx: LoadContext): Promise<InjectedRoot[
 	try {
 		const [plugins, marketplaceRoots] = await Promise.all([
 			getEnabledPlugins(ctx.cwd, { home: ctx.home }),
-			listClaudePluginRoots(ctx.home, ctx.cwd),
+			// scient(SA-DISCOVERY): begin - Respect the capability load’s opt-in.
+			listClaudePluginRoots(ctx.home, ctx.cwd, ctx),
+			// scient(SA-DISCOVERY): end
 		]);
 		const marketplaceRealpaths = new Set(
 			await Promise.all(marketplaceRoots.roots.map(root => realpathOrResolved(root.path))),

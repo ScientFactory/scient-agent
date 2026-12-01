@@ -20,6 +20,7 @@ import { OUTPUT_ACTIVE_LEVEL, OutputActivity } from "./output-activity";
 import { type LiveEndpoint, LiveTransport, resolveLiveEndpoint } from "./transport";
 import type { LivePhase } from "../modes/view-model/apps/live-visualizer";
 import { DEFAULT_LIVE_VOICE } from "./voices";
+import { rmsLevel } from "../stt/wav";
 // scient(SA-LIVE-HOST-DELEGATION): begin - A host that owns its turns sends spoken requests itself.
 import { HostTurnGate, type LiveDelegate } from "../scient/live-host-delegation";
 // scient(SA-LIVE-HOST-DELEGATION): end
@@ -59,7 +60,7 @@ export interface LiveSessionControllerOptions {
 	/** Realtime output voice, defaulting to sol. */
 	voice?: string;
 	/**
-	 * Handlebars template replacing the bundled live instructions; rendered with
+	 * Template replacing the bundled live instructions; rendered with
 	 * `{ username, firstName }` like the bundled prompt.
 	 */
 	instructions?: string;
@@ -81,16 +82,6 @@ export interface LiveSessionControllerOptions {
 function clampLevel(level: number): number {
 	if (!Number.isFinite(level) || level <= 0) return 0;
 	return Math.min(1, level);
-}
-
-function microphoneLevel(samples: Float32Array): number {
-	if (samples.length === 0) return 0;
-	let sumSquares = 0;
-	for (let index = 0; index < samples.length; index += 1) {
-		const sample = samples[index] ?? 0;
-		sumSquares += sample * sample;
-	}
-	return clampLevel(Math.sqrt(sumSquares / samples.length));
 }
 
 function currentUser(): { username: string; firstName: string } {
@@ -122,6 +113,7 @@ export class LiveSessionController {
 	/** The custom server set by `live.endpoint`, resolved at start; unset uses Codex. */
 	#endpoint: LiveEndpoint | undefined;
 	readonly #transportAbort = new AbortController();
+	readonly #callId = Symbol("live voice call");
 	#recorder: AudioCapture | undefined;
 	#unsubscribeSession: (() => void) | undefined;
 	#sendChain: Promise<void> = Promise.resolve();
@@ -302,6 +294,7 @@ export class LiveSessionController {
 
 	async #stop(): Promise<void> {
 		this.#stopped = true;
+		if (this.#session.activeVoiceCall === this.#callId) this.#session.activeVoiceCall = undefined;
 		if (
 			this.#phase === "connecting" ||
 			(cfgOffline.get(this.#session.settings) && this.#session.model?.provider !== "openai-codex")
@@ -394,6 +387,7 @@ export class LiveSessionController {
 		}
 		request = request.trim();
 		if (!request) return;
+		this.#session.activeVoiceCall = this.#callId;
 		this.#activeDelegationId = event.item.id;
 		this.#refreshAudioPhase();
 		// scient(SA-LIVE-HOST-DELEGATION): begin - A host that owns its turns sends spoken requests itself.
@@ -403,6 +397,8 @@ export class LiveSessionController {
 			return;
 		}
 		// scient(SA-LIVE-HOST-DELEGATION): end
+		// No end-of-call message follows: the model sees the call's end before the next typed prompt,
+		// derived from the transcript at LLM conversion (`convertToLlm`), so it survives a crash or switch.
 		void this.#session
 			.sendCustomMessage(
 				{
@@ -484,7 +480,7 @@ export class LiveSessionController {
 			return;
 		}
 		if (this.#muted) return;
-		this.#inputLevel = microphoneLevel(samples);
+		this.#inputLevel = rmsLevel(samples);
 		this.#emitLevels();
 		const outputActive = this.#outputLevel > OUTPUT_ACTIVE_LEVEL;
 		const echoThreshold = Math.max(MIN_BARGE_IN_LEVEL, this.#outputLevel * OUTPUT_ECHO_RATIO);

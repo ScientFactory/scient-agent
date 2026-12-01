@@ -12,7 +12,8 @@ export const anonymizeHelp = {
 } satisfies CommandMetadata;
 
 export const authHelp = {
-	description: "Export or import stored provider credentials (API keys and OAuth logins) as JSON",
+	description:
+		"Export or import stored provider credentials (API keys and OAuth logins) as JSON, or show or set the key that encrypts them",
 } satisfies CommandMetadata;
 
 export const authBrokerHelp = {
@@ -61,6 +62,11 @@ export const compressHelp = {
 
 export const configHelp = { description: "Manage configuration settings" } satisfies CommandMetadata;
 
+export const debugHelp = {
+	description:
+		"Profile, dump a report bundle, or collect memory stats of a running Scient Agent from another terminal (SIGUSR2; results in ~/.scient-agent/reports). Signals only a Scient Agent session that advertises the handler in ~/.scient-agent/debug/<pid>.ready. The target's main event loop must come back to answer: a wedged main thread cannot",
+} satisfies CommandMetadata;
+
 export const dryBalanceHelp = {
 	description: "Dry-run OAuth account balancing across random session ids",
 } satisfies CommandMetadata;
@@ -105,6 +111,11 @@ export const joinHelp = { description: "Join a shared collab session (same as /j
 export const modelsHelp = { description: "List, search, and refresh available models" } satisfies CommandMetadata;
 
 export const pluginHelp = { description: "Manage plugins (install, uninstall, list, etc.)" } satisfies CommandMetadata;
+
+/** Help shared by the command registry and `omp mv --help`. */
+export const mvHelp = {
+	description: "Move a folder and its Scient Agent sessions, prompt history, and recaps",
+} satisfies CommandMetadata;
 
 export const playHelp = {
 	description: "Replay a /record session recording in the terminal (space pauses, q quits)",

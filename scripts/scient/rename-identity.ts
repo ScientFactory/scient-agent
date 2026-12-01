@@ -49,6 +49,9 @@ const RENAMES: ReadonlyArray<readonly [RegExp, string]> = [
 	[/\bPI_PROFILE\b/g, "SCIENT_AGENT_PROFILE_FALLBACK"],
 	[/\bOMP_WORKTREE_DIR\b/g, "SCIENT_AGENT_WORKTREE_DIR"],
 	[/\bOMP_AUTH_BROKER_/g, "SCIENT_AGENT_AUTH_BROKER_"],
+	// Credential-vault entries and process ownership must stay product-local.
+	[/\bOMP_(AUTH_ENCRYPT|BASH_SESSION)\b/g, "SCIENT_AGENT_$1"],
+	[/\bsh\.omp\.agent\b/g, "com.scientfactory.agent"],
 	// Overrides for where a database, runtime directory, socket, or native library
 	// lives, and the configuration the agent hands its own worker processes.
 	[
@@ -150,33 +153,25 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 		['"AppData", "Local"), "omp")', `"AppData", "Local"), "${COMMAND}")`],
 	],
 	"packages/natives/test/natives-dir-override.test.ts": [
-		['path.join(xdgData, "omp")', `path.join(xdgData, "${COMMAND}")`],
-		['path.join(xdgData, "omp", "natives"', `path.join(xdgData, "${COMMAND}", "natives"`],
+		['path.join(xdgData, "omp"', `path.join(xdgData, "${COMMAND}"`],
 	],
-	"packages/utils/test/dirs-python-gateway.test.ts": [['XDG_STATE_HOME, "omp"', `XDG_STATE_HOME, "${COMMAND}"`]],
+	"packages/utils/test/dirs-python-gateway.test.ts": [
+		['path.join(root, "state", "omp")', `path.join(root, "state", "${COMMAND}")`],
+	],
 	"packages/utils/test/dirs-xdg.test.ts": [
 		["$XDG_DATA_HOME/omp", `$XDG_DATA_HOME/${COMMAND}`],
-		['path.join(xdgData, "omp"', `path.join(xdgData, "${COMMAND}"`],
-		['path.join(xdgState, "omp"', `path.join(xdgState, "${COMMAND}"`],
+		['path.join(home, "omp")', `path.join(home, "${COMMAND}")`],
 	],
 	"packages/utils/test/natives-dir-override.test.ts": [
 		['path.join(cache, "omp"', `path.join(cache, "${COMMAND}"`],
 		['path.join(data, "omp"', `path.join(data, "${COMMAND}"`],
 	],
 	"packages/utils/test/profiles.test.ts": [
-		['XDG_DATA_HOME, "omp"', `XDG_DATA_HOME, "${COMMAND}"`],
-		['XDG_STATE_HOME, "omp"', `XDG_STATE_HOME, "${COMMAND}"`],
-		['XDG_CACHE_HOME, "omp"', `XDG_CACHE_HOME, "${COMMAND}"`],
-		['path.join(xdgStateRoot, "omp"', `path.join(xdgStateRoot, "${COMMAND}"`],
-	],
-	"packages/coding-agent/test/debug/raw-sse-report-bundle.test.ts": [
-		['path.join(xdgStateHome, "omp")', `path.join(xdgStateHome, "${COMMAND}")`],
+		['path.join(dir, "omp"', `path.join(dir, "${COMMAND}"`],
+		['path.join(xdgState, "omp"', `path.join(xdgState, "${COMMAND}"`],
 	],
 	"packages/coding-agent/test/debug/report-bundle-logs.test.ts": [
-		['path.join(xdgStateHome, "omp")', `path.join(xdgStateHome, "${COMMAND}")`],
-	],
-	"packages/coding-agent/test/debug/report-bundle-sessions.test.ts": [
-		['path.join(xdgStateHome, "omp")', `path.join(xdgStateHome, "${COMMAND}")`],
+		['path.join(root, "state", "omp")', `path.join(root, "state", "${COMMAND}")`],
 	],
 	"packages/coding-agent/test/legacy-pi-extension-cache.test.ts": [
 		["`<cacheRoot>/omp` layout", `\`<cacheRoot>/${COMMAND}\` layout`],
@@ -254,6 +249,10 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 		['"omp OAuth Callback Transaction"', `"${PRODUCT} OAuth Callback Transaction"`],
 	],
 	// What the agent registers as with services it signs in to or reports to.
+	"packages/ai/test/google-interactions.test.ts": [
+		["toMatch(/^omp\\//)", `toMatch(/^${COMMAND}\\//)`],
+		["toMatch(/^omp\\/\\d/)", `toMatch(/^${COMMAND}\\/\\d/)`],
+	],
 	"packages/ai/test/openai-compat-user-agent.test.ts": [
 		["toMatch(/^omp\\/\\d+\\.\\d+\\.\\d+$/)", `toMatch(/^${COMMAND}\\/\\d+\\.\\d+\\.\\d+$/)`],
 	],
@@ -315,7 +314,7 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 		['agent: { name: "omp", version: VERSION }', `agent: { name: "${COMMAND}", version: VERSION }`],
 	],
 	"packages/coding-agent/test/tools/report-tool-issue.test.ts": [
-		['expect(body.agent?.name).toBe("omp")', `expect(body.agent?.name).toBe("${COMMAND}")`],
+		['agent: { name: "omp", version: expect.any', `agent: { name: "${COMMAND}", version: expect.any`],
 	],
 	// The client names editors and debug adapters receive (their display titles are wording).
 	"packages/coding-agent/src/modes/acp/acp-agent.ts": [['name: "omp"', `name: "${COMMAND}"`]],
@@ -328,7 +327,7 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 	// Every bank id these tests name is the default or derives from it.
 	"packages/coding-agent/test/hindsight-bank.test.ts": [
 		['"omp"', `"${COMMAND}"`],
-		['"omp-', `"${COMMAND}-`],
+		["`omp-", `\`${COMMAND}-`],
 	],
 	"packages/coding-agent/test/hindsight-backend.test.ts": [
 		['"omp"', `"${COMMAND}"`],
@@ -346,8 +345,8 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 		['display: "omp",', `display: "${COMMAND}",`],
 		['posix: "omp",', `posix: "${COMMAND}",`],
 		['fish: "omp",', `fish: "${COMMAND}",`],
-		['powerShell: "omp",', `powerShell: "${COMMAND}",`],
-		['normalized.toLowerCase() === "omp"', `normalized.toLowerCase() === "${COMMAND}"`],
+		['powerShell: "omp"', `powerShell: "${COMMAND}"`],
+		['lower === "omp"', `lower === "${COMMAND}"`],
 		[
 			`'Invalid alias "omp". Refusing to shadow the base omp command.'`,
 			`'Invalid alias "${COMMAND}". Refusing to shadow the base ${COMMAND} command.'`,
@@ -357,24 +356,29 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 		["--wraps omp --description 'OMP profile", `--wraps ${COMMAND} --description '${COMMAND} profile`],
 	],
 	"packages/coding-agent/test/profile-alias.test.ts": [
-		['toBe("omp --profile=work")', `toBe("${COMMAND} --profile=work")`],
+		['"omp --profile=work"', `"${COMMAND} --profile=work"`],
 		["command omp --profile=", `command ${COMMAND} --profile=`],
 		['display: "omp",', `display: "${COMMAND}",`],
 		['posix: "omp",', `posix: "${COMMAND}",`],
 		['fish: "omp",', `fish: "${COMMAND}",`],
-		['powerShell: "omp",', `powerShell: "${COMMAND}",`],
+		['powerShell: "omp"', `powerShell: "${COMMAND}"`],
 		["omp-profiles.fish", `${COMMAND}-profiles.fish`],
 		["--wraps omp", `--wraps ${COMMAND}`],
 		["& omp --profile=", `& ${COMMAND} --profile=`],
 		["omp profile alias:", `${COMMAND} profile alias:`],
-		['["omp", "OMP"]', `["${COMMAND}", "${COMMAND.toUpperCase()}"]`],
+		['aliasName: "omp"', `aliasName: "${COMMAND}"`],
+		['aliasName: "OMP"', `aliasName: "${COMMAND.toUpperCase()}"`],
 	],
 	// Tests whose expectations the renamed executable decides: what Oh My Pi's
 	// updater and build service (off in Scient Agent) look for, the worker
 	// fallback's PATH lookup, completions, the run-status record, and session
 	// breadcrumbs.
+	"packages/coding-agent/test/terminal-launch.test.ts": [
+		['command: ["omp", "--resume"]', `command: ["${COMMAND}", "--resume"]`],
+	],
 	"packages/coding-agent/test/update-cli.test.ts": [
-		['parseReportedVersion("omp/', `parseReportedVersion("${COMMAND}/`],
+		["`omp.exe${suffix}`", `\`${COMMAND}.exe\${suffix}\``],
+		['["omp/', `["${COMMAND}/`],
 		["echo omp/", `echo ${COMMAND}/`],
 		['"omp.cmd"', `"${COMMAND}.cmd"`],
 		['"omp.exe"', `"${COMMAND}.exe"`],
@@ -383,7 +387,9 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 		['path.join(dir, "omp")', `path.join(dir, "${COMMAND}")`],
 		['path.join(dir, "opt", "omp")', `path.join(dir, "opt", "${COMMAND}")`],
 		['path.join(prefix, "bin", "omp")', `path.join(prefix, "bin", "${COMMAND}")`],
-		['path.join(linkedBin, "omp")', `path.join(linkedBin, "${COMMAND}")`],
+		['path.join(linkedBinDir, "omp")', `path.join(linkedBinDir, "${COMMAND}")`],
+		['path.join(realBinDir, "omp")', `path.join(realBinDir, "${COMMAND}")`],
+		['path.join(await makeTempDir(), "omp")', `path.join(await makeTempDir(), "${COMMAND}")`],
 		['path.join(first, "omp")', `path.join(first, "${COMMAND}")`],
 		['path.join(second, "omp")', `path.join(second, "${COMMAND}")`],
 		["restored previous omp binary", `restored previous ${COMMAND} binary`],
@@ -392,18 +398,21 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 		["$PSScriptRoot\\\\omp.exe", `$PSScriptRoot\\\\${COMMAND}.exe`],
 	],
 	"packages/coding-agent/test/cli/update-cli.test.ts": [
-		['path.join(dir, "omp")', `path.join(dir, "${COMMAND}")`],
+		['path.join(await isolatePath(), "omp")', `path.join(await isolatePath(), "${COMMAND}")`],
 		["echo omp/", `echo ${COMMAND}/`],
 	],
 	"packages/coding-agent/test/cli/build-service.test.ts": [
 		['fileName: "omp-', `fileName: "${COMMAND}-`],
 		['const fileName = "omp-darwin-arm64";', `const fileName = "${COMMAND}-darwin-arm64";`],
 		['"omp-darwin-x64 is not omp-darwin-arm64"', `"omp-darwin-x64 is not ${COMMAND}-darwin-arm64"`],
-		[`toBe(\`omp/\${VERSION}\`)`, `toBe(\`${COMMAND}/\${VERSION}\`)`],
+		[`userAgent: \`omp/\${VERSION}\``, `userAgent: \`${COMMAND}/\${VERSION}\``],
 	],
 	"packages/coding-agent/test/executable-fallback.test.ts": [
-		['if (cmd === "omp")', `if (cmd === "${COMMAND}")`],
-		['expect(whichCalledWith).toBe("omp")', `expect(whichCalledWith).toBe("${COMMAND}")`],
+		['"omp"', `"${COMMAND}"`],
+		["{ omp:", `{ "${COMMAND}":`],
+		["/bin/omp", `/bin/${COMMAND}`],
+		["C:omp", `C:${COMMAND}`],
+		["./omp", `./${COMMAND}`],
 	],
 	"packages/coding-agent/test/cli/completions.test.ts": [
 		['"command omp __complete $kind"', `"command ${COMMAND} __complete $kind"`],

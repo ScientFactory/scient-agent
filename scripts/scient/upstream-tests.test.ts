@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import * as path from "node:path";
-import { judge, type Quarantine, type QuarantineRow, rowIsValid } from "./upstream-tests";
+import { JobLog, judge, type Quarantine, type QuarantineRow, rowIsValid } from "./upstream-tests";
 
 // Shaped as `scripts/ci-test-ts.ts <mode> --full` prints a failed run, with
 // Bun 1.4's own output inside each chunk.
@@ -189,5 +189,26 @@ describe("the flake quarantine", () => {
 			expect(scientMd).toContain(`| \`${entry.id}\``);
 			expect(scientMd).toContain(entry.expires);
 		}
+	});
+});
+
+describe("the job log", () => {
+	it("cuts an oversized line however it arrives and keeps every other line whole", () => {
+		let written = "";
+		const log = new JobLog(text => {
+			written += text;
+		});
+		const huge = "u".repeat(512 * 1024);
+		const marker = `(pass) recovers > opaque trailer: overflow=${huge}`;
+		const output = `test/a.test.ts:\n${marker}\n(fail) next [1.00ms]\nlast line`;
+		for (let at = 0; at < output.length; at += 65_536) log.push(output.slice(at, at + 65_536));
+		log.end();
+
+		const lines = written.split("\n");
+		expect(lines).toHaveLength(4);
+		expect([lines[0], lines[2], lines[3]]).toEqual(["test/a.test.ts:", "(fail) next [1.00ms]", "last line"]);
+		expect(lines[1]).toStartWith("(pass) recovers > opaque trailer: overflow=uuu");
+		expect(lines[1]).toEndWith("more characters)");
+		expect(lines[1].length).toBeLessThan(5_000);
 	});
 });

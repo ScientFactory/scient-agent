@@ -3,10 +3,13 @@
  * The RPC context selects this conversion when the host enables ask dialogs.
  */
 import {
+	cardContext,
+	cardQuestion,
 	choiceValue,
 	defaultFormData,
 	fieldError,
 	fieldQuestions,
+	formContext,
 	type HtmlFormData,
 	isArrayChoice,
 	textValue,
@@ -52,14 +55,21 @@ export async function askFormOnAskCard(
 	const form = parseHtmlForm(html);
 	const data = defaultFormData(form);
 	let asking = cardFields(form);
+	let deck = deckQuestions(form, new Set(asking.map(entry => entry.question.id)));
+	const verdicts: HtmlFormData = Object.create(null);
 	const errors = new Map<CardField, string>();
-	while (asking.length > 0) {
+	while (asking.length > 0 || deck.length > 0) {
 		let timedOut = false;
 		const result = await ui.askDialog(
-			asking.map(entry => {
-				const error = errors.get(entry);
-				return error ? { ...entry.question, question: `${entry.question.question}\n\n${error}` } : entry.question;
-			}),
+			[
+				...asking.map(entry => {
+					const error = errors.get(entry);
+					return error
+						? { ...entry.question, question: `${entry.question.question}\n\n${error}` }
+						: entry.question;
+				}),
+				...deck.map(entry => entry.question),
+			],
 			{
 				...dialogOptions,
 				onTimeout: () => {
@@ -68,13 +78,19 @@ export async function askFormOnAskCard(
 				},
 			},
 		);
-		if (timedOut) return { data, timedOut: true };
+		if (timedOut) return { data: Object.assign(data, verdicts), timedOut: true };
 		if (!result || result.kind !== "submit") return undefined;
 		const answers = new Map(result.results.map(item => [item.id, item]));
 		for (const entry of asking) {
 			const answer = answers.get(entry.question.id);
 			if (answer) applyAnswer(data, entry, answer.selectedOptions, answer.customInput);
 		}
+		for (const { name, question } of deck) {
+			const selected = answers.get(question.id)?.selectedOptions[0];
+			if (selected === question.options[0]!.label) verdicts[name] = true;
+			else if (selected === question.options[1]!.label) verdicts[name] = false;
+		}
+		deck = [];
 		errors.clear();
 		asking = asking.filter(entry => {
 			const error = fieldError(entry.field, data[entry.field.name]);
@@ -82,7 +98,32 @@ export async function askFormOnAskCard(
 			return error !== undefined;
 		});
 	}
-	return { data };
+	return { data: Object.assign(data, verdicts) };
+}
+
+/** Ask cards have no empty single-choice input, so give a swipe deck an explicit skip. */
+function deckQuestions(form: HtmlForm, usedIds: Set<string>) {
+	if (!form.cards.length) return [];
+	let intro = formContext(form).join("\n\n");
+	return form.cards.flatMap((card, index) => {
+		if (!card.name) return [];
+		const question = [intro, cardQuestion(card), cardContext(card)].filter(Boolean).join("\n\n");
+		intro = "";
+		let id = `deck:${index}`;
+		while (usedIds.has(id)) id = `:${id}`;
+		usedIds.add(id);
+		const labels = disambiguateDisplayLabels([card.yes, card.no, "Skip"], []);
+		return [
+			{
+				name: card.name,
+				question: {
+					id,
+					question,
+					options: labels.map(label => ({ label })),
+				} satisfies ExtensionAskDialogQuestion,
+			},
+		];
+	});
 }
 
 function applyAnswer(data: HtmlFormData, entry: CardField, selected: string[], customInput: string | undefined): void {
@@ -201,5 +242,7 @@ function blockText(block: Exclude<FormBlock, { kind: "field" }>): string {
 			return block.alt ? `[Picture: ${block.alt}]` : "";
 		case "svg":
 			return block.alt ? `[Diagram: ${block.alt}]` : "";
+		case "mermaid":
+			return `\`\`\`mermaid\n${block.source}\n\`\`\``;
 	}
 }
