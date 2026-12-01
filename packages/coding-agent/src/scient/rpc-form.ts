@@ -9,6 +9,7 @@ import {
 	defaultFormData,
 	fieldError,
 	fieldQuestions,
+	formContext,
 	type HtmlFormData,
 	isArrayChoice,
 	textValue,
@@ -102,8 +103,12 @@ export async function askFormOnAskCard(
 
 /** Ask cards have no empty single-choice input, so give a swipe deck an explicit skip. */
 function deckQuestions(form: HtmlForm, usedIds: Set<string>) {
+	if (!form.cards.length) return [];
+	let intro = formContext(form).join("\n\n");
 	return form.cards.flatMap((card, index) => {
 		if (!card.name) return [];
+		const question = [intro, cardQuestion(card), cardContext(card)].filter(Boolean).join("\n\n");
+		intro = "";
 		let id = `deck:${index}`;
 		while (usedIds.has(id)) id = `:${id}`;
 		usedIds.add(id);
@@ -113,7 +118,7 @@ function deckQuestions(form: HtmlForm, usedIds: Set<string>) {
 				name: card.name,
 				question: {
 					id,
-					question: [cardQuestion(card), cardContext(card)].filter(Boolean).join("\n\n"),
+					question,
 					options: labels.map(label => ({ label })),
 				} satisfies ExtensionAskDialogQuestion,
 			},

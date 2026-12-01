@@ -492,7 +492,7 @@ export default function (pi) {
 			await rpc.request({ type: "prompt", id: "dialog", message }, "prompt_result");
 			// scient(SA-ASK-FORM): begin - An opted-in host must still ask a form that only has swipe cards.
 			const deck =
-				'<form><booldeck yes="Keep" no="Remove"><card name="first"><p>Keep the first?</p></card><card name="second"><p>Keep the second?</p></card><card name="third"><p>Keep the third?</p></card></booldeck></form>';
+				'<form><p>Which should I keep?</p><booldeck yes="Keep" no="Remove"><card name="first"><p>Keep the first?</p></card><card name="second"><p>Keep the second?</p></card><card name="third"><p>Keep the third?</p></card></booldeck></form>';
 			await rpc.request({ type: "prompt", id: "deck", message: JSON.stringify({ html: deck }) }, "prompt_result");
 			// scient(SA-ASK-FORM): end
 		} finally {
@@ -509,7 +509,7 @@ export default function (pi) {
 			{
 				questions: ["first", "second", "third"].map((name, index) => ({
 					id: `deck:${index}`,
-					question: `Keep the ${name}?`,
+					question: `${index === 0 ? "Which should I keep?\n\n" : ""}Keep the ${name}?`,
 					options: [{ label: "Keep" }, { label: "Remove" }, { label: "Skip" }],
 				})),
 			},
