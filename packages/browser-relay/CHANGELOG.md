@@ -5,7 +5,7 @@
 
 ### Fixed
 
-- Recover a Chrome relay tab when a password manager's save-card frame stays loaded after Scient Agent hides it.
+- Retry clearing a Chrome password manager's save card when its original document stays loaded.
 <!-- scient(SA-RELAY-BLANK-FRAME): end -->
 
 ## [19.2.0] - 2026-11-25

@@ -641,9 +641,11 @@
 		},
 		"SA-RELAY-BLANK-FRAME": {
 			"status": "active",
-			"contract": "When Chrome still refuses to drive a tab, retry the blank srcdoc navigation of a foreign iframe whose replacement document has not committed. A retry preserves authored nonblank srcdoc and does not report the same iframe twice.",
+			"contract": "When Chrome still refuses to drive a tab, retry the blank srcdoc navigation once if the replacement document has not committed and the parent can observe a same-origin replacement. Skip the retry for opaque parents and frames sandboxed without allow-same-origin. Preserve nonblank srcdoc and report the iframe once.",
+			"owned": ["packages/browser-relay/test/foreign-frames.test.ts"],
 			"upstream": ["packages/browser-relay/CHANGELOG.md", "packages/browser-relay/extension/foreign-frames.ts"],
 			"verification": [
+				"bun --cwd=packages/browser-relay test test/foreign-frames.test.ts",
 				"bun --cwd=packages/coding-agent test test/tools/browser-relay-tab-isolation.test.ts"
 			]
 		},
