@@ -152,7 +152,9 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 		['path.join(xdgDataHome, "omp", "natives")', `path.join(xdgDataHome, "${COMMAND}", "natives")`],
 		['"AppData", "Local"), "omp")', `"AppData", "Local"), "${COMMAND}")`],
 	],
-	"packages/natives/test/natives-dir-override.test.ts": [],
+	"packages/natives/test/natives-dir-override.test.ts": [
+		['path.join(xdgData, "omp"', `path.join(xdgData, "${COMMAND}"`],
+	],
 	"packages/utils/test/dirs-python-gateway.test.ts": [
 		['path.join(root, "state", "omp")', `path.join(root, "state", "${COMMAND}")`],
 	],
@@ -345,7 +347,7 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 		["--wraps omp --description 'OMP profile", `--wraps ${COMMAND} --description '${COMMAND} profile`],
 	],
 	"packages/coding-agent/test/profile-alias.test.ts": [
-		['toBe("omp --profile=work")', `toBe("${COMMAND} --profile=work")`],
+		['"omp --profile=work"', `"${COMMAND} --profile=work"`],
 		["command omp --profile=", `command ${COMMAND} --profile=`],
 		['display: "omp",', `display: "${COMMAND}",`],
 		['posix: "omp",', `posix: "${COMMAND}",`],
