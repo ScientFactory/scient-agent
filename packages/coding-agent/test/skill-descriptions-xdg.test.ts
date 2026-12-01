@@ -46,7 +46,7 @@ describe.skipIf(process.platform !== "linux" && process.platform !== "darwin")(
 			spyOn(os, "homedir").mockReturnValue(home);
 			agentDir = path.join(home, ".scient-agent", "agent");
 			xdgData = path.join(tempRoot, "data");
-			await fs.promises.mkdir(path.join(xdgData, "omp"), { recursive: true });
+			await fs.promises.mkdir(path.join(xdgData, "scient-agent"), { recursive: true });
 			await fs.promises.mkdir(agentDir, { recursive: true });
 			process.env.SCIENT_AGENT_CONFIG_DIR = ".scient-agent";
 			delete process.env.SCIENT_AGENT_DIR;
@@ -67,7 +67,7 @@ describe.skipIf(process.platform !== "linux" && process.platform !== "darwin")(
 		it.each(["wal", "no hard links", "existing XDG cache"])("selects the XDG cache (%s)", mode => {
 			using legacy = SkillDescriptionStore.open(path.join(agentDir, "skill-descriptions.db"));
 			legacy.put("k", "legacy");
-			const dbPath = path.join(xdgData, "omp", "skill-descriptions.db");
+			const dbPath = path.join(xdgData, "scient-agent", "skill-descriptions.db");
 			if (mode === "no hard links") {
 				spyOn(fs, "linkSync").mockImplementation(() => {
 					throw Object.assign(new Error("operation not permitted"), { code: "EPERM" });

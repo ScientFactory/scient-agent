@@ -816,7 +816,7 @@ describe("update-cli binary replacement", () => {
 
 		await updateCli.sweepStaleUpdateArtifacts(targetPath);
 
-		const expected = [...kept, ...staleKept].map(suffix => `omp.exe${suffix}`).concat("notes.bak");
+		const expected = [...kept, ...staleKept].map(suffix => `scient-agent.exe${suffix}`).concat("notes.bak");
 		expect((await fs.readdir(dir)).sort()).toEqual(expected.sort());
 	});
 
