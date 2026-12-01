@@ -1497,6 +1497,9 @@ async function loadClaudePluginRoots(
 	const roots: ClaudePluginRoot[] = [];
 	const warnings: string[] = [];
 	const projectRoots: ClaudePluginRoot[] = [];
+	// scient(SA-DISCOVERY): begin - Disabled native installs still reserve their IDs against foreign discovery.
+	const nativeIds = new Set<string>();
+	// scient(SA-DISCOVERY): end
 
 	// ── OMP installed plugins registry ───────────────────────────────────────
 	// In production `home` is `os.homedir()`, so `getPluginsDir(home)` resolves to the
@@ -1507,6 +1510,9 @@ async function loadClaudePluginRoots(
 	if (ompContent) {
 		const ompRegistry = parseClaudePluginsRegistry(ompContent);
 		if (ompRegistry) {
+			// scient(SA-DISCOVERY): begin - Native IDs win over the foreign registry.
+			if (foreign) for (const id of Object.keys(ompRegistry.plugins)) nativeIds.add(id);
+			// scient(SA-DISCOVERY): end
 			pushRegistryRoots(ompRegistry, roots, warnings, { dedupeInstallPaths: true });
 		} else {
 			warnings.push(`Failed to parse Scient Agent plugin registry: ${ompRegistryPath}`);
@@ -1521,6 +1527,9 @@ async function loadClaudePluginRoots(
 		if (projectContent) {
 			const projectRegistry = parseClaudePluginsRegistry(projectContent);
 			if (projectRegistry) {
+				// scient(SA-DISCOVERY): begin - Native IDs win over the foreign registry.
+				if (foreign) for (const id of Object.keys(projectRegistry.plugins)) nativeIds.add(id);
+				// scient(SA-DISCOVERY): end
 				pushRegistryRoots(projectRegistry, projectRoots, warnings, {
 					scope: "project",
 					dedupeInstallPaths: false,
@@ -1535,10 +1544,6 @@ async function loadClaudePluginRoots(
 	if (foreign) {
 		const foreignRoots: ClaudePluginRoot[] = [];
 		await appendForeignPluginRoots(foreign, foreignRoots, warnings);
-		const nativeIds = new Set([
-			...roots.map(root => root.id),
-			...Object.keys(parseClaudePluginsRegistry(ompContent ?? "")?.plugins ?? {}),
-		]);
 		for (const root of foreignRoots) {
 			if (!nativeIds.has(root.id)) roots.push(root);
 		}
