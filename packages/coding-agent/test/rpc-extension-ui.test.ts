@@ -446,7 +446,18 @@ export default function (pi) {
 		const rpc = rpcClient(child, frame => {
 			if (frame.method === "select") return { value: "Postgres" };
 			// scient(SA-ASK-FORM): begin - Exercise the host opt-in handoff.
-			if (frame.method === "ask") return { answers: [{ id: "db", selectedOptions: ["Postgres"] }] };
+			if (frame.method === "ask") {
+				return {
+					answers: [
+						{ id: "db", selectedOptions: ["Postgres"] },
+						{ id: "deck:0", selectedOptions: ["Keep"] },
+						{ id: "deck:1", selectedOptions: ["Remove"] },
+						{ id: "deck:2", selectedOptions: ["Skip"] },
+					].filter(answer =>
+						(frame.questions as Array<{ id: string }>).some(question => question.id === answer.id),
+					),
+				};
+			}
 			// scient(SA-ASK-FORM): end
 			if (frame.method === "form") return { data: { db: "pg" } };
 			return undefined;
@@ -479,6 +490,11 @@ export default function (pi) {
 				data: { enabled: true },
 			});
 			await rpc.request({ type: "prompt", id: "dialog", message }, "prompt_result");
+			// scient(SA-ASK-FORM): begin - An opted-in host must still ask a form that only has swipe cards.
+			const deck =
+				'<form><booldeck yes="Keep" no="Remove"><card name="first"><p>Keep the first?</p></card><card name="second"><p>Keep the second?</p></card><card name="third"><p>Keep the third?</p></card></booldeck></form>';
+			await rpc.request({ type: "prompt", id: "deck", message: JSON.stringify({ html: deck }) }, "prompt_result");
+			// scient(SA-ASK-FORM): end
 		} finally {
 			await rpc.close();
 		}
@@ -486,10 +502,17 @@ export default function (pi) {
 			frame => frame.type === "extension_ui_request" && ["select", "ask", "form"].includes(String(frame.method)),
 		);
 		// scient(SA-ASK-FORM): begin - Exercise the host opt-in handoff.
-		expect(uiRequests.map(frame => frame.method)).toEqual(["form", "ask"]);
+		expect(uiRequests.map(frame => frame.method)).toEqual(["form", "ask", "ask"]);
 		expect(uiRequests).toMatchObject([
 			{ html },
 			{ questions: [{ id: "db", options: [{ label: "Postgres" }, { label: "SQLite" }], recommended: 1 }] },
+			{
+				questions: ["first", "second", "third"].map((name, index) => ({
+					id: `deck:${index}`,
+					question: `Keep the ${name}?`,
+					options: [{ label: "Keep" }, { label: "Remove" }, { label: "Skip" }],
+				})),
+			},
 		]);
 		// scient(SA-ASK-FORM): end
 		const answered = expect.objectContaining({
@@ -499,7 +522,21 @@ export default function (pi) {
 		});
 		expect(
 			rpc.frames.filter(frame => frame.type === "tool_execution_end" && frame.toolName === "ask").map(f => f.result),
-		).toEqual([answered, answered]);
+			// scient(SA-ASK-FORM): begin - Keep both polarities, and leave the skipped card unanswered.
+		).toEqual([
+			answered,
+			answered,
+			expect.objectContaining({
+				details: {
+					answers: [
+						{ name: "first", question: "Keep the first?", answer: "Keep" },
+						{ name: "second", question: "Keep the second?", answer: "Remove" },
+						{ name: "third", question: "Keep the third?", answer: "" },
+					],
+				},
+			}),
+		]);
+		// scient(SA-ASK-FORM): end
 	}, 60_000);
 });
 
