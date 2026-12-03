@@ -270,7 +270,9 @@ async function withinCallBudget<T>(
 			cleanupMs > 0
 				? `within its ${span(budgetMs)} budget plus ${span(cleanupMs)} for cleanup`
 				: `within its ${span(budgetMs)} budget`;
-		const error = new ToolError(`${info.call} got no answer ${within}, so omp stopped waiting and cancelled it`);
+		const error = new ToolError(
+			`${info.call} got no answer ${within}, so Scient Agent stopped waiting and cancelled it`,
+		);
 		stall.abort(error);
 		stalled.reject(error);
 	}, budgetMs + cleanupMs);

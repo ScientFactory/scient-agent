@@ -54,7 +54,7 @@ async function localCredentials(provider?: string) {
 }
 
 describe("auth-broker import (CLIProxyAPI)", () => {
-	test("imports a directory of CLIProxyAPI JSONs, maps types to omp providers, and skips disabled rows", async () => {
+	test("imports a directory of CLIProxyAPI JSONs, maps types to Scient Agent providers, and skips disabled rows", async () => {
 		await writeCliProxyJson("claude-sample.json", {
 			access_token: "claude-access-1",
 			refresh_token: "claude-refresh-1",

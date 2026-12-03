@@ -25,7 +25,7 @@ async function dryBalance(dir: TempDir, model: string, flags: string[], env: Rec
 	return { result: JSON.parse(stdout), code };
 }
 
-test("omp dry-balance routes by account policies from a --config overlay", async () => {
+test("scient-agent dry-balance routes by account policies from a --config overlay", async () => {
 	using agentDir = TempDir.createSync("@omp-dry-balance-config-");
 	await Bun.write(
 		path.join(agentDir.path(), "models.yml"),
@@ -74,7 +74,7 @@ test("omp dry-balance routes by account policies from a --config overlay", async
 	expect(result.success.accounts).toEqual([{ account: "b@example.com", count: 20, percent: 100 }]);
 });
 
-test("omp dry-balance resolves credential-scoped models from the model cache", async () => {
+test("scient-agent dry-balance resolves credential-scoped models from the model cache", async () => {
 	using tempDir = TempDir.createSync("@omp-dry-balance-runtime-");
 	const apiKey = "dry-balance-cache-test-key";
 	const modelId = "cached-dry-balance-model";

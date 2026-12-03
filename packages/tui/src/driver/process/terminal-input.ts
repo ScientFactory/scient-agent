@@ -150,8 +150,8 @@ const CPR_TIMEOUT_MS = 500;
  * WezTerm sizes emoji presentation selectors only from Unicode 14 on: save its
  * version under our label, switch to 14, and pop back to the label on stop.
  */
-const WEZTERM_UNICODE_PUSH = "\x1b]1337;UnicodeVersion=push omp\x1b\\\x1b]1337;UnicodeVersion=14\x1b\\";
-const WEZTERM_UNICODE_POP = "\x1b]1337;UnicodeVersion=pop omp\x1b\\";
+const WEZTERM_UNICODE_PUSH = "\x1b]1337;UnicodeVersion=push Scient Agent\x1b\\\x1b]1337;UnicodeVersion=14\x1b\\";
+const WEZTERM_UNICODE_POP = "\x1b]1337;UnicodeVersion=pop Scient Agent\x1b\\";
 /** A text-default emoji with its presentation selector: two cells by our width table. */
 const EMOJI_WIDTH_SAMPLE = "\u2714\uFE0F";
 /** Cursor positions the emoji width probe reads (before and after printing the sample). */

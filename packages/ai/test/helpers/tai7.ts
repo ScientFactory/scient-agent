@@ -246,7 +246,7 @@ export async function readSse(stream: ReadableStream<Uint8Array>): Promise<SseFr
 
 const CACHE_PARAGRAPH = `
 You are a precise assistant participating in an automated end-to-end test of
-the omp auth-gateway's prompt-caching pipeline. The same prefix is reused
+the Scient Agent auth-gateway's prompt-caching pipeline. The same prefix is reused
 across two turns, so the second request must hit the cache populated by the
 first. Always respond with extreme brevity: a single short word or phrase,
 never more than five tokens. Do not add filler, explanations, or punctuation

@@ -149,7 +149,7 @@ describe("createSessionManager — missing session (#2084)", () => {
 		expect(caught).toBeInstanceOf(SessionResolutionError);
 		expect(caught).toMatchObject({
 			message: `Session "${target}" not found.`,
-			hint: expect.stringContaining("omp --resume"),
+			hint: expect.stringContaining("scient-agent --resume"),
 		});
 		expect(await sessionFiles()).toEqual(filesBefore);
 	});

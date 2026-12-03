@@ -143,7 +143,7 @@ export class AgentMesh {
 			return Promise.resolve({
 				to: address,
 				outcome: "failed",
-				error: `No live omp instance with pid ${to.pid}.`,
+				error: `No live Scient Agent instance with pid ${to.pid}.`,
 			});
 		}
 		this.#wakes.sent(to.pid);

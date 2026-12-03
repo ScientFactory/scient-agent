@@ -1,7 +1,7 @@
 import type { CommandMetadata } from "@oh-my-pi/pi-utils/cli";
 
 export const acpHelp = {
-	description: "Run omp as an ACP (Agent Client Protocol) server over stdio",
+	description: "Run Scient Agent as an ACP (Agent Client Protocol) server over stdio",
 } satisfies CommandMetadata;
 
 export const agentsHelp = { description: "Manage bundled task agents" } satisfies CommandMetadata;
@@ -17,7 +17,7 @@ export const authHelp = {
 } satisfies CommandMetadata;
 
 export const authBrokerHelp = {
-	description: "Manage the omp auth-broker (credential vault)",
+	description: "Manage the Scient Agent auth-broker (credential vault)",
 } satisfies CommandMetadata;
 
 export const authGatewayHelp = {
@@ -32,7 +32,7 @@ export const benchHelp = {
 
 /** Root help description for managing omp's Chrome extension and relay. */
 export const browserRelayHelp = {
-	description: "Install or sync the omp Chrome extension; its native host serves the browser relay",
+	description: "Install or sync the Scient Agent Chrome extension; its native host serves the browser relay",
 } satisfies CommandMetadata;
 
 export const cleanseHelp = {
@@ -64,7 +64,7 @@ export const configHelp = { description: "Manage configuration settings" } satis
 
 export const debugHelp = {
 	description:
-		"Profile, dump a report bundle, or collect memory stats of a running omp from another terminal (SIGUSR2; results in ~/.scient-agent/reports). Signals only an omp session that advertises the handler in ~/.scient-agent/debug/<pid>.ready. The target's main event loop must come back to answer: a wedged main thread cannot",
+		"Profile, dump a report bundle, or collect memory stats of a running Scient Agent from another terminal (SIGUSR2; results in ~/.scient-agent/reports). Signals only a Scient Agent session that advertises the handler in ~/.scient-agent/debug/<pid>.ready. The target's main event loop must come back to answer: a wedged main thread cannot",
 } satisfies CommandMetadata;
 
 export const dryBalanceHelp = {
@@ -125,7 +125,7 @@ export const pluginHelp = { description: "Manage plugins (install, uninstall, li
 
 /** Help shared by the command registry and `omp mv --help`. */
 export const mvHelp = {
-	description: "Move a folder and its OMP sessions, prompt history, and recaps",
+	description: "Move a folder and its Scient Agent sessions, prompt history, and recaps",
 } satisfies CommandMetadata;
 
 export const playHelp = {
@@ -159,7 +159,7 @@ export const secretsHelp = {
 
 export const sessionHelp = {
 	description:
-		"Hand a session to another machine (pack, unpack, moved) or check which sessions a running omp owns (lease)",
+		"Hand a session to another machine (pack, unpack, moved) or check which sessions a running Scient Agent owns (lease)",
 } satisfies CommandMetadata;
 
 export const shareHelp = {
@@ -203,7 +203,7 @@ export const statsHelp = {
 } satisfies CommandMetadata;
 
 export const streamHelp = {
-	description: "Broadcast local omp session screens and chat to your public live channel",
+	description: "Broadcast local scient-agent session screens and chat to your public live channel",
 } satisfies CommandMetadata;
 
 export const tinyModelsHelp = {

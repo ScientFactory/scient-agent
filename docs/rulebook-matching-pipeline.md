@@ -69,7 +69,7 @@ Loads `.scient-agent` rules from:
 - project rules: `<cwd>/.scient-agent/rules/*.{md,mdc}` when the cwd's `.scient-agent/` directory is non-empty
 - user rules: `<active-native-agent-dir>/rules/*.{md,mdc}`
 - sticky user rule: `<active-native-agent-dir>/RULES.md`
-- sticky project rule: `RULES.md` from the nearest non-empty `.scient-agent/` directory selected while walking from cwd toward the repository root; OMP does not continue farther when that directory lacks the file
+- sticky project rule: `RULES.md` from the nearest non-empty `.scient-agent/` directory selected while walking from cwd toward the repository root; Scient Agent does not continue farther when that directory lacks the file
 
 The active native agent directory is `~/.scient-agent/agent` by default, follows named profiles, and honors `SCIENT_AGENT_DIR`.
 

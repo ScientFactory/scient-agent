@@ -30,7 +30,7 @@ async function projectWith(file: string, content: string): Promise<string> {
 	return dir;
 }
 
-it("discoverTitleSystemPromptFile finds TITLE_SYSTEM.md in the project omp config directory", async () => {
+it("discoverTitleSystemPromptFile finds TITLE_SYSTEM.md in the project scient-agent config directory", async () => {
 	const dir = await projectWith("TITLE_SYSTEM.md", "custom title prompt");
 	expect(discoverTitleSystemPromptFile(dir)).toBe(path.join(dir, ".scient-agent", "TITLE_SYSTEM.md"));
 });
