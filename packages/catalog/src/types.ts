@@ -209,6 +209,15 @@ export interface ThinkingConfig {
 	 * `withoutUnverifiedThinking`).
 	 */
 	unverified?: boolean;
+	/**
+	 * The ladder is known but the host's wire dialect for it is not: a reasoning
+	 * chat-completions model on a provider with no endpoint type, catalog entry
+	 * or known host, and no rule- or config-set `thinkingFormat` /
+	 * `reasoningDisableMode` (loopback servers included). Requests learn the
+	 * host's on and off controls by probing; learned controls keep the flag so
+	 * a direction not yet probed can still be learned.
+	 */
+	dialectUnverified?: boolean;
 }
 
 /** Provider id; built-in ids are data in the compiled KDL rules, not a type-level union. */
@@ -330,8 +339,17 @@ export type OpenAIReasoningDisableMode =
 
 export type OpenAIStreamMarkupHealingPattern = "kimi" | "dsml" | "qwen" | "thinking";
 
+/** Sampling knobs whose availability can vary independently on a model or API. */
+export const SAMPLING_PARAMETER_NAMES = ["temperature", "top_p", "top_k"] as const;
+
+/** Wire name of a configurable sampling knob. */
+export type SamplingParameterName = (typeof SAMPLING_PARAMETER_NAMES)[number];
+
+/** Sampling knobs in the standard OpenAI API, without compatible-server extensions. */
+export const STANDARD_SAMPLING_PARAMETERS: readonly SamplingParameterName[] = ["temperature", "top_p"];
+
 /**
- * Compatibility settings for openai-completions API.
+ * Compatibility settings for OpenAI-compatible endpoints.
  * Use this to override URL-based auto-detection for custom providers.
  */
 export interface OpenAICompat {
@@ -500,10 +518,17 @@ export interface OpenAICompat {
 	wireModelIdMode?: "raw" | "cline-pass" | "firepass" | "fireworks" | "openrouter";
 	/** Extra fields to include in request body (e.g. gateway routing hints for OpenClaw-style proxies). */
 	extraBody?: Record<string, unknown>;
-	/** Request-session header that should mirror the normalized prompt-cache key. Default: unset. */
-	promptCacheSessionHeader?: "x-grok-conv-id" | "x-session-id";
-	/** Request header carrying the conversation session id, independent of prompt caching. Default: unset. */
-	sessionHeader?: "x-litellm-session-id";
+	/**
+	 * Request header carrying the normalized prompt-cache key, so the host keeps a conversation on the
+	 * worker holding its cached prefix (xAI `x-grok-conv-id`). Not sent when prompt caching is off.
+	 * Declaring it turns the generic `x-session-id` off. Default: unset.
+	 */
+	promptCacheSessionHeader?: string;
+	/**
+	 * Request header carrying the conversation session id, independent of prompt caching (LiteLLM
+	 * `x-litellm-session-id`). Declaring it turns the generic `x-session-id` off. Default: unset.
+	 */
+	sessionHeader?: string;
 	/** Whether chat-completions payloads should include provider-specific prompt-cache markers. */
 	cacheControlFormat?: "anthropic" | undefined;
 	/**
@@ -563,6 +588,8 @@ export interface OpenAICompat {
 	toolStrictMode?: "all_strict" | "none";
 	/** Whether request shaping may send reasoning params at all. Default: auto-detected (disabled for GitHub Copilot chat-completions). */
 	supportsReasoningParams?: boolean;
+	/** Capture and replay `reasoning_opaque` with its summary on chat completions. Default: false unless enabled by provider policy. */
+	reasoningOpaqueReplay?: boolean;
 	/** Whether Responses requests may include `reasoning.summary`. Default: true except on known incompatible hosts. */
 	supportsReasoningSummary?: boolean;
 	/** Whether to chain OpenAI Responses turns using stored response ids. Unset uses the official-endpoint default; env and call options take precedence. */
@@ -576,6 +603,8 @@ export interface OpenAICompat {
 	 * model id. Default: true. Issue #5606.
 	 */
 	supportsSamplingParams?: boolean;
+	/** Which sampling knobs the route accepts when sampling is supported. Defaults to temperature and top_p. */
+	samplingParameters?: readonly SamplingParameterName[];
 	/**
 	 * Whether presence/frequency penalties and stop sequences may be sent.
 	 * First-party xAI `/v1/responses` rejects penalty fields for every model.
@@ -1008,6 +1037,7 @@ export interface ResolvedOpenAISharedCompat {
 	reasoningEffortMap: Partial<Record<Effort, string>>;
 	supportsReasoningParams: boolean;
 	supportsSamplingParams: boolean;
+	samplingParameters: readonly SamplingParameterName[];
 	supportsPenaltyAndStopParams: boolean;
 	thinkingFormat: OpenAIReasoningFormat;
 	/** Kimi Code transport selected by live per-model protocol metadata. */
@@ -1106,6 +1136,7 @@ export type ResolvedOpenAICompat = ResolvedOpenAISharedCompat &
 			| "supportsReasoningSummary"
 			| "statefulResponses"
 			| "supportsSamplingParams"
+			| "samplingParameters"
 			| "supportsPenaltyAndStopParams"
 			| "thinkingFormat"
 			| "kimiApiFormat"
@@ -1427,6 +1458,8 @@ export interface GoogleCompat {
 	maxImagePayloadBytes?: number;
 	/** See {@link BedrockCompat.supportsSamplingParams}. */
 	supportsSamplingParams?: boolean;
+	/** Sampling knobs reported by discovery, when known. */
+	samplingParameters?: readonly SamplingParameterName[];
 }
 
 /** Fully-resolved google-API compat view, materialized once by `buildModel`. */
@@ -1436,6 +1469,7 @@ export type ResolvedGoogleCompat = Required<
 		| "streamFirstEventTimeoutMs"
 		| "streamIdleTimeoutMs"
 		| "supportsSamplingParams"
+		| "samplingParameters"
 		| "base64SkipThoughtSignature"
 		| "maxImageDimension"
 		| "maxImagePayloadBytes"
@@ -1444,6 +1478,7 @@ export type ResolvedGoogleCompat = Required<
 	streamFirstEventTimeoutMs?: number;
 	streamIdleTimeoutMs?: number;
 	supportsSamplingParams?: boolean;
+	samplingParameters?: readonly SamplingParameterName[];
 	base64SkipThoughtSignature?: boolean;
 	maxImageDimension?: number;
 	maxImagePayloadBytes?: number;
@@ -1453,9 +1488,12 @@ export type ResolvedGoogleCompat = Required<
 export interface OllamaCompat {
 	/** Omit assistant thinking when the deployment rejects it in history. */
 	stripThinkingHistory?: boolean;
+	/** See {@link BedrockCompat.supportsSamplingParams}. */
+	supportsSamplingParams?: boolean;
 }
 
-export type ResolvedOllamaCompat = Required<OllamaCompat>;
+export type ResolvedOllamaCompat = Required<Pick<OllamaCompat, "stripThinkingHistory">> &
+	Pick<OllamaCompat, "supportsSamplingParams">;
 
 /** Sparse, user-authored compat overrides for a given API (models.json / config vocabulary). */
 export type CompatConfigOf<TApi extends Api> = TApi extends

@@ -3,7 +3,7 @@
 	"version": "0.1.11",
 	"upstream": {
 		"name": "oh-my-pi",
-		"version": "19.4.0",
-		"commit": "b28a3d938dfc2dc51a94c4e068e7f5041f77379a"
+		"version": "19.4.2",
+		"commit": "fc690c544c205744005b58e890d0592726500290"
 	}
 }

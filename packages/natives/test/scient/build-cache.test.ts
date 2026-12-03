@@ -10,7 +10,7 @@ import packageJson from "../../package.json" with { type: "json" };
 import {
 	type EmbeddedAddonFile,
 	embeddedAddonPath,
-	extractEmbeddedAddons,
+	extractEmbeddedAddon,
 	initLoaderContext,
 	pruneStaleEmbeddedAddons,
 } from "../../native/loader-state.js";
@@ -52,11 +52,11 @@ it("keeps another build's addon for a week after its last use, including a cache
 	const now = Date.now();
 	const zstdPath = path.join(scratch, "addon.zst");
 	fs.writeFileSync(zstdPath, Bun.zstdCompressSync(Buffer.from("addon")));
-	const cached: EmbeddedAddonFile = { variant: "default", filename: "test.node", hash: "aaaa", size: 5, zstdPath };
+	const cached: EmbeddedAddonFile = { filename: "test.node", hash: "aaaa", size: 5, zstdPath };
 	const recent = { ...cached, hash: "bbbb" };
 	const stale = { ...cached, hash: "cccc" };
 	const target = (file: EmbeddedAddonFile) => embeddedAddonPath(scratch, file);
-	extractEmbeddedAddons({ files: [cached, recent, stale], targetDir: scratch });
+	for (const file of [cached, recent, stale]) extractEmbeddedAddon({ file, targetDir: scratch });
 	for (const [file, days] of [
 		[cached, 8],
 		[recent, 6],
@@ -67,10 +67,8 @@ it("keeps another build's addon for a week after its last use, including a cache
 	}
 
 	// One process reuses its existing addon. A different build prunes before the first opens it.
-	expect(extractEmbeddedAddons({ files: [cached], targetDir: scratch })).toEqual([]);
-	expect(pruneStaleEmbeddedAddons({ targetDir: scratch, keepHashes: ["dddd"] })).toEqual([
-		path.dirname(target(stale)),
-	]);
+	expect(extractEmbeddedAddon({ file: cached, targetDir: scratch })).toBeNull();
+	expect(pruneStaleEmbeddedAddons({ targetDir: scratch, keepHash: "dddd" })).toEqual([path.dirname(target(stale))]);
 	expect(fs.existsSync(target(cached))).toBe(true);
 	expect(fs.existsSync(target(recent))).toBe(true);
 	expect(fs.existsSync(target(stale))).toBe(false);

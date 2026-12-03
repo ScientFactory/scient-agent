@@ -8,18 +8,9 @@ describe("native addon stripping", () => {
 		expect(stripCommand("win32", "a.node")).toBeUndefined();
 	});
 
-	it("strips every addon this platform built, both x86-64 variants included", () => {
-		const files = [
-			"index.d.ts",
-			"pi_natives.linux-x64-modern.node",
-			"pi_natives.linux-x64-baseline.node",
-			"pi_natives.darwin-arm64.node",
-			"version-sentinel.js",
-		];
-		expect(hostAddons(files, "linux")).toEqual([
-			"pi_natives.linux-x64-baseline.node",
-			"pi_natives.linux-x64-modern.node",
-		]);
+	it("strips only the addons this platform built", () => {
+		const files = ["index.d.ts", "pi_natives.linux-x64.node", "pi_natives.darwin-arm64.node", "version-sentinel.js"];
+		expect(hostAddons(files, "linux")).toEqual(["pi_natives.linux-x64.node"]);
 		expect(hostAddons(files, "darwin")).toEqual(["pi_natives.darwin-arm64.node"]);
 	});
 });

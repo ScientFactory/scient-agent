@@ -38,6 +38,7 @@
 				"scripts/scient/isolation-check.test.ts",
 				"scripts/scient/lib/isolation-rpc.ts",
 				"scripts/scient/lib/within.ts",
+				"scripts/scient/lib/scratch.ts",
 				"scripts/scient/ci-workflow.test.ts",
 				"scripts/scient/capability-check.ts",
 				"scripts/scient/responsiveness-check.ts",
@@ -48,7 +49,6 @@
 				"scripts/scient/divergences.json",
 				"scripts/scient/lib/ledger.ts",
 				"scripts/scient/lib/markers.ts",
-				"scripts/scient/native-variant.ts",
 				"scripts/scient/strip-native.ts",
 				"scripts/scient/strip-native.test.ts",
 				"scripts/scient/macos-spelling-ready.ts",
@@ -60,7 +60,6 @@
 				"scripts/scient/upstream-tests.test.ts",
 				"scripts/scient/ci-quarantine.json"
 			],
-			"upstream": ["scripts/host-detect.ts"],
 			"deleted": [
 				".github/workflows/ci.yml",
 				".github/workflows/bun-cache-warm.yml",
@@ -176,7 +175,7 @@
 		},
 		"SA-NATIVE-CACHE": {
 			"status": "active",
-			"contract": "An absolute SCIENT_AGENT_ROOT keeps the native cache under that root regardless of SCIENT_AGENT_NATIVES_DIR. A compiled binary with a matching embedded manifest loads only its selected addon and, on modern x64, its own baseline. Oh My Pi extracts each addon into a folder named for its content. Each use refreshes the folder before loading when writable, including a cache hit. A valid preinstalled addon can load from a read-only cache. Another build on the same package version may prune the folder after a week unused.",
+			"contract": "An absolute SCIENT_AGENT_ROOT keeps the native cache under that root regardless of SCIENT_AGENT_NATIVES_DIR. A compiled binary with a matching embedded manifest loads only its embedded addon. Oh My Pi extracts each addon into a folder named for its content. Each use refreshes the folder before loading when writable, including a cache hit. A valid preinstalled addon can load from a read-only cache. Another build on the same package version may prune the folder after a week unused.",
 			"owned": [
 				"packages/natives/test/scient/build-cache.test.ts",
 				"packages/natives/test/scient/compiled-addon.test.ts"
@@ -635,6 +634,11 @@
 			"contract": "Oh My Pi's daemon test \"a client reconnecting within the grace adopts the same process\" reopens the unit only after describe shows the daemon dropped the closed connection's lease, as the grace test above it waits. The harness's close() settles when the client socket closes, before the daemon handles the close, so the open could be counted beside the stale lease (leases 2), which failed Scient's main on 2026-11-22. Test-only; the daemon's connection-bound lease accounting is unchanged. This inherited flake needs an upstream fix.",
 			"disposition": "Oh My Pi 19.4.0 carries 112c5ec5be and incorporates the wait for the daemon to drop the reconnecting lease into its consolidated lifecycle test."
 		},
+		"SA-SESSION-CONTINUATION-TIE": {
+			"status": "upstreamed",
+			"contract": "A continued transcript wins over its parent when their last turns share a millisecond. Backported from Oh My Pi e84479c766 for 19.4.0.",
+			"disposition": "Oh My Pi v19.4.2 carries e84479c766: the continuation picker keeps a copy whose last turn ties its parent's."
+		},
 		"SA-VISION-REQUEST-ORDER": {
 			"status": "active",
 			"contract": "Preserve newest-first dispatch for batched image descriptions despite asynchronous image writes and cache reads. Keep concurrent responses, and let an image that needs no request release its slot. Remove when Oh My Pi guarantees the dispatch order.",
@@ -663,19 +667,15 @@
 			"upstream": ["packages/coding-agent/test/tools/browser-relay-tab-isolation.test.ts"],
 			"verification": ["bun --cwd=packages/coding-agent test test/tools/browser-relay-tab-isolation.test.ts"]
 		},
-		"SA-SESSION-CONTINUATION-TIE": {
+		"SA-ACP-BOOTSTRAP-CLOSE": {
 			"status": "active",
-			"contract": "Backport Oh My Pi e84479c766bd45dda35c43dcdc9ecf61c94c39f8 so a continued transcript wins over its parent when their last turns share a millisecond. Retire this backport at the first alignment that includes the upstream fix.",
-			"upstream": [
-				"packages/coding-agent/CHANGELOG.md",
-				"packages/coding-agent/src/session/session-listing.ts",
-				"packages/coding-agent/test/session-manager/continue-relocation.test.ts"
-			],
-			"verification": ["bun --cwd=packages/coding-agent test test/session-manager/continue-relocation.test.ts"]
+			"contract": "The session-start updates an ACP agent sends 50 ms after a new session (available commands, session info, queued MCP failures) are dropped with a warning when the client has already closed the transport. Without it the write to the closed stream is an unhandled rejection. Oh My Pi's dispose test meets it on slower Linux runners, when the turn ends while the command list is still being built. Remove when Oh My Pi catches it.",
+			"upstream": ["packages/coding-agent/src/modes/acp/acp-agent.ts"],
+			"verification": ["bun --cwd=packages/coding-agent test test/acp-dispose-interrupted-turn.test.ts test/acp-agent.test.ts"]
 		},
 		"SA-CREDENTIAL-VAULT": {
 			"status": "active",
-			"contract": "Each persistent credential database has a separate key in Scient Agent’s OS-vault service, including when one process opens several roots. The vault scope is keyed by the canonical database path. CLI import/export, SQL unlock and rekey, and synchronous legacy extension reads use the selected database. The same rooted database opened through a symlink retains its key. Moving that database requires explicit key transfer.",
+			"contract": "Each persistent credential database has a separate key in Scient Agent’s OS-vault service, including when one process opens several roots. The vault scope is keyed by the canonical database path. CLI import/export, SQL unlock and rekey, named secrets, and synchronous legacy extension reads use the selected database. The same rooted database opened through a symlink retains its key. Moving that database requires explicit key transfer.",
 			"owned": [
 				"packages/ai/src/scient/credential-vault-scope.ts",
 				"packages/ai/test/scient/credential-vault-scope.test.ts"
@@ -685,7 +685,8 @@
 				"packages/ai/src/auth/credential-cipher.ts",
 				"packages/ai/src/auth/sqlite-credential-store.ts",
 				"packages/coding-agent/src/commands/auth.ts",
-				"packages/coding-agent/src/extensibility/legacy-pi-coding-agent-shim.ts"
+				"packages/coding-agent/src/extensibility/legacy-pi-coding-agent-shim.ts",
+				"packages/coding-agent/src/secrets/store.ts"
 			],
 			"verification": [
 				"bun test packages/ai/test/scient/credential-vault-scope.test.ts packages/ai/test/auth-storage-sealed-credentials.test.ts"

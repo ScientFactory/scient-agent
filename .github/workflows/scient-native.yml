@@ -20,16 +20,11 @@ defaults:
 
 jobs:
    native:
-      name: Native addon (${{ matrix.variant }})
+      name: Native addon
       runs-on: ${{ inputs.runner }}
       timeout-minutes: 90
-      strategy:
-         fail-fast: false
-         matrix:
-            variant: ${{ fromJSON(endsWith(inputs.target, '-x64') && '["baseline","modern"]' || '["default"]') }}
       env:
          OMP_NATIVE_BUILD_BACKEND: cargo
-         PI_NATIVE_X64_VARIANT: ${{ matrix.variant != 'default' && matrix.variant || '' }}
          # Ephemeral runners discard target/incremental; disabling it saves disk I/O on cold builds.
          CARGO_INCREMENTAL: "0"
       steps:
@@ -96,7 +91,7 @@ jobs:
               path: |
                  packages/natives/native/*.node
                  packages/natives/native/index.d.ts
-              key: scient-native-node-v4-${{ inputs.target }}-${{ matrix.variant }}-${{ steps.native-env.outputs.name }}
+              key: scient-native-node-v5-${{ inputs.target }}-${{ steps.native-env.outputs.name }}
 
          - name: Install build tools
            if: steps.native-cache.outputs.cache-hit != 'true'
@@ -134,9 +129,8 @@ jobs:
            if: steps.native-cache.outputs.cache-hit != 'true'
            run: bun scripts/scient/strip-native.ts
 
-         # Each key belongs to one variant. A failure on the other variant
-         # leaves this cache entry complete. Keep Cargo target directories out
-         # of the repository quota so they cannot evict these smaller entries.
+         # Keep Cargo target directories out of the repository quota so they
+         # cannot evict these smaller entries.
          - name: Save the native addon for the next run
            id: save-native
            if: steps.native-cache.outputs.cache-hit != 'true' && steps.native-env.outputs.save == 'true'
@@ -149,7 +143,7 @@ jobs:
 
          - uses: actions/upload-artifact@v7
            with:
-              name: natives-${{ inputs.target }}-${{ matrix.variant }}
+              name: natives-${{ inputs.target }}
               path: |
                  packages/natives/native/*.node
                  packages/natives/native/index.d.ts
