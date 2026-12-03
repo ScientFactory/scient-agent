@@ -3,13 +3,13 @@ import { existsSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { detectHostAvx2Support, resolveLocalHostAddon } from "../../../../scripts/host-detect";
+import { resolveLocalHostAddon } from "../../../../scripts/host-detect";
 import { stampNativeVersion } from "../../../../scripts/stamp-native-version";
 import { embeddedAddonFiles } from "../../scripts/embed-native";
 import packageJson from "../../package.json" with { type: "json" };
 
 const { platform, arch } = process;
-const { filename, x64Variant } = resolveLocalHostAddon({ platform, arch, avx2: detectHostAvx2Support() });
+const { filename } = resolveLocalHostAddon({ platform, arch });
 const sourceDir = path.resolve(import.meta.dir, "../../native");
 const hostAddon = path.join(sourceDir, filename);
 
@@ -52,7 +52,7 @@ else loadNative();
 			expect(control.exitCode).toBe(0);
 			expect(control.stdout.toString().trim()).toBe(packageJson.version);
 			const child = Bun.spawnSync([binary], {
-				env: { ...process.env, SCIENT_AGENT_ROOT: path.join(root, "host"), PI_NATIVE_VARIANT: x64Variant ?? "" },
+				env: { ...process.env, SCIENT_AGENT_ROOT: path.join(root, "host") },
 			});
 			expect(child.exitCode).not.toBe(0);
 			const error = child.stderr.toString();

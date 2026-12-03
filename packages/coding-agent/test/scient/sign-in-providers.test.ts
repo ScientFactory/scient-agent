@@ -3,17 +3,33 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { AuthStorage } from "@oh-my-pi/pi-ai";
-import { authHookNames } from "@oh-my-pi/pi-catalog/compat/auth";
+import { getOAuthProviders, isLoginListed } from "@oh-my-pi/pi-ai/oauth";
+import { authProviders } from "@oh-my-pi/pi-catalog/compat/auth";
 import type { ModelRegistry } from "../../src/config/model-registry";
 import {
+	addSignInDetails,
 	BROKER_SIGN_OUT_REFUSAL,
-	listSignInProviders,
+	type RpcLoginProvider,
 	removeStoredSignIn,
 	signInStoreId,
 	signOutOverRpc,
 } from "../../src/scient/sign-in-providers";
 
 const ENV = ["OPENAI_API_KEY", "DEEPSEEK_API_KEY", "OPENROUTER_API_KEY"];
+
+/** The list `get_login_providers` sends: Oh My Pi's entries, with Scient's details added. */
+function listSignInProviders(auth: AuthStorage): RpcLoginProvider[] {
+	const providers = getOAuthProviders()
+		.filter(provider => isLoginListed(provider, auth.credentials))
+		.map(provider => ({
+			id: provider.id,
+			name: provider.name,
+			available: provider.available,
+			authenticated: auth.keys.source(provider.storeCredentialsAs ?? provider.id) !== undefined,
+		}));
+	addSignInDetails(providers, auth);
+	return providers as RpcLoginProvider[];
+}
 
 describe("sign-in providers", () => {
 	let dir: string;
@@ -83,7 +99,7 @@ describe("sign-in providers", () => {
 
 	it("classifies every custom sign-in upstream defines", () => {
 		// A new upstream hook would otherwise be reported as an account sign-in by default.
-		const hooks = authHookNames().login ?? [];
+		const hooks = authProviders().flatMap(({ login }) => (login?.kind === "custom" ? [login.hook] : []));
 		expect(hooks.length).toBeGreaterThan(0);
 		expect(hooks.filter(hook => !KEY_SIGN_INS.includes(hook) && !ACCOUNT_SIGN_INS.includes(hook))).toEqual([]);
 	});

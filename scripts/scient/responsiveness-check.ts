@@ -10,6 +10,7 @@
  *
  *   bun scripts/scient/responsiveness-check.ts <path-to-scient-agent>
  */
+import { removeScratch } from "./lib/scratch";
 import { within } from "./lib/within";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -231,7 +232,8 @@ try {
 		if (failure) failures.push(failure);
 	}
 } finally {
-	fs.rmSync(scratch, { recursive: true, force: true });
+	const held = removeScratch(scratch);
+	if (held) failures.push(held);
 }
 if (failures.length > 0) {
 	console.error(failures.join("\n\n"));

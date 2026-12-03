@@ -29,7 +29,14 @@ interface KnownFailure {
 }
 
 // Active entries apply only to the exact Oh My Pi commit in `scient.json` and lapse at the next alignment.
-const KNOWN_FAILURES: KnownFailure[] = [];
+const KNOWN_FAILURES: KnownFailure[] = [
+	{
+		commit: "fc690c544c205744005b58e890d0592726500290",
+		test: "packages/coding-agent/test/tools/browser-interactions.test.ts > browser interaction parity > refuses keys and drags aimed at a control a modal dialog covers, on puppeteer and Tern",
+		evidence:
+			'Untouched Oh My Pi v19.4.2 fails it on macOS arm64 every run, and Linux CI intermittently: tab.type("#date") reports that the date field did not take focus.',
+	},
+];
 
 /**
  * A flaky test whose failure does not fail the run until `expires`, a week after `quarantined`. Only a failure whose

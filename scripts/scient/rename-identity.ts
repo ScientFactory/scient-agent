@@ -173,6 +173,10 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 	"packages/coding-agent/test/debug/report-bundle-logs.test.ts": [
 		['path.join(root, "state", "omp")', `path.join(root, "state", "${COMMAND}")`],
 	],
+	"packages/coding-agent/test/file-change-privacy.test.ts": [
+		['temp.join(category, "omp"', `temp.join(category, "${COMMAND}"`],
+		['temp.join("data", "omp"', `temp.join("data", "${COMMAND}"`],
+	],
 	"packages/coding-agent/test/legacy-pi-extension-cache.test.ts": [
 		["`<cacheRoot>/omp` layout", `\`<cacheRoot>/${COMMAND}\` layout`],
 		['_CONFIG_DIR = "omp";', `_CONFIG_DIR = "${COMMAND}";`],

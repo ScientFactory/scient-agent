@@ -36,6 +36,8 @@ const server = Bun.serve({
 	port: 0,
 	idleTimeout: 120,
 	async fetch(request) {
+		// Oh My Pi probes a keyless custom provider's server for a local engine (`GET /v1/models`, `/version`, ...).
+		if (request.method !== "POST") return new Response(null, { status: 404 });
 		const raw = await request.text();
 		const body = JSON.parse(raw) as {
 			messages?: Array<{ role: string; content?: unknown; tool_call_id?: string }>;

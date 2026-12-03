@@ -19,12 +19,15 @@ import { extractUriScheme } from "../internal-urls/parse";
 import { InternalUrlRouter } from "../internal-urls/router";
 import { formatApprovalArguments } from "../tools/approval";
 import { ToolAbortError, throwIfAborted } from "../tools/tool-errors";
+import { MCP_MEDIA_DIR } from "../session/artifacts-dir-entries";
 import { schemaDeclaresIntentField } from "../utils/tool-schema";
 import { callTool } from "./client";
+import { elicitHandler } from "./elicitation";
 import { formatMCPToolFailure, MCPTransportError } from "./errors";
 import { insufficientScopeOf } from "./oauth-discovery";
 import type {
 	MCPAuthChallenge,
+	MCPInputRequestOptions,
 	MCPRequestOptions,
 	MCPServerConnection,
 	MCPToolCallParams,
@@ -248,7 +251,7 @@ async function saveMediaBlob(
 		: subtype && /^[a-z0-9]{1,8}$/i.test(subtype)
 			? `.${subtype}`
 			: "";
-	const file = path.join(dir, "mcp", `${Bun.hash(data).toString(36)}${ext}`);
+	const file = path.join(dir, MCP_MEDIA_DIR, `${Bun.hash(data).toString(36)}${ext}`);
 	try {
 		await Bun.write(file, Buffer.from(data, "base64"));
 	} catch (error) {
@@ -319,9 +322,12 @@ async function formatMCPContent(
 				}
 				break;
 			}
-			case "resource_link":
-				appendText(`[Resource: ${item.uri}]`);
+			case "resource_link": {
+				// Title and description tell the model whether the link is worth reading.
+				const header = item.mimeType ? `[Resource: ${item.uri} (${item.mimeType})]` : `[Resource: ${item.uri}]`;
+				appendText([header, item.title ?? item.name, item.description].filter(Boolean).join("\n"));
 				break;
+			}
 		}
 	}
 	flushText();
@@ -549,13 +555,13 @@ async function callToolWithAuthRetry(
 	toolName: string,
 	args: MCPToolArgs,
 	reconnect: MCPReconnect | undefined,
-	signal?: AbortSignal,
-	onProgress?: MCPRequestOptions["onProgress"],
+	options: MCPInputRequestOptions,
 ): Promise<MCPToolCallAttempt> {
+	const signal = options.signal;
 	let refused: MCPToolCallAttempt;
 	let authChallenge: MCPAuthChallenge | undefined;
 	try {
-		const result = await callTool(connection, toolName, args, { signal, onProgress });
+		const result = await callTool(connection, toolName, args, options);
 		refused = { connection, result };
 		authChallenge = getMcpAuthChallenge(result);
 	} catch (error) {
@@ -580,7 +586,7 @@ async function callToolWithAuthRetry(
 	try {
 		return {
 			connection: newConnection,
-			result: await callTool(newConnection, toolName, args, { signal, onProgress }),
+			result: await callTool(newConnection, toolName, args, options),
 		};
 	} catch (error) {
 		rethrowIfAborted(error, signal);
@@ -982,17 +988,15 @@ export class MCPTool implements CustomTool<TSchema, MCPToolDetails> {
 		const provider = this.connection._source?.provider;
 		const providerName = this.connection._source?.providerName;
 		const progress = progressUpdater(onUpdate, this.connection.name, this.tool.name, provider, providerName);
-		const onProgress = progress?.onProgress;
+		// The server may ask the user mid-call only when this call's context can reach one.
+		const options: MCPInputRequestOptions = {
+			signal,
+			onProgress: progress?.onProgress,
+			elicit: elicitHandler(ctx),
+		};
 
 		try {
-			const attempt = await callToolWithAuthRetry(
-				this.connection,
-				this.tool.name,
-				args,
-				this.reconnect,
-				signal,
-				onProgress,
-			);
+			const attempt = await callToolWithAuthRetry(this.connection, this.tool.name, args, this.reconnect, options);
 			if (attempt.error !== undefined) {
 				return buildErrorResult(attempt.error, this.connection.name, this.tool.name, provider, providerName);
 			}
@@ -1025,7 +1029,7 @@ export class MCPTool implements CustomTool<TSchema, MCPToolDetails> {
 					const retryProvider = newConn._source?.provider ?? provider;
 					const retryProviderName = newConn._source?.providerName ?? providerName;
 					try {
-						const result = await callTool(newConn, this.tool.name, args, { signal, onProgress });
+						const result = await callTool(newConn, this.tool.name, args, options);
 						return await buildResult(
 							result,
 							ctx.sessionManager,

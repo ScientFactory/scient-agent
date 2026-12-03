@@ -747,7 +747,7 @@ export class HostLink implements MCPTransport {
 				...(method === "tools/call" &&
 					this.#access?.shared === false && { [LOCAL_TOOL_DEADLINE]: toolDeadline(signal)?.at }),
 				// scient(SA-CODEX-PLUGINS): end
-				params: withRequestMeta(progressSink ? withProgressToken(params, id) : params),
+				params: withRequestMeta(progressSink ? withProgressToken(params, id) : params, options?.capabilities),
 			});
 		} catch (error) {
 			// Nothing was sent and sending it again cannot go better.

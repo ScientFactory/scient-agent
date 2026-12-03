@@ -83,20 +83,12 @@ jobs:
          - name: Install dependencies
            run: bun install --frozen-lockfile
 
-         - name: Download both x64 native addons
-           if: endsWith(inputs.target, '-x64')
+         # download-artifact extracts a single named artifact directly into its path.
+         - name: Download the native addon
            uses: actions/download-artifact@v8
            with:
-              pattern: natives-${{ inputs.target }}-*
-              path: ${{ runner.temp }}/native-artifacts
-
-         # download-artifact extracts a single match directly into its path.
-         - name: Download the ARM64 native addon
-           if: endsWith(inputs.target, '-arm64')
-           uses: actions/download-artifact@v8
-           with:
-              name: natives-${{ inputs.target }}-default
-              path: ${{ runner.temp }}/native-artifacts/natives-${{ inputs.target }}-default
+              name: natives-${{ inputs.target }}
+              path: ${{ runner.temp }}/native-artifacts/natives-${{ inputs.target }}
 
          - name: Install native addons from this run
            run: bash scripts/scient/install-native.sh "$RUNNER_TEMP/native-artifacts" "${{ inputs.target }}"

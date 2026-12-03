@@ -1,7 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-// scient(SA-SESSION-CONTINUATION-TIE): begin - Reproduce the same-millisecond case from the Oh My Pi fix.
-import { setSystemTime } from "bun:test";
-// scient(SA-SESSION-CONTINUATION-TIE): end
+import { afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
 import * as fs from "node:fs";
 import * as fsp from "node:fs/promises";
 import * as os from "node:os";
@@ -275,7 +272,7 @@ describe("SessionManager.continueRecent relocation", () => {
 	});
 
 	it("re-roots the copy the breadcrumb session went on in, not the file it names", async () => {
-		// scient(SA-SESSION-CONTINUATION-TIE): begin - Backport the deterministic upstream regression.
+		// Both files' last turns land in the same millisecond, as on a fast machine.
 		setSystemTime(new Date("2026-02-01T00:00:00.000Z"));
 		try {
 			await reRootsContinuation();
@@ -285,7 +282,6 @@ describe("SessionManager.continueRecent relocation", () => {
 	});
 
 	async function reRootsContinuation(): Promise<void> {
-		// scient(SA-SESSION-CONTINUATION-TIE): end
 		const oldFile = await persist(cwdA);
 		// A write while another live process owns the session moves it off to a sibling that continues it.
 		const owner = await SessionManager.open(oldFile, undefined, ownedElsewhere(await headerId(oldFile)));
@@ -303,7 +299,5 @@ describe("SessionManager.continueRecent relocation", () => {
 		expect(resumed.cwd).toBe(path.resolve(cwdB));
 		expect(JSON.stringify(resumed.entries)).toContain("after the move-off");
 		expect(fs.existsSync(oldFile)).toBe(true);
-		// scient(SA-SESSION-CONTINUATION-TIE): begin - Close the extracted upstream test body.
 	}
-	// scient(SA-SESSION-CONTINUATION-TIE): end
 });

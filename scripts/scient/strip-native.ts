@@ -26,7 +26,7 @@ export function stripCommand(platform: NodeJS.Platform, file: string): string[] 
 	return undefined;
 }
 
-/** The addons a build for this platform installed: `pi_natives.<platform>-<arch>[-<variant>].node`. */
+/** The addons a build for this platform installed: `pi_natives.<platform>-<arch>.node`. */
 export function hostAddons(files: readonly string[], platform: NodeJS.Platform): string[] {
 	return files.filter(file => file.startsWith(`pi_natives.${platform}-`) && file.endsWith(".node")).sort();
 }

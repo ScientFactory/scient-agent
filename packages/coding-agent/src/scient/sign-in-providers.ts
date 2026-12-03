@@ -67,10 +67,14 @@ export function signInKind(providerId: string): RpcLoginProvider["kind"] {
 export const BROKER_SIGN_OUT_REFUSAL =
 	"Sign-ins are held by the auth broker this agent is connected to. Sign out there.";
 
-/** The agent's sign-in list, as a host shows it. */
-export function listSignInProviders(authStorage: AuthStorage): RpcLoginProvider[] {
-	return getOAuthProviders().map(provider => {
-		const storeId = provider.storeCredentialsAs ?? provider.id;
+/**
+ * Adds what a host shows of each listed sign-in beyond Oh My Pi's fields:
+ * whether it signs in with an account or a key, the store that holds it,
+ * whether it is stored there, and the accounts it holds.
+ */
+export function addSignInDetails(providers: readonly { id: string }[], authStorage: AuthStorage): void {
+	for (const provider of providers) {
+		const storeId = signInStoreId(provider.id) ?? provider.id;
 		const emails = [
 			...new Set(
 				authStorage.credentials.list(storeId).flatMap(row => {
@@ -80,17 +84,13 @@ export function listSignInProviders(authStorage: AuthStorage): RpcLoginProvider[
 				}),
 			),
 		].slice(0, 32);
-		return {
-			id: provider.id,
-			name: provider.name,
-			available: provider.available,
-			authenticated: authStorage.keys.source(storeId) !== undefined,
+		Object.assign(provider, {
 			kind: signInKind(provider.id),
 			stored: !authStorage.credentials.heldByBrokerFor(storeId) && authStorage.credentials.has(storeId),
 			store: storeId,
 			...(emails.length > 0 ? { emails } : {}),
-		};
-	});
+		} satisfies Partial<RpcLoginProvider>);
+	}
 }
 
 /**

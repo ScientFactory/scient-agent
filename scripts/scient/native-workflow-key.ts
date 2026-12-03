@@ -72,7 +72,6 @@ const nativeInputs = [
 	"packages/natives/native/version-sentinel.js",
 	"scripts/bazel-natives.ts",
 	"scripts/host-detect.ts",
-	"scripts/scient/native-variant.ts",
 	"scripts/scient/strip-native.ts",
 	"scripts/stamp-native-version.ts",
 ];
