@@ -33,7 +33,7 @@ describe("plugin extension discovery", () => {
 			delete process.env[key];
 		}
 		homedir = spyOn(os, "homedir").mockReturnValue(home.path());
-		setAgentDir(path.join(home.path(), ".omp", "agent"));
+		setAgentDir(path.join(home.path(), ".scient-agent", "agent"));
 	});
 
 	afterEach(() => {

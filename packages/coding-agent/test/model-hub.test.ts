@@ -760,7 +760,7 @@ describe("ModelHub", () => {
 			await using root = await TempDir.create("@omp-model-hub-");
 			const roles = "modelRoles:\n  default: test/claude-haiku-4.5\n  smol: test/claude-haiku-4.5\n";
 			await Bun.write(root.join("agent", "config.yml"), `modelRoleStorage: project\n${roles}`);
-			await Bun.write(root.join("project", ".omp", "config.yml"), roles);
+			await Bun.write(root.join("project", ".scient-agent", "config.yml"), roles);
 			await Bun.write(root.join("overlay.yml"), "modelRoles:\n  default: null\n  smol: null\n");
 			const [cwd, agentDir, overlay] = ["project", "agent", "overlay.yml"].map(name => root.join(name));
 			const settings = await Settings.loadReadOnly({ cwd, agentDir, configFiles: [overlay] });

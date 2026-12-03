@@ -26,7 +26,7 @@ const TRUECOLOR_DARK = {
 const TRUECOLOR_LIGHT = { ...TRUECOLOR_DARK, dark: false };
 const PALETTE_DARK = { ...TRUECOLOR_DARK, truecolor: false, colors: 256 } as const;
 
-const originalAgentDirEnv = process.env.PI_CODING_AGENT_DIR;
+const originalAgentDirEnv = process.env.SCIENT_AGENT_DIR;
 let tempAgentDir: string;
 let published: ResolvedTheme[];
 let onPublish: ((theme: ResolvedTheme) => void) | undefined;
@@ -48,8 +48,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-	if (originalAgentDirEnv === undefined) delete process.env.PI_CODING_AGENT_DIR;
-	else process.env.PI_CODING_AGENT_DIR = originalAgentDirEnv;
+	if (originalAgentDirEnv === undefined) delete process.env.SCIENT_AGENT_DIR;
+	else process.env.SCIENT_AGENT_DIR = originalAgentDirEnv;
 	__resetDirsFromEnvForTests();
 	await removeWithRetries(tempAgentDir);
 });

@@ -76,7 +76,7 @@ describe("advisor watchdog prompt discovery", () => {
 		for (const [dir, body] of [
 			[agent, "User watchdog"],
 			[cwd, "Project watchdog"],
-			[path.join(cwd, ".omp"), "Native watchdog"],
+			[path.join(cwd, ".scient-agent"), "Native watchdog"],
 			[child, "Child watchdog"],
 		]) {
 			await Bun.write(path.join(dir, "WATCHDOG.md"), body);

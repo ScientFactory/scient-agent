@@ -28,7 +28,7 @@ function isLoopbackHost(hostname: string): boolean {
 }
 
 /** Set on the remote command by `auth-broker login --via` to pin a configurable listener to its SSH tunnel. */
-export const BROKER_CALLBACK_PORT_ENV = "OMP_AUTH_BROKER_CALLBACK_PORT";
+export const BROKER_CALLBACK_PORT_ENV = "SCIENT_AGENT_AUTH_BROKER_CALLBACK_PORT";
 
 function portFromEnv(name: string | undefined, provider: string, min: number): number | undefined {
 	const raw = name && $env[name]?.trim();

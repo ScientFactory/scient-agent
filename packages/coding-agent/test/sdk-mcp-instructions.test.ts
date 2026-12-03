@@ -71,7 +71,7 @@ describe("createAgentSession MCP server instructions (deferred UI)", () => {
 
 	beforeAll(async () => {
 		isolatedHome = path.join(os.tmpdir(), `pi-sdk-mcp-instr-home-${Snowflake.next()}`);
-		const isolatedAgentDir = path.join(isolatedHome, ".omp", "agent");
+		const isolatedAgentDir = path.join(isolatedHome, ".scient-agent", "agent");
 		fs.mkdirSync(isolatedAgentDir, { recursive: true });
 		originalAgentDir = getAgentDir();
 		setAgentDir(isolatedAgentDir);

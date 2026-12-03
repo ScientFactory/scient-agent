@@ -131,9 +131,9 @@ describe("session worktree helpers (real git and ovnfs checkouts)", () => {
 		repo = path.join(root, "repo");
 		const mount = path.join(root, "mnt");
 		await fs.mkdir(repo);
-		savedEnv = process.env.OMP_WORKTREE_DIR;
+		savedEnv = process.env.SCIENT_AGENT_WORKTREE_DIR;
 		savedCwd = process.cwd();
-		delete process.env.OMP_WORKTREE_DIR;
+		delete process.env.SCIENT_AGENT_WORKTREE_DIR;
 		setWorktreesDir(path.join(root, "wt"));
 		git(repo, "init", "-q", "-b", "main");
 		git(repo, "config", "core.autocrlf", "false");
@@ -182,8 +182,8 @@ describe("session worktree helpers (real git and ovnfs checkouts)", () => {
 		vi.restoreAllMocks();
 		process.chdir(savedCwd);
 		setWorktreesDir(undefined);
-		if (savedEnv === undefined) delete process.env.OMP_WORKTREE_DIR;
-		else process.env.OMP_WORKTREE_DIR = savedEnv;
+		if (savedEnv === undefined) delete process.env.SCIENT_AGENT_WORKTREE_DIR;
+		else process.env.SCIENT_AGENT_WORKTREE_DIR = savedEnv;
 		await fs.rm(root, { recursive: true, force: true });
 	});
 

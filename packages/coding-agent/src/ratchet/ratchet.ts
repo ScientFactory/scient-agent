@@ -5,7 +5,7 @@
  * completeness and held-out leakage checks, and the round decision — so the
  * kernel facade only forwards arguments.
  *
- * On-disk layout (`.omp/ratchet/<flow>/`) follows the claude-api skill's eval
+ * On-disk layout (`.scient-agent/ratchet/<flow>/`) follows the claude-api skill's eval
  * layout so its report builders can read it: `_state.json`, `baseline/`,
  * `v<N>/` each holding `results.jsonl`, optional `errors.jsonl`, and
  * `traces/<id>_rep<k>.json` (train cases only).
@@ -17,7 +17,7 @@ import type { ModelCost, Usage } from "@oh-my-pi/pi-catalog/types";
 import { isEnoent, isRecord, pathExists } from "@oh-my-pi/pi-utils";
 import { seededRandom } from "@oh-my-pi/pi-utils/seeded-random";
 
-export const RATCHET_ROOT = path.join(".omp", "ratchet");
+export const RATCHET_ROOT = path.join(".scient-agent", "ratchet");
 export const RATCHET_STAGES = ["inputs", "grader", "plan"] as const;
 export type RatchetStage = (typeof RATCHET_STAGES)[number];
 export type Direction = "higher" | "lower";

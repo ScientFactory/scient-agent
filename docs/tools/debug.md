@@ -171,7 +171,7 @@ Side-channel artifacts outside the model tool result:
    - `attach`: explicit `adapter` wins. A `pid` selects the runtime adapter by the live process's executable image (not its display name). A `port` serving a V8 inspector prefers `js-debug-adapter`; other ports prefer `debugpy`. If none match, native debuggers then the first available adapter are tried.
 - **Custom adapter config**
    - Debug adapters can be added or overridden with `dap.json`, `.dap.json`, `dap.yaml`, `.dap.yaml`, `dap.yml`, or `.dap.yml`.
-   - Search order: selected cwd, its project config dir (`.omp/`), the user config dir (`~/.omp/agent/`), plugin roots, then home-root fallback. Files are merged from lowest to highest priority.
+   - Search order: selected cwd, its project config dir (`.scient-agent/`), the user config dir (`~/.scient-agent/agent/`), plugin roots, then home-root fallback. Files are merged from lowest to highest priority.
    - Config shape may be either `{ "adapters": { ... } }` or a top-level adapter map.
    - Adapter fields:
       - `command`: executable name or path. Required.
@@ -184,7 +184,7 @@ Side-channel artifacts outside the model tool result:
       - `connectMode`: `"stdio"` (default), `"socket"` (Delve-style platform-dependent socket/callback), or `"tcp"` (spawn a local DAP server with `${port}` substituted into `args`).
       - `acceptsDirectoryProgram`: set `true` for adapters such as `dlv` that can launch a package/project directory.
 
-Example `.omp/dap.json`:
+Example `.scient-agent/dap.json`:
 
 ```json
 {

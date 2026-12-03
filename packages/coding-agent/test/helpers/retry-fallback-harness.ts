@@ -350,7 +350,9 @@ export function useRetryFallbackHarness(): RetryFallbackHarness {
 	let shared: ModelRegistry;
 	let registry: ModelRegistry;
 	const sessions: AgentSession[] = [];
-	const savedEnv = ["PI_CODING_AGENT_DIR", "PI_PROFILE", "OMP_PROFILE"].map(key => [key, process.env[key]] as const);
+	const savedEnv = ["SCIENT_AGENT_DIR", "SCIENT_AGENT_PROFILE_FALLBACK", "SCIENT_AGENT_PROFILE"].map(
+		key => [key, process.env[key]] as const,
+	);
 
 	beforeAll(async () => {
 		tempDir = TempDir.createSync("@pi-retry-fallback-");

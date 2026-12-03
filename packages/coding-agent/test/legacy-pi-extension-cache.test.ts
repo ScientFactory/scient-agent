@@ -18,7 +18,7 @@ async function cacheFixture() {
 	const tempDir = TempDir.createSync("@legacy-pi-extension-cache-");
 	tempDirs.push(tempDir);
 	const cacheRoot = path.join(tempDir.path(), "cache");
-	const cachePath = path.join(cacheRoot, "omp", "cache", "legacy-pi-extension-cache.db");
+	const cachePath = path.join(cacheRoot, "scient-agent", "cache", "legacy-pi-extension-cache.db");
 	await fs.mkdir(path.dirname(cachePath), { recursive: true });
 	return { dir: tempDir.path(), cacheRoot, cachePath };
 }
@@ -30,12 +30,18 @@ async function runProbe(
 	extraEnv: Record<string, string> = {},
 ) {
 	const env: Record<string, string | undefined> = { ...process.env, XDG_CACHE_HOME: cacheRoot, ...extraEnv };
-	for (const key of ["PI_CODING_AGENT_DIR", "OMP_PROFILE", "PI_PROFILE", "PI_CONFIG_DIR"]) delete env[key];
-	// XDG is honored only on Linux/macOS; elsewhere point the config root at the same `<cacheRoot>/omp` layout.
+	for (const key of [
+		"SCIENT_AGENT_DIR",
+		"SCIENT_AGENT_PROFILE",
+		"SCIENT_AGENT_PROFILE_FALLBACK",
+		"SCIENT_AGENT_CONFIG_DIR",
+	])
+		delete env[key];
+	// XDG is honored only on Linux/macOS; elsewhere point the config root at the same `<cacheRoot>/scient-agent` layout.
 	if (process.platform === "win32") {
 		env.HOME = cacheRoot;
 		env.USERPROFILE = cacheRoot;
-		env.PI_CONFIG_DIR = "omp";
+		env.SCIENT_AGENT_CONFIG_DIR = "scient-agent";
 	}
 	const proc = Bun.spawn([process.execPath, script, ...args], {
 		cwd: path.resolve(import.meta.dir, "../.."),

@@ -9,7 +9,7 @@ async function writeSkill(dir: string, name: string): Promise<void> {
 describe("omp read skill resources", () => {
 	it("starts MCP only for skill URLs that a local skill does not own", async () => {
 		await withReadProject(async ({ projectDir, read }) => {
-			await writeSkill(path.join(projectDir, ".omp", "skills"), "standalone-skill");
+			await writeSkill(path.join(projectDir, ".scient-agent", "skills"), "standalone-skill");
 			const marker = path.join(projectDir, "mcp-started");
 			await writeReadMcp(projectDir, ["-e", `await Bun.write(${JSON.stringify(marker)}, "started");`]);
 
@@ -26,10 +26,13 @@ describe("omp read skill resources", () => {
 		});
 	}, 60_000);
 
-	it("reads extension skills configured outside .omp", async () => {
+	it("reads extension skills configured outside .scient-agent", async () => {
 		await withReadProject(async ({ projectDir, read }) => {
 			await writeSkill(path.join(projectDir, "ext-pkg", "skills"), "ext-skill");
-			await Bun.write(path.join(projectDir, ".omp", "settings.json"), JSON.stringify({ extensions: ["./ext-pkg"] }));
+			await Bun.write(
+				path.join(projectDir, ".scient-agent", "settings.json"),
+				JSON.stringify({ extensions: ["./ext-pkg"] }),
+			);
 			const { exitCode, output, error } = await read("skill://ext-skill");
 			expect(exitCode).toBe(0);
 			expect(output).toContain("# ext-skill");

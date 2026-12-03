@@ -5,12 +5,12 @@
  * welcome banner's version. The worker outlives the session, so quitting mid-download
  * never strands a half-run package manager.
  *
- * One status file (`~/.omp/update/auto-update.json`) connects them. Only the worker
+ * One status file (`~/.scient-agent/update/auto-update.json`) connects them. Only the worker
  * holding its lock writes it and the OS drops the lock on exit, so "lock held" means a
  * worker is running: launches follow it instead of starting another. A finished attempt
  * at a version holds off the next for {@link RETRY_AFTER_MS}; a failed one falls back to
  * the startup notice. Running sessions keep their files: binary installs rename the
- * running `omp.exe` aside and natives load from per-version copies under `~/.omp/natives/`.
+ * running `omp.exe` aside and natives load from per-version copies under `~/.scient-agent/natives/`.
  */
 import * as fs from "node:fs/promises";
 import * as path from "node:path";

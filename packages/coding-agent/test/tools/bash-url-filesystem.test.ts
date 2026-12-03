@@ -123,9 +123,13 @@ describe("bash internal URLs through the shell filesystem", () => {
 
 	it.skipIf(process.platform === "win32")("hands omp every URL as written, selectors included", async () => {
 		const script = await argvScript();
-		await fs.writeFile(path.join(tempDir, "omp"), `#!/bin/sh\nexec '${process.execPath}' '${script}' "$@"\n`, {
-			mode: 0o755,
-		});
+		await fs.writeFile(
+			path.join(tempDir, "scient-agent"),
+			`#!/bin/sh\nexec '${process.execPath}' '${script}' "$@"\n`,
+			{
+				mode: 0o755,
+			},
+		);
 		const { text, isError } = await run(`PATH="$PWD:$PATH" omp read local://data.txt:1-1 --from=local://data.txt`);
 		expect(isError).toBeUndefined();
 		expect(text).toContain("read\nlocal://data.txt:1-1\n--from=local://data.txt\n");

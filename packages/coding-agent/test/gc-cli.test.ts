@@ -336,8 +336,11 @@ describe("runGcCommand blob sweep", () => {
 		// A relative --session-dir transcript outside the managed roots. GC runs from another cwd, so
 		// resolving the relative path from process.cwd() would miss this transcript and delete its blob.
 		const projectDir = path.join(root, "project");
-		await Bun.write(path.join(getTerminalSessionsDir(root), "tty-1"), `${projectDir}\n.omp-sessions/work.jsonl\n`);
-		await expectSweepScans(path.join(projectDir, ".omp-sessions", "work.jsonl"));
+		await Bun.write(
+			path.join(getTerminalSessionsDir(root), "tty-1"),
+			`${projectDir}\n.scient-agent-sessions/work.jsonl\n`,
+		);
+		await expectSweepScans(path.join(projectDir, ".scient-agent-sessions", "work.jsonl"));
 	});
 
 	test("--apply scans an exact extensionless session file after its breadcrumb is overwritten", async () => {
@@ -473,7 +476,7 @@ describe("runGcCommand blob sweep", () => {
 			retainNewestGlobal: 1,
 			retainNewestPerCwd: 1,
 		});
-		await writeConfig(path.join(projectRoot, ".omp"), {
+		await writeConfig(path.join(projectRoot, ".scient-agent"), {
 			archive: true,
 			coldArchiveAfterDays: 7,
 			retainNewestGlobal: 0,
@@ -1477,7 +1480,9 @@ describe("runGcCommand session compression", () => {
 			expect(after.mtimeNs).toBe(before[index].mtimeNs);
 			expect(after.allocated).toBeLessThan(after.size);
 		}
-		expect((await fs.readdir(path.dirname(file))).filter(name => name.startsWith(".omp-gc-compress-"))).toEqual([]);
+		expect(
+			(await fs.readdir(path.dirname(file))).filter(name => name.startsWith(".scient-agent-gc-compress-")),
+		).toEqual([]);
 
 		const rerun = await compressGc({ apply: true });
 		expect(rerun.compress).toMatchObject({ wouldCompress: 0, compressed: 0 });
@@ -1502,14 +1507,14 @@ describe("runGcCommand session compression", () => {
 		// Only the APFS copy-and-swap uses scratch directories.
 		const batches = fakeCompressionBackend("apfs");
 		const { file, artifact } = await writeIdleSession();
-		const inSessions = path.join(path.dirname(file), ".omp-gc-compress-a1b2c3");
-		const inArchive = path.join(archiveDir(), "x", ".omp-gc-compress-d4e5f6");
+		const inSessions = path.join(path.dirname(file), ".scient-agent-gc-compress-a1b2c3");
+		const inArchive = path.join(archiveDir(), "x", ".scient-agent-gc-compress-d4e5f6");
 		for (const dir of [inSessions, inArchive]) {
-			await Bun.write(path.join(dir, ".omp-gc-compress-owner"), "");
+			await Bun.write(path.join(dir, ".scient-agent-gc-compress-owner"), "");
 			await Bun.write(path.join(dir, "copy.jsonl"), filler);
 		}
 		// An artifact that merely shares the name carries no owner marker.
-		const userArtifact = path.join(path.dirname(artifact), ".omp-gc-compress-notes", "keep.txt");
+		const userArtifact = path.join(path.dirname(artifact), ".scient-agent-gc-compress-notes", "keep.txt");
 		await Bun.write(userArtifact, "keep");
 
 		const before = await snapshot(file);

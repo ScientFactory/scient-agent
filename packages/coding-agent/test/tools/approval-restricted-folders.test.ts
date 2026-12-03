@@ -128,9 +128,9 @@ describe("restricted folder resolution", () => {
 
 	it("names a folder through ~, a symlink, or (on Windows) different case", () => {
 		const read = pathTool("read", "read");
-		const home = path.join(os.homedir(), ".omp-restricted-probe", "file.txt");
+		const home = path.join(os.homedir(), ".scient-agent-restricted-probe", "file.txt");
 		const probe: AgentTool = { ...read, approvalCacheTargets: () => [approvalTargetKey(cwd, home)!] };
-		expect(yolo(probe, {}, { restrictedFolders: ["~/.omp-restricted-probe"], cwd }).policy).toBe("prompt");
+		expect(yolo(probe, {}, { restrictedFolders: ["~/.scient-agent-restricted-probe"], cwd }).policy).toBe("prompt");
 
 		if (process.platform === "win32") {
 			expect(yolo(read, secret, { restrictedFolders: [restricted.toUpperCase()], cwd }).policy).toBe("prompt");

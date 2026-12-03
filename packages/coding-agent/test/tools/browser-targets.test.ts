@@ -30,7 +30,13 @@ const BLOCKS = [
 	{ block: 7, url: "https://docs.example/c", title: "Docs C", owner: null, shown: true, driven: false },
 ];
 
-const ENV_KEYS = ["TERN_PANE_SOCKET", "TERN_PANE", "PI_BROWSER_TERN", "PI_BROWSER_RELAY", "PI_PANEL_RELAY_URL"];
+const ENV_KEYS = [
+	"TERN_PANE_SOCKET",
+	"TERN_PANE",
+	"PI_BROWSER_TERN",
+	"SCIENT_AGENT_BROWSER_RELAY",
+	"SCIENT_AGENT_PANEL_RELAY_URL",
+];
 let savedEnv: Map<string, string | undefined>;
 
 let daemon: FakeDaemon | undefined;
@@ -226,7 +232,7 @@ async function windowsKind(port: number) {
 
 describe("browser open with a mirrored WSL relay", () => {
 	it("reuses the verified name but refuses a different relay, even on the same port", async () => {
-		process.env.PI_BROWSER_RELAY = "1";
+		process.env.SCIENT_AGENT_BROWSER_RELAY = "1";
 		const realWorker = globalThis.Worker;
 		let workers = 0;
 		const old = startRelayServer({ port: 0 });
@@ -293,8 +299,8 @@ describe("browser open with a mirrored WSL relay", () => {
 			// The relay discovery last verified answers its identity again: no new helper launch.
 			expect(windows).toHaveBeenCalledTimes(3);
 
-			process.env.PI_BROWSER_RELAY = "only";
-			process.env.PI_PANEL_RELAY_URL = replacementKind.cdpUrl;
+			process.env.SCIENT_AGENT_BROWSER_RELAY = "only";
+			process.env.SCIENT_AGENT_PANEL_RELAY_URL = replacementKind.cdpUrl;
 			const panel = session({ "browser.relayUrl": "///" });
 			await expect(invoke(panel, open)).rejects.toThrow(/bound to a different browser/);
 			expect((await invoke(panel, { ...open, name: panelName })).text).toStartWith(`Opened tab "${panelName}"`);
@@ -312,7 +318,7 @@ describe("browser open with a mirrored WSL relay", () => {
 
 describe("browser targets with the relay", () => {
 	it("rediscovers a rotated Windows relay instead of listing the old browser", async () => {
-		process.env.PI_BROWSER_RELAY = "1";
+		process.env.SCIENT_AGENT_BROWSER_RELAY = "1";
 		const mode = spyOn(networking, "getWslNetworkingMode").mockReturnValue("mirrored");
 		const local = spyOn(discovery, "discoverRelayEndpoints").mockResolvedValue([]);
 		const windows = spyOn(windowsDiscovery, "discoverWindowsRelay");
@@ -530,9 +536,11 @@ describe("browser targets with a relay per Chrome profile", () => {
 				kind: "connected",
 				cdpUrl: "http://127.0.0.1:9222",
 			});
-			// PI_BROWSER_RELAY=0 stays the kill switch for a relay named by URL.
+			// SCIENT_AGENT_BROWSER_RELAY=0 stays the kill switch for a relay named by URL.
 			expect(
-				await resolveBrowserKind({ action: "open", app: relays.newer }, session(), { PI_BROWSER_RELAY: "0" }),
+				await resolveBrowserKind({ action: "open", app: relays.newer }, session(), {
+					SCIENT_AGENT_BROWSER_RELAY: "0",
+				}),
 			).toEqual({ kind: "connected", cdpUrl: relays.newer });
 		} finally {
 			await relays.cleanup();
