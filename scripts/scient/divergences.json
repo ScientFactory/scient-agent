@@ -667,6 +667,12 @@
 			"upstream": ["packages/coding-agent/test/tools/browser-relay-tab-isolation.test.ts"],
 			"verification": ["bun --cwd=packages/coding-agent test test/tools/browser-relay-tab-isolation.test.ts"]
 		},
+		"SA-ACP-BOOTSTRAP-CLOSE": {
+			"status": "active",
+			"contract": "The session-start updates an ACP agent sends 50 ms after a new session (available commands, session info, queued MCP failures) are dropped with a warning when the client has already closed the transport. Without it the write to the closed stream is an unhandled rejection. Oh My Pi's dispose test meets it on slower Linux runners, when the turn ends while the command list is still being built. Remove when Oh My Pi catches it.",
+			"upstream": ["packages/coding-agent/src/modes/acp/acp-agent.ts"],
+			"verification": ["bun --cwd=packages/coding-agent test test/acp-dispose-interrupted-turn.test.ts test/acp-agent.test.ts"]
+		},
 		"SA-CREDENTIAL-VAULT": {
 			"status": "active",
 			"contract": "Each persistent credential database has a separate key in Scient Agent’s OS-vault service, including when one process opens several roots. The vault scope is keyed by the canonical database path. CLI import/export, SQL unlock and rekey, named secrets, and synchronous legacy extension reads use the selected database. The same rooted database opened through a symlink retains its key. Moving that database requires explicit key transfer.",

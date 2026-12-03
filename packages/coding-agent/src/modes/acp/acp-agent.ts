@@ -2818,7 +2818,11 @@ export class AcpAgent implements Agent {
 					});
 				});
 			}
-			void this.#emitBootstrapUpdates(sessionId, record);
+			// scient(SA-ACP-BOOTSTRAP-CLOSE): begin - A client that closes before the bootstrap updates land drops them.
+			void this.#emitBootstrapUpdates(sessionId, record).catch(error => {
+				logger.warn("Failed to emit ACP bootstrap updates", { error: String(error) });
+			});
+			// scient(SA-ACP-BOOTSTRAP-CLOSE): end
 		}, ACP_BOOTSTRAP_RACE_GUARD_MS);
 	}
 
