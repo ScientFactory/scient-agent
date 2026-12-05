@@ -186,7 +186,7 @@ describe("browser tab worker startup", () => {
 	});
 });
 
-describe.skipIf(!CHROMIUM_AVAILABLE)("OMP-owned browser evaluation", () => {
+describe.skipIf(!CHROMIUM_AVAILABLE)("Scient Agent-owned browser evaluation", () => {
 	it("continues detached polling after a real document context replacement", async () => {
 		const page = await headless().browser.newPage();
 		const queried = Promise.withResolvers<void>();
@@ -647,7 +647,7 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("OMP-owned browser evaluation", () => {
 	});
 });
 
-describe.skipIf(!CHROMIUM_AVAILABLE)("OMP-owned browser input", () => {
+describe.skipIf(!CHROMIUM_AVAILABLE)("Scient Agent-owned browser input", () => {
 	it("clicks background tabs through selector, observed handle, and raw Puppeteer actions", async () => {
 		const fixture = `<button onclick="document.querySelector('output').textContent++">Increment</button><output>0</output>`;
 		await withTab({ url: html(fixture) }, async name => {
@@ -732,7 +732,7 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("OMP-owned browser input", () => {
 	});
 });
 
-describe("visible OMP-owned browser tabs", () => {
+describe("visible Scient Agent-owned browser tabs", () => {
 	it.skipIf(!VISIBLE_BROWSER_AVAILABLE)(
 		"creates independent pages without pinning the resizable window viewport",
 		async () => {
@@ -1030,7 +1030,7 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("browser tabs whose renderer crashed", () =
 	});
 });
 
-describe.skipIf(!CHROMIUM_AVAILABLE)("closing an OMP-owned page", () => {
+describe.skipIf(!CHROMIUM_AVAILABLE)("closing a Scient Agent-owned page", () => {
 	it("closes the page by id when its worker reports closed without closing it", async () => {
 		const name = `unconfirmed-close-${crypto.randomUUID()}`;
 		try {

@@ -122,7 +122,7 @@ async function restoreAndSettle(session: AgentSession) {
 	await session.waitForIdle();
 }
 
-describe("AgentSession.restoreInterruptedTurn (omp --restore)", () => {
+describe("AgentSession.restoreInterruptedTurn (scient-agent --restore)", () => {
 	const harness = useSessionHarness();
 
 	/** A session over `sessionManager`'s transcript as `--resume` builds it, its model answering from `responses`. */
@@ -270,7 +270,12 @@ describe("AgentSession.restoreInterruptedTurn (omp --restore)", () => {
 		const label = manager.getJob("bg_1")?.label ?? "";
 		expect(label).toMatch(/^[^\n]{117}\.\.\.$/);
 		const proc = await new ProcProtocolHandler().resolve(parseInternalUrl("proc://bg_1"), { session: toolSession });
-		for (const text of ["bg_1", "Previous OMP process exited", "outcome is unknown", "verify before rerunning"]) {
+		for (const text of [
+			"bg_1",
+			"Previous Scient Agent process exited",
+			"outcome is unknown",
+			"verify before rerunning",
+		]) {
 			expect(replayedText()).toContain(text);
 			expect(proc.content).toContain(text);
 		}

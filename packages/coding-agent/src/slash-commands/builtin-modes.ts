@@ -256,7 +256,7 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 	{
 		name: "security",
 		icon: "shield",
-		description: "Plan, run, inspect, import, and compare OMP-native security scans",
+		description: "Plan, run, inspect, import, and compare Scient Agent-native security scans",
 		allowArgs: true,
 		acpInputHint: "<plan|scan|status|cancel|scans|show|import|export|validate|compare|disposition>",
 		subcommands: subcommands({
@@ -268,7 +268,7 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 			show: "Render a scan or security:// resource",
 			import: "Import SARIF or a Codex Security bundle",
 			export: "Export a canonical bundle, SARIF, or report",
-			validate: "Validate one finding with OMP-native tools",
+			validate: "Validate one finding with Scient Agent-native tools",
 			compare: "Compare finding lineage across two scans",
 			disposition: "Set a finding disposition with rationale",
 		}),

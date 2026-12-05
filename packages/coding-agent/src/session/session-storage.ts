@@ -701,7 +701,7 @@ function acquireDraftMoveLock(): FileLockHandle {
 	try {
 		return acquireFileLockSync(lockPath, { retries: 40, retryDelayMs: 25 });
 	} catch {
-		throw new Error("Cannot start an OMP session during a project move; retry shortly");
+		throw new Error("Cannot start a Scient Agent session during a project move; retry shortly");
 	}
 }
 

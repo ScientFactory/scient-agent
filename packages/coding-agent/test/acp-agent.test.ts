@@ -1105,7 +1105,7 @@ describe("ACP agent", () => {
 		expect(result.textToSpeech.speeds.map(speed => speed.value)).toEqual([0.8, 0.9, 1, 1.1, 1.2, 1.3]);
 	});
 
-	it("accepts OMP extension methods and rejects unknown unprefixed methods", async () => {
+	it("accepts Scient Agent extension methods and rejects unknown unprefixed methods", async () => {
 		const harness = await createHarness();
 		const result = await harness.agent.extMethod("_omp/sessions/listAll", { limit: 2 });
 		expect(Array.isArray(result.sessions)).toBe(true);

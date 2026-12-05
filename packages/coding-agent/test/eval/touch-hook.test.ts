@@ -112,7 +112,7 @@ async function runHook(
 
 for (const runtime of ["node", "bun"]) {
 	it.skipIf(!Bun.which(runtime))(
-		`${runtime}: replaces an inherited omp preload without dropping a user's preload`,
+		`${runtime}: replaces an inherited Scient Agent preload without dropping a user's preload`,
 		async () => {
 			const root = fs.mkdtempSync(path.join(os.tmpdir(), "th-upgrade-"));
 			try {

@@ -646,7 +646,7 @@ describe("lsp regressions", () => {
 
 	it("reopens a document whose close outlived its cancelled opener with the disk text and a fresh use", async () => {
 		const { server, client, stalePath, staleUri } = await staleDocumentClient();
-		const edited = 'export const value = "edited outside omp";\n';
+		const edited = 'export const value = "edited outside Scient Agent";\n';
 		await Bun.write(stalePath, edited);
 		const { controller, opening } = openNewDocument(client);
 		// Starts while the stale document's close is still queued behind the aborted opener.
@@ -2166,7 +2166,7 @@ describe("lsp regressions", () => {
 		expect(referenced).toBe("target");
 	});
 
-	it("syncs open consumers edited outside OMP before references and workspace symbols", async () => {
+	it("syncs open consumers edited outside Scient Agent before references and workspace symbols", async () => {
 		const definition = path.join(cwd, "target.py");
 		const consumerPath = path.join(cwd, "consumer.py");
 		const other = path.join(cwd, "other.py");
@@ -2343,7 +2343,7 @@ describe("lsp regressions", () => {
 			expect(folderAdds(server)).toEqual([]);
 		});
 
-		it("watches the files a watchFiles server registers and reports changes made outside omp", async () => {
+		it("watches the files a watchFiles server registers and reports changes made outside Scient Agent", async () => {
 			const { server } = useServer({}, undefined, { watchFiles: true });
 			await references(target(sessionRoot));
 			expect((await server.waitFor("initialize")).params).toMatchObject({
@@ -2671,7 +2671,7 @@ describe("lsp regressions", () => {
 		});
 	});
 
-	it("skips disk reconciliation while an OMP write holds the overlay ahead of disk", async () => {
+	it("skips disk reconciliation while a Scient Agent write holds the overlay ahead of disk", async () => {
 		const server = fakeServer();
 		const client = await startClient();
 		const filePath = await openDocument(client, "target.ts");
@@ -2810,14 +2810,14 @@ describe("lsp regressions", () => {
 	});
 
 	it("round-trips file URIs containing percent and hash characters", () => {
-		const tricky = path.resolve(os.tmpdir(), "omp uri", "100% #1.ts");
+		const tricky = path.resolve(os.tmpdir(), "Scient Agent uri", "100% #1.ts");
 		const uri = fileToUri(tricky);
 		// Percent-encoded so the server cannot misparse a fragment or escape.
 		expect(uri).not.toContain("#");
 		expect(uri).not.toContain(" ");
 		expect(uriToFile(uri)).toBe(tricky);
 		// Lax servers sending unencoded paths are tolerated.
-		const plain = path.resolve(os.tmpdir(), "omp uri", "plain.ts");
+		const plain = path.resolve(os.tmpdir(), "Scient Agent uri", "plain.ts");
 		expect(uriToFile(fileToUri(plain).replaceAll("%20", " "))).toBe(plain);
 	});
 

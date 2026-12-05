@@ -6,7 +6,7 @@ async function writeSkill(dir: string, name: string): Promise<void> {
 	await Bun.write(path.join(dir, name, "SKILL.md"), `---\nname: ${name}\ndescription: CLI fixture.\n---\n# ${name}\n`);
 }
 
-describe("omp read skill resources", () => {
+describe("scient-agent read skill resources", () => {
 	it("starts MCP only for skill URLs that a local skill does not own", async () => {
 		await withReadProject(async ({ projectDir, read }) => {
 			await writeSkill(path.join(projectDir, ".scient-agent", "skills"), "standalone-skill");

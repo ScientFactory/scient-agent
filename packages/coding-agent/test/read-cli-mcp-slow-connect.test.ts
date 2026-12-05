@@ -1,7 +1,7 @@
 import { expect, it } from "bun:test";
 import { withReadProject, writeReadMcp } from "./helpers/Ucodingagen24";
 
-it("omp read waits for pending MCP connections beyond the startup deadline", async () => {
+it("scient-agent read waits for pending MCP connections beyond the startup deadline", async () => {
 	await withReadProject(async ({ projectDir, read }) => {
 		// Handshake must outlast the real MCP startup deadline (250 ms).
 		await writeReadMcp(projectDir, undefined, { FIXTURE_HANDSHAKE_DELAY_MS: "700" });

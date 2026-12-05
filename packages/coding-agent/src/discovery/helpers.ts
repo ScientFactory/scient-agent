@@ -1546,7 +1546,7 @@ async function loadClaudePluginRoots(
 			// scient(SA-DISCOVERY): end
 			pushRegistryRoots(ompRegistry, roots, warnings, { dedupeInstallPaths: true });
 		} else {
-			warnings.push(`Failed to parse OMP plugin registry: ${ompRegistryPath}`);
+			warnings.push(`Failed to parse Scient Agent plugin registry: ${ompRegistryPath}`);
 		}
 	}
 

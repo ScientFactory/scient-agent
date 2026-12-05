@@ -367,13 +367,13 @@ export const BUILTIN_MARKETPLACE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec>
 		handle: async (_command, runtime) => {
 			await runtime.reloadPlugins();
 			await runtime.output(
-				"Reloaded plugin skills and slash commands. Extension hooks and tools are unchanged; restart omp to apply their changes.",
+				"Reloaded plugin skills and slash commands. Extension hooks and tools are unchanged; restart Scient Agent to apply their changes.",
 			);
 		},
 		handleTui: thenClear(async ctx => {
 			await reloadTuiPluginState(ctx);
 			ctx.showStatus(
-				"Reloaded skills, slash commands, task agents, and MCP servers. Extension hooks and tools are unchanged; restart omp to apply their changes.",
+				"Reloaded skills, slash commands, task agents, and MCP servers. Extension hooks and tools are unchanged; restart Scient Agent to apply their changes.",
 			);
 		}),
 	},

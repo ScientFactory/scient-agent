@@ -131,7 +131,7 @@ describe("focused subagent view slash commands", () => {
 			description: "",
 			content,
 			side: true,
-			source: "via OMP User",
+			source: "via Scient Agent User",
 		});
 		const t = createFocused(
 			{},

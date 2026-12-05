@@ -659,7 +659,9 @@ async function openCredentialStore(
 			} catch (error) {
 				// scient(SA-AUTH-BROKER-UNIX): begin - an unavailable host default falls back to local credentials.
 				if (brokerConfig.sharedProvider) {
-					logger.warn("Shared dev ChatGPT broker could not connect; using local sign-ins", { error: String(error) });
+					logger.warn("Shared dev ChatGPT broker could not connect; using local sign-ins", {
+						error: String(error),
+					});
 					return openAuthCredentialStore({ ...options, brokerConfig: null });
 				}
 				// scient(SA-AUTH-BROKER-UNIX): end

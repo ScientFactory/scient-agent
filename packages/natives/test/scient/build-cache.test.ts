@@ -68,9 +68,7 @@ it("keeps another build's addon for a week after its last use, including a cache
 
 	// One process reuses its existing addon. A different build prunes before the first opens it.
 	expect(extractEmbeddedAddon({ file: cached, targetDir: scratch })).toBeNull();
-	expect(pruneStaleEmbeddedAddons({ targetDir: scratch, keepHash: "dddd" })).toEqual([
-		path.dirname(target(stale)),
-	]);
+	expect(pruneStaleEmbeddedAddons({ targetDir: scratch, keepHash: "dddd" })).toEqual([path.dirname(target(stale))]);
 	expect(fs.existsSync(target(cached))).toBe(true);
 	expect(fs.existsSync(target(recent))).toBe(true);
 	expect(fs.existsSync(target(stale))).toBe(false);

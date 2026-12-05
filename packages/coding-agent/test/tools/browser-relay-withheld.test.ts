@@ -7,7 +7,7 @@ import {
 
 const FOREIGN = "Cannot access a chrome-extension:// URL of different extension";
 
-describe("what keeps omp out of a relay tab", () => {
+describe("what keeps Scient Agent out of a relay tab", () => {
 	it("tells Chrome's PDF viewer from another extension's frame by the refusal and the URL", () => {
 		expect(withheldPage("https://bank.example/statement.pdf?sig=abc", FOREIGN)?.kind).toBe("pdf");
 		expect(withheldPage("blob:https://bank.example/5e1f", FOREIGN)?.kind).toBe("pdf");

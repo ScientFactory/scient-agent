@@ -216,7 +216,7 @@ Evaluation uses the exact root file bytes checked against the allow list. Replac
 
 The standard library includes `PATH_add`, `dotenv`, `watch_file`, `require_allowed`, `source_env`, and other direnv helpers. As with direnv, an approved `.envrc` can source other scripts and run subprocesses with your ordinary permissions; approval is not a sandbox. `use nix`, `use flake`, and devenv still require their respective tools, and custom helpers may have their own dependencies.
 
-Successful environments are cached per environment file. Process environment changes, changes to direnv configuration, and changes to watched files (including same-second edits and removal or creation of allow/deny files) invalidate the cache. Preflight applies the diff without changing OMP's own process environment.
+Successful environments are cached per environment file. Process environment changes, changes to direnv configuration, and changes to watched files (including same-second edits and removal or creation of allow/deny files) invalidate the cache. Preflight applies the diff without changing Scient Agent's own process environment.
 
 If the selected shell includes `bash`, it attempts `getOrCreateSnapshot()`:
 
@@ -364,7 +364,7 @@ Built-in tool wrapping appends the model-facing recovery notice automatically, f
 
 This component is wired by `CommandController.handleBashCommand()` and fed from `AgentSession.executeBash()`.
 
-Interactive `!` calls request configured user-shell execution. zsh/fish commands can run on a headless PTY and replay ANSI output in the component; bash uses the snapshot/embedded-shell path. A simple successful `cd` command runs through the persistent shell and can relocate the OMP session cwd; this relocation is refused while an agent response is streaming. `!!` excludes the execution message from model context.
+Interactive `!` calls request configured user-shell execution. zsh/fish commands can run on a headless PTY and replay ANSI output in the component; bash uses the snapshot/embedded-shell path. A simple successful `cd` command runs through the persistent shell and can relocate the Scient Agent session cwd; this relocation is refused while an agent response is streaming. `!!` excludes the execution message from model context.
 
 ## Mode-specific behavior differences
 
