@@ -43,7 +43,7 @@ Everything else is upstream's code and behavior.
 | Tool context | The command catalog lists each service described by `mcpServerDescription` once. A row lists its mounted command names when they fit (4,000 UTF-8 bytes per service, 8,000 overall), otherwise it shows the count. Read `help://services/<key>` for tool summaries and exact command names. Run `<command> --help` in bash for usage. Tools with explicit inline help and services without a description keep ordinary command discovery. Sessions without `read` use per-command discovery. The computer manual loads at `help://eval/computer` or inline without `read`. Its policy stays in the system prompt. |
 | HTML exports | Oh My Pi's binaries load the export viewer from its CDN. Scient's viewer differs by its wording, so a compiled Scient Agent carries its viewer inside the exported page. The page still loads two pinned libraries from `stencil.so`. |
 | Stats dashboard | The dashboard's tab icon is Scient Agent's symbol. With `SCIENT_AGENT_HOST_PAGES=1` the agent reports the dashboard's address and opens no system browser, so a host can show it. |
-| RPC output spool | While a host is not reading, the agent spools the frames it cannot deliver to a temporary folder. Past 2 GiB (`PI_RPC_SPOOL_MAX_BYTES`) it stops with exit code 1 instead of filling the disk. The folder is named `scient-agent-rpc-output-<pid>-…`, and an agent removes the folders of agents that were killed when it starts; other products' folders stay. Proposed to Oh My Pi as [#16139](https://github.com/can1357/oh-my-pi/issues/16139). |
+| RPC output spool | While a host is not reading, the agent spools the frames it cannot deliver to temporary files, which Oh My Pi caps at 128 MiB undelivered. Their folder is named `scient-agent-rpc-output-<pid>-…`, and an agent removes the folders of agents that were killed when it starts; other products' folders stay. |
 | Sign-ins | Over RPC the agent starts without a model (a host signs in and picks one afterwards; a model named with `--model` that cannot be resolved still ends the run). `get_login_providers` includes optional `emails` containing active stored OAuth identities, without tokens or keys; absent provider metadata stays absent. It also reports each entry's `kind` (`account` or `key`) whether a sign-in is `stored`, and the `store` it is kept under: two entries with one `store` are two ways to sign in to one account and share status and sign-out. `logout` without `credentialId` removes an entry's stored sign-ins and fails when the store still holds them afterwards; with an integer `credentialId`, it retains upstream's per-account removal and reports remaining authentication. When the active credential store is an auth broker's snapshot (`credentials.heldByBroker`), the broker owns the sign-ins: they are listed as not stored and `logout` is refused. `set_model` re-reads the sign-in store before it reports a model as missing, so a session that was already running finds a sign-in completed in another process. It revalidates the active local or broker-backed store and runs the sign-in hooks again (`ModelRegistry.reapplySignInProjections`), and rediscovers that provider's models only when the session holds no discovered catalog for it. No static reload runs, so nothing that was usable is lost. A model that only a second account of an already discovered provider has is still reported missing until the session restarts. |
 | Questions | RPC hosts receive the `ask` tool's whole HTML form by default and answer with the form values by control name. A host that enables `set_ask_dialog`, such as Scient Desktop, receives all fields on one ask card. Choices show the options and the agent's recommendation, text fields accept free text, and the question text includes findings, lists, tables, code and picture descriptions. A field that fails validation returns on the card with the reason. |
 
@@ -1253,6 +1253,31 @@ Upstream changes that reached Scient's hooks:
 Identity, wording and RPC bindings are regenerated separately. No `KNOWN_FAILURES` entry is carried over. One is added for Oh My Pi's browser test for a modal dialog covering a date field, which untouched v19.4.2 fails.
 
 Local checks used Bun 1.4.5 and a newly built macOS ARM64 addon and executable. The TypeScript, replay divergence, state isolation and responsiveness checks passed, as did Scient's own tests in `utils`, `natives`, `ai`, `coding-agent` and `scripts/scient`. Hosted CI records the multi-platform and upstream suite results.
+
+### Seventeenth alignment intake — 2026-12-05
+
+- Frozen Scient Agent main is `7c51b3d39aa2d342d675e899d2e64f6124d98771`.
+- The accepted base was Oh My Pi `v19.4.2` at `fc690c544c205744005b58e890d0592726500290`, imported at `7c51b3d39aa2d342d675e899d2e64f6124d98771` (tag `omp-sync/v19.4.2`).
+- The target is Oh My Pi `v19.4.4` at `a9fcb2a51bc7fc9f35796d872ade47c9298e114e`, with 424 incoming commits (19.4.3 and 19.4.4). The release workflow chooses the Scient Agent product version. The previous published binary is Scient Agent v0.2.0.
+
+| Previous Scient changes | Disposition |
+|---|---|
+| ACP session-start close (SA-ACP-BOOTSTRAP-CLOSE) | Retired as upstreamed: `v19.4.3` carries `72f7778e11`, the same `.catch` on the bootstrap updates. |
+| RPC output spool cap (SA-RPC-SPOOL) | Adapted. `v19.4.4` caps the spool at 128 MiB of undelivered output, merges streaming deltas while the host lags, and stops delivery that stalls for 30 s while closing (`#21437`, for Scient's proposal `#16139`). Scient's 2 GiB cap and `PI_RPC_SPOOL_MAX_BYTES` are retired; Scient Desktop never set the variable. The folder named for the owning process and the sweep of killed agents' spools stay, since Oh My Pi removes a spool only on a normal exit. |
+| Modal-dialog browser test (`KNOWN_FAILURES`) | Retired: `v19.4.3` fixes `tab.type()` into a field whose focus handler hands focus on (`72f7778e11`). |
+| Native cache reclaim on Linux (new, SA-NATIVE-CACHE-RECLAIM) | Backported from upstream `main` `843f973b6d`. `v19.4.4`'s in-use probe counted a same-user process whose memory map it cannot read as holding a cache, and `systemd --user` is one, so on desktops, WSL and GitHub-hosted runners no idle cache was ever removed. Oh My Pi's own cache tests failed on Scient's Linux CI. Only the probe's condition is backported; upstream's refactor of the probe and its tests is not. |
+
+Upstream changes that reached Scient's hooks:
+
+- **Native addon cache.** `v19.4.4` no longer removes an extracted addon a running process still has loaded (`b427e8bee1`), and removes idle folders through `removeIdleNativeCache`, after a 10-minute grace. SA-NATIVE-CACHE keeps its week for folders of other builds on the same Oh My Pi version, ahead of upstream's idle removal, so a running build is now kept by both rules.
+- **MCP enable and disable.** `/mcp enable` and `/mcp disable` now handle servers limited to other platforms. SA-CODEX-PLUGINS' check that an imported Codex plugin server is not written to a config file joins upstream's new condition.
+- **Workflows.** Upstream changed its `ci.yml` and `nix/bun.nix`; both stay deleted.
+
+- **Footprint.** 495 marker blocks, 1,848 lines, in 134 Oh My Pi files, from 496, 1,845 and 135 on frozen `main`. The upstreamed ACP fix and the retired spool cap remove two blocks and one file; the native cache reclaim backport adds one.
+
+Identity, wording and RPC bindings are regenerated separately. No `KNOWN_FAILURES` entry is carried over or added.
+
+Local checks were the replay divergence check. Hosted CI records the TypeScript, isolation, multi-platform and upstream suite results.
 
 ### Recurring cadence
 

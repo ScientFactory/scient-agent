@@ -50,6 +50,8 @@ export interface Args extends TableFlagFields {
 	hostCustomModelExtension?: string;
 	// scient(SA-RPC-START): end
 	skills?: string[];
+	/** `--only-mcp <names>`: ephemeral `mcp.allowedServers` override — load only these MCP servers. */
+	onlyMcp?: string[];
 	/** `--spinner-interval <ms>`: ephemeral `tui.spinnerInterval` override for every spinner (0 = static). */
 	spinnerInterval?: number;
 	/** `--max-fps <n>`: ephemeral `tui.maxFps` override — the ceiling on how often the TUI repaints. */
