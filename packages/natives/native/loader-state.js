@@ -252,15 +252,15 @@ function nativeCacheInUse(dir) {
 			try {
 				if (fs.readFileSync(`${procDir}/maps`, "utf8").includes(prefix)) return true;
 			} catch (err) {
-				if (err.code === "ENOENT" || err.code === "ESRCH") continue;
-				// Another user's maps are unreadable to an unprivileged process,
-				// and PID 1 and other system daemons always are. Counting those as
-				// users would disable cleanup on every host, so a cache shared with
-				// other users can still be reclaimed under their running sessions.
-				if (
-					(err.code === "EACCES" || err.code === "EPERM") &&
-					fs.statSync(procDir, { throwIfNoEntry: false })?.uid !== process.geteuid()
-				) continue;
+				// scient(SA-NATIVE-CACHE-RECLAIM): begin - Oh My Pi 843f973b6d: an unreadable map never counts, whoever owns it.
+				// Exited, or unreadable: another user's process, PID 1 and system
+				// daemons, and same-uid processes holding capabilities we lack
+				// (`systemd --user`) all refuse an unprivileged reader. Counting
+				// those as holders would disable cleanup on every host, so a cache
+				// is reclaimed under sessions this process cannot inspect.
+				if (err.code === "ENOENT" || err.code === "ESRCH" || err.code === "EACCES" || err.code === "EPERM")
+					continue;
+				// scient(SA-NATIVE-CACHE-RECLAIM): end
 				throw err;
 			}
 		}

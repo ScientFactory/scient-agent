@@ -690,6 +690,16 @@
 			"verification": [
 				"bun test packages/ai/test/scient/credential-vault-scope.test.ts packages/ai/test/auth-storage-sealed-credentials.test.ts"
 			]
+		},
+		"SA-NATIVE-CACHE-RECLAIM": {
+			"status": "active",
+			"contract": "On Linux, a process whose memory map the agent cannot read never counts as holding a native addon cache, whoever owns it, so idle caches are reclaimed on hosts running systemd --user (desktops, WSL, GitHub-hosted runners). Backported from Oh My Pi 843f973b6d for 19.4.4. Remove when Oh My Pi ships it.",
+			"upstream": [
+				"packages/natives/native/loader-state.js"
+			],
+			"verification": [
+				"bun --cwd=packages/natives test test/windows-staging.test.ts test/embed-native.test.ts test/scient/build-cache.test.ts"
+			]
 		}
 	}
 }
