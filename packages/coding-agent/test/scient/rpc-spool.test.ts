@@ -4,21 +4,12 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { Writable } from "node:stream";
 import { RpcOutputWriter } from "@oh-my-pi/pi-coding-agent/modes/rpc/rpc-output";
-import {
-	checkSpoolSize,
-	DEFAULT_SPOOL_LIMIT_BYTES,
-	spoolFolderPrefix,
-	spoolLimitBytes,
-	sweepStaleSpools,
-} from "@oh-my-pi/pi-coding-agent/scient/rpc-spool";
+import { spoolFolderPrefix, sweepStaleSpools } from "@oh-my-pi/pi-coding-agent/scient/rpc-spool";
 
 const scratchDirs: string[] = [];
-const limitBefore = Bun.env.PI_RPC_SPOOL_MAX_BYTES;
 
 afterEach(() => {
 	for (const dir of scratchDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
-	if (limitBefore === undefined) delete Bun.env.PI_RPC_SPOOL_MAX_BYTES;
-	else Bun.env.PI_RPC_SPOOL_MAX_BYTES = limitBefore;
 });
 
 function scratch(): string {
@@ -47,38 +38,7 @@ describe("RPC output spool", () => {
 		expect(spoolFolderPrefix("@omp-rpc-output-")).toBe(`@scient-agent-rpc-output-${process.pid}-`);
 	});
 
-	it("is capped at 2 GiB unless PI_RPC_SPOOL_MAX_BYTES names a positive integer", () => {
-		delete Bun.env.PI_RPC_SPOOL_MAX_BYTES;
-		expect(spoolLimitBytes()).toBe(DEFAULT_SPOOL_LIMIT_BYTES);
-		Bun.env.PI_RPC_SPOOL_MAX_BYTES = "4096";
-		expect(spoolLimitBytes()).toBe(4096);
-		for (const invalid of ["0", "-1", "1.5", "lots", ""]) {
-			Bun.env.PI_RPC_SPOOL_MAX_BYTES = invalid;
-			expect(spoolLimitBytes()).toBe(DEFAULT_SPOOL_LIMIT_BYTES);
-		}
-		expect(() => checkSpoolSize(4096, 4096)).not.toThrow();
-		expect(() => checkSpoolSize(4097, 4096)).toThrow(/has stopped reading/);
-	});
-
-	it("stops the output and removes the spool once a host that stopped reading lets it pass the cap", async () => {
-		Bun.env.PI_RPC_SPOOL_MAX_BYTES = "65536";
-		const before = new Set(ownSpools());
-		const failures: Error[] = [];
-		const writer = new RpcOutputWriter(stalledSink(), error => failures.push(error));
-		const frame = `${JSON.stringify({ type: "message_update", text: "x".repeat(1024) })}\n`;
-		writer.write([frame]);
-		for (let i = 0; i < 32 && failures.length === 0; i++) writer.write(Array.from({ length: 8 }, () => frame));
-		expect(failures).toHaveLength(1);
-		expect(failures[0]!.message).toMatch(/passed 65536 bytes/);
-		const created = () => ownSpools().filter(name => !before.has(name));
-		expect(created()).toEqual([]);
-		// A failed writer drops later frames instead of spooling them.
-		writer.write([frame]);
-		expect(created()).toEqual([]);
-	});
-
-	it("keeps spooling below the cap", () => {
-		Bun.env.PI_RPC_SPOOL_MAX_BYTES = String(1024 * 1024);
+	it("spools into a folder named for this process while the host is not reading", () => {
 		const before = new Set(ownSpools());
 		const failures: Error[] = [];
 		const writer = new RpcOutputWriter(stalledSink(), error => failures.push(error));

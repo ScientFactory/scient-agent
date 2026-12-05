@@ -1,46 +1,24 @@
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { $env, logger } from "@oh-my-pi/pi-utils";
+import { logger } from "@oh-my-pi/pi-utils";
 
 /**
- * The RPC output spool: when a host stops reading, Oh My Pi appends every
- * frame it cannot deliver to a temporary file and replays it once the host
- * drains. Nothing bounds that file, and it is removed only when it drains or
- * the process exits normally. A host that stalls during a long stream (each
- * `message_update` repeats the whole message) filled a disk with 99 GB, and a
- * host that kills the agent leaves the file behind.
+ * The RPC output spool: when a host stops reading, Oh My Pi spools the frames
+ * it cannot deliver to temporary files, at most 128 MiB undelivered, and
+ * removes them when they drain or the process exits normally. A host that
+ * kills the agent leaves them behind.
  *
- * Scient Agent caps the spool and names its folder for the owning process, so
- * a later agent removes the folders whose process is gone. Proposed to Oh My
- * Pi as can1357/oh-my-pi#16139.
+ * Scient Agent names the spool folder for the owning process, so a later agent
+ * removes the folders whose process is gone.
  */
 
 /** Folder names: `scient-agent-rpc-output-<pid>-<random>`. */
 const FOLDER = /^scient-agent-rpc-output-(\d+)-/;
 
-/** Spool size past which the agent stops instead of filling the disk. */
-export const DEFAULT_SPOOL_LIMIT_BYTES = 2 * 1024 ** 3;
-
 /** The spool folder prefix for Oh My Pi's `@omp-rpc-output-`: Scient Agent's name and this process's id. */
 export function spoolFolderPrefix(upstreamPrefix: string, pid = process.pid): string {
 	return `@scient-agent-${upstreamPrefix.replace(/^@omp-/, "")}${pid}-`;
-}
-
-/** The spool limit, from `PI_RPC_SPOOL_MAX_BYTES` when that is a positive integer. */
-export function spoolLimitBytes(): number {
-	const raw = $env.PI_RPC_SPOOL_MAX_BYTES?.trim();
-	if (!raw || !/^\d+$/.test(raw)) return DEFAULT_SPOOL_LIMIT_BYTES;
-	const limit = Number(raw);
-	return Number.isSafeInteger(limit) && limit > 0 ? limit : DEFAULT_SPOOL_LIMIT_BYTES;
-}
-
-/** Fails once the spool holds more than the limit; the output writer then stops and removes it. */
-export function checkSpoolSize(written: number, limit = spoolLimitBytes()): void {
-	if (written <= limit) return;
-	throw new Error(
-		`RPC output spool passed ${limit} bytes: the host has stopped reading the agent's output (PI_RPC_SPOOL_MAX_BYTES)`,
-	);
 }
 
 function processIsAlive(pid: number): boolean {

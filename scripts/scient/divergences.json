@@ -311,7 +311,7 @@
 		},
 		"SA-RPC-SPOOL": {
 			"status": "active",
-			"contract": "The RPC output spool, where frames wait while a host is not reading, stops the agent once it passes 2 GiB (PI_RPC_SPOOL_MAX_BYTES) instead of filling the disk, and its folder names the owning process, so an agent that starts removes the spools of agents that were killed. Proposed to Oh My Pi as can1357/oh-my-pi#16139.",
+			"contract": "The RPC output spool, where frames wait while a host is not reading, is in a folder that names the owning process, so an agent that starts removes the spools of agents that were killed. Oh My Pi caps the spool itself since v19.4.4 (#21437, for can1357/oh-my-pi#16139); Scient's 2 GiB cap and PI_RPC_SPOOL_MAX_BYTES are retired.",
 			"owned": [
 				"packages/coding-agent/src/scient/rpc-spool.ts",
 				"packages/coding-agent/test/scient/rpc-spool.test.ts"
@@ -639,6 +639,11 @@
 			"contract": "A continued transcript wins over its parent when their last turns share a millisecond. Backported from Oh My Pi e84479c766 for 19.4.0.",
 			"disposition": "Oh My Pi v19.4.2 carries e84479c766: the continuation picker keeps a copy whose last turn ties its parent's."
 		},
+		"SA-ACP-BOOTSTRAP-CLOSE": {
+			"status": "upstreamed",
+			"contract": "The session-start updates an ACP agent sends 50 ms after a new session are dropped with a warning when the client has already closed the transport. Added for 19.4.2.",
+			"disposition": "Oh My Pi v19.4.3 carries 72f7778e11: the bootstrap update call catches and logs the failed write."
+		},
 		"SA-VISION-REQUEST-ORDER": {
 			"status": "active",
 			"contract": "Preserve newest-first dispatch for batched image descriptions despite asynchronous image writes and cache reads. Keep concurrent responses, and let an image that needs no request release its slot. Remove when Oh My Pi guarantees the dispatch order.",
@@ -667,12 +672,6 @@
 			"upstream": ["packages/coding-agent/test/tools/browser-relay-tab-isolation.test.ts"],
 			"verification": ["bun --cwd=packages/coding-agent test test/tools/browser-relay-tab-isolation.test.ts"]
 		},
-		"SA-ACP-BOOTSTRAP-CLOSE": {
-			"status": "active",
-			"contract": "The session-start updates an ACP agent sends 50 ms after a new session (available commands, session info, queued MCP failures) are dropped with a warning when the client has already closed the transport. Without it the write to the closed stream is an unhandled rejection. Oh My Pi's dispose test meets it on slower Linux runners, when the turn ends while the command list is still being built. Remove when Oh My Pi catches it.",
-			"upstream": ["packages/coding-agent/src/modes/acp/acp-agent.ts"],
-			"verification": ["bun --cwd=packages/coding-agent test test/acp-dispose-interrupted-turn.test.ts test/acp-agent.test.ts"]
-		},
 		"SA-CREDENTIAL-VAULT": {
 			"status": "active",
 			"contract": "Each persistent credential database has a separate key in Scient Agent’s OS-vault service, including when one process opens several roots. The vault scope is keyed by the canonical database path. CLI import/export, SQL unlock and rekey, named secrets, and synchronous legacy extension reads use the selected database. The same rooted database opened through a symlink retains its key. Moving that database requires explicit key transfer.",
@@ -690,6 +689,16 @@
 			],
 			"verification": [
 				"bun test packages/ai/test/scient/credential-vault-scope.test.ts packages/ai/test/auth-storage-sealed-credentials.test.ts"
+			]
+		},
+		"SA-NATIVE-CACHE-RECLAIM": {
+			"status": "active",
+			"contract": "On Linux, a process whose memory map the agent cannot read never counts as holding a native addon cache, whoever owns it, so idle caches are reclaimed on hosts running systemd --user (desktops, WSL, GitHub-hosted runners). Backported from Oh My Pi 843f973b6d for 19.4.4. Remove when Oh My Pi ships it.",
+			"upstream": [
+				"packages/natives/native/loader-state.js"
+			],
+			"verification": [
+				"bun --cwd=packages/natives test test/windows-staging.test.ts test/embed-native.test.ts test/scient/build-cache.test.ts"
 			]
 		}
 	}
