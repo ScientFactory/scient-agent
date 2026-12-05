@@ -89,7 +89,7 @@
 				"packages/agent/src/scient/anthropic-compaction-fit.ts",
 				"packages/agent/test/scient/anthropic-compaction-fit.test.ts"
 			],
-			"upstream": ["packages/agent/CHANGELOG.md", "packages/agent/src/compaction/anthropic.ts"],
+			"upstream": ["packages/agent/src/compaction/anthropic.ts"],
 			"verification": ["bun test packages/agent/test/scient/anthropic-compaction-fit.test.ts"]
 		},
 		"SA-PRODUCT": {
@@ -582,7 +582,6 @@
 				"packages/coding-agent/test/scient/eval-docs.test.ts"
 			],
 			"upstream": [
-				"packages/coding-agent/CHANGELOG.md",
 				"packages/coding-agent/src/sdk.ts",
 				"packages/coding-agent/src/session/session-tools.ts",
 				"packages/coding-agent/src/internal-urls/help-protocol.ts",
@@ -609,7 +608,6 @@
 			],
 			"upstream": [
 				"packages/ai/src/auth/sqlite-credential-store.ts",
-				"packages/coding-agent/CHANGELOG.md",
 				"packages/coding-agent/src/cli-commands.ts",
 				"packages/coding-agent/src/discovery/index.ts",
 				"packages/coding-agent/src/mcp/manager.ts",
@@ -658,7 +656,7 @@
 				"packages/coding-agent/src/scient/vision-request-order.ts",
 				"packages/coding-agent/test/scient/vision-request-order.test.ts"
 			],
-			"upstream": ["packages/coding-agent/CHANGELOG.md", "packages/coding-agent/src/utils/image-vision-fallback.ts"],
+			"upstream": ["packages/coding-agent/src/utils/image-vision-fallback.ts"],
 			"verification": [
 				"bun test packages/coding-agent/test/scient/vision-request-order.test.ts packages/coding-agent/test/utils/image-vision-fallback.test.ts"
 			]
@@ -667,7 +665,7 @@
 			"status": "active",
 			"contract": "When Chrome still refuses to drive a tab, retry the blank srcdoc navigation once if the replacement document has not committed and the parent can observe a same-origin replacement. Skip the retry for opaque parents and frames sandboxed without allow-same-origin. Preserve nonblank srcdoc and report the iframe once.",
 			"owned": ["packages/coding-agent/test/scient/browser-relay-blank-frame.test.ts"],
-			"upstream": ["packages/browser-relay/CHANGELOG.md", "packages/browser-relay/extension/foreign-frames.ts"],
+			"upstream": ["packages/browser-relay/extension/foreign-frames.ts"],
 			"verification": [
 				"bun --cwd=packages/coding-agent test test/scient/browser-relay-blank-frame.test.ts",
 				"bun --cwd=packages/coding-agent test test/tools/browser-relay-tab-isolation.test.ts"
