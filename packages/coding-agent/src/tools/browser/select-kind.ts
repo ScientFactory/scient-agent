@@ -30,7 +30,7 @@ export const URL_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
 
 export function configuredRelayUrl(session: ToolSession, env: Record<string, string | undefined>): string | undefined {
 	const url = cfgBrowserRelayUrl.get(session.settings);
-	return isRelayOnly(env) ? (env.PI_PANEL_RELAY_URL ?? url) : url;
+	return isRelayOnly(env) ? (env.SCIENT_AGENT_PANEL_RELAY_URL ?? url) : url;
 }
 
 /**
@@ -39,7 +39,7 @@ export function configuredRelayUrl(session: ToolSession, env: Record<string, str
  * adopts a block over the `browser.tern` setting; `headed` does not opt out), a cmux surface, then
  * {@link ownBrowserKind}. `app: "auto"` skips the relay. Tern and cmux are automatic only while no
  * other omp owns the terminal, and no user surface is automatic for a subagent.
- * `PI_BROWSER_RELAY=only` (side-panel sessions) sends every open to the relay and rejects any other `app`.
+ * `SCIENT_AGENT_BROWSER_RELAY=only` (side-panel sessions) sends every open to the relay and rejects any other `app`.
  */
 export function selectBrowserKind(
 	params: BrowserParams,
@@ -71,7 +71,7 @@ export function selectBrowserKind(
 	const relayUrl = cfgBrowserRelayUrl.get(session.settings);
 	switch (app) {
 		case "relay": {
-			// Wins over every setting; PI_BROWSER_RELAY stays the final kill switch
+			// Wins over every setting; SCIENT_AGENT_BROWSER_RELAY stays the final kill switch
 			// (a relay that is down would otherwise brick the tool).
 			const relayKind = selectRelayKind({ settingEnabled: true, url: relayUrl }, env);
 			if (relayKind) return relayKind;
@@ -136,7 +136,7 @@ export async function resolveBrowserKind(
 	const kind = selectBrowserKind(params, session, env);
 	if (kind.kind === "relay") return resolveRelayEndpoint(kind);
 	// A running relay's URL as `app` drives that relay (one runs per Chrome profile with the
-	// extension), not a bare CDP attach; PI_BROWSER_RELAY=0 leaves it a browser to attach to.
+	// extension), not a bare CDP attach; SCIENT_AGENT_BROWSER_RELAY=0 leaves it a browser to attach to.
 	if (kind.kind === "connected" && params.app !== undefined && URL_SCHEME.test(params.app)) {
 		// The endpoint as discovery spells it, so `localhost:<port>` names the same browser as `targets()` and `relay`.
 		const endpoint = await relayEndpointFor(kind.cdpUrl, cfgBrowserRelayUrl.get(session.settings));

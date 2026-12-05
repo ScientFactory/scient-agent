@@ -53,7 +53,7 @@ export const cfgLspProjectConfig = register({
 		group: "LSP",
 		label: "Project LSP Config",
 		description:
-			"Load language-server definitions from the project (lsp.json/.lsp.* in the working directory, lsp.* under .omp/, .claude/ and other project config dirs, project-scoped plugins). Off: only user-level config applies. Project settings cannot set this",
+			"Load language-server definitions from the project (lsp.json/.lsp.* in the working directory, lsp.* under .scient-agent/, .claude/ and other project config dirs, project-scoped plugins). Off: only user-level config applies. Project settings cannot set this",
 		// The editor writes the global layer; hide it while a project layer supplies a (disregarded) value.
 		condition: "lspProjectConfigNotProject",
 	},

@@ -28,7 +28,7 @@ async function readFirstLine(stream: ReadableStream<Uint8Array>): Promise<string
 describe("ACP stdout hygiene", () => {
 	it("emits a JSON-RPC initialize response as the first bytes on stdout", async () => {
 		const root = TempDir.createSync("@omp-acp-stdout-");
-		// HOME stays untouched so Bun's transpile cache stays warm; XDG_* and PI_CODING_AGENT_DIR isolate state.
+		// HOME stays untouched so Bun's transpile cache stays warm; XDG_* and SCIENT_AGENT_DIR isolate state.
 		const proc = Bun.spawn([process.execPath, cliEntry, "acp"], {
 			cwd: repoRoot,
 			stdin: "pipe",
@@ -38,7 +38,7 @@ describe("ACP stdout hygiene", () => {
 				...process.env,
 				XDG_DATA_HOME: root.join("xdg"),
 				XDG_CONFIG_HOME: root.join("xdg"),
-				PI_CODING_AGENT_DIR: root.join("agent"),
+				SCIENT_AGENT_DIR: root.join("agent"),
 				PI_NO_TITLE: "1",
 				NO_COLOR: "1",
 			},

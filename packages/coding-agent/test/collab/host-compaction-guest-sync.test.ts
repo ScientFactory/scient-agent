@@ -22,7 +22,7 @@ import { createAssistantMessage, createInMemoryAuthStorage } from "../helpers/ag
 import { defer, guestContext, hostContext, runDeferred, startHost, until } from "../helpers/tcodingagen21";
 import { installInMemoryRelay, uninstallInMemoryRelay } from "./helpers/in-memory-relay";
 
-// The guest writes its replica under getConfigRootDir(): keep it out of the real ~/.omp.
+// The guest writes its replica under getConfigRootDir(): keep it out of the real ~/.scient-agent.
 const homeDir = TempDir.createSync("@pi-collab-guest-home-");
 const authStorage = createInMemoryAuthStorage();
 let modelRegistry: ModelRegistry;

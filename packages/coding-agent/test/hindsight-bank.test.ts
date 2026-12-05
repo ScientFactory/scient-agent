@@ -33,7 +33,7 @@ function runGit(cwd: string, args: string[]): string {
 describe("computeBankScope", () => {
 	it.each([
 		{ opts: { bankId: "team" }, name: "team" },
-		{ opts: {}, name: "omp" },
+		{ opts: {}, name: "scient-agent" },
 		{ opts: { bankId: "team", bankIdPrefix: "prod" }, name: "prod-team" },
 	])("uses $name for global scoping", ({ opts, name }) => {
 		expect(computeBankScope(config(opts), "/work/proj")).toEqual({ bankId: name });
@@ -48,7 +48,7 @@ describe("computeBankScope", () => {
 			bankId: `prod-team-${label}`,
 		});
 		expect(computeBankScope(config({ scoping: "per-project-tagged" }), cwd)).toEqual({
-			bankId: "omp",
+			bankId: "scient-agent",
 			retainTags: [`project:${label}`],
 			recallTags: [`project:${label}`],
 			recallTagsMatch: "any",
@@ -77,7 +77,7 @@ describe("computeBankScope", () => {
 			...bareTrees.map(tree => [tree, "barerepo.git"]),
 			[dir.path(), path.basename(dir.path()).toLowerCase()],
 		]) {
-			expect(computeBankScope(config({ scoping: "per-project" }), cwd)).toEqual({ bankId: `omp-${label}` });
+			expect(computeBankScope(config({ scoping: "per-project" }), cwd)).toEqual({ bankId: `scient-agent-${label}` });
 			expect(computeBankScope(config({ scoping: "per-project-tagged" }), cwd)).toMatchObject({
 				retainTags: [`project:${label}`],
 				recallTags: [`project:${label}`],

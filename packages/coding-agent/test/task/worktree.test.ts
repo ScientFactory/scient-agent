@@ -105,15 +105,15 @@ function resolution(...candidates: natives.IsoBackendKind[]) {
 /** Pins the resolver to rcopy and worktrees to a fresh temp dir while `fn` runs. */
 async function withRcopyIsolation(fn: () => Promise<void>): Promise<void> {
 	vi.spyOn(natives, "isoResolve").mockResolvedValue(resolution(natives.IsoBackendKind.Rcopy));
-	const original = process.env.OMP_WORKTREE_DIR;
-	delete process.env.OMP_WORKTREE_DIR;
+	const original = process.env.SCIENT_AGENT_WORKTREE_DIR;
+	delete process.env.SCIENT_AGENT_WORKTREE_DIR;
 	setWorktreesDir(await tmp("worktree-base"));
 	try {
 		await fn();
 	} finally {
 		setWorktreesDir(undefined);
-		if (original === undefined) delete process.env.OMP_WORKTREE_DIR;
-		else process.env.OMP_WORKTREE_DIR = original;
+		if (original === undefined) delete process.env.SCIENT_AGENT_WORKTREE_DIR;
+		else process.env.SCIENT_AGENT_WORKTREE_DIR = original;
 	}
 }
 
@@ -152,7 +152,7 @@ describe("worktree isolation helpers", () => {
 			fellBack: false,
 			fallbackReason: null,
 		});
-		expect((await fs.readdir(mounted)).sort()).toEqual([".omp-retained-backend.json", "m", "upper"]);
+		expect((await fs.readdir(mounted)).sort()).toEqual([".scient-agent-retained-backend.json", "m", "upper"]);
 		expect(await readRetainedMountBackend(mounted)).toBe(natives.IsoBackendKind.Overlayfs);
 	});
 

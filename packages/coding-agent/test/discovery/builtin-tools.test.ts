@@ -18,8 +18,8 @@ function toolSource(name: string): string {
 
 describe("native executable custom tool discovery", () => {
 	const dirs = useDiscoveryDirs("omp-builtin-tools-");
-	const projectTools = (...parts: string[]) => path.join(dirs.project, ".omp", "tools", ...parts);
-	const userTools = (...parts: string[]) => path.join(dirs.home, ".omp", "agent", "tools", ...parts);
+	const projectTools = (...parts: string[]) => path.join(dirs.project, ".scient-agent", "tools", ...parts);
+	const userTools = (...parts: string[]) => path.join(dirs.home, ".scient-agent", "agent", "tools", ...parts);
 	const nativeTools = async () =>
 		(await loadCapability<CustomTool>(toolCapability.id, { cwd: dirs.project, providers: ["native"] })).items;
 

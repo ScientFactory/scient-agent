@@ -74,7 +74,7 @@ describe("SessionManager.moveTo", () => {
 	let testAgentDir: string;
 	let cwdA: string;
 	let cwdB: string;
-	const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+	const originalAgentDir = process.env.SCIENT_AGENT_DIR;
 
 	beforeEach(async () => {
 		testAgentDir = await fsp.mkdtemp(path.join(os.tmpdir(), "omp-move-test-"));
@@ -89,7 +89,7 @@ describe("SessionManager.moveTo", () => {
 		// Title changes open history.db under testAgentDir; Windows cannot delete an open file.
 		closeSessionIndex();
 		setAgentDir(originalAgentDir || path.join(getConfigRootDir(), "agent"));
-		if (!originalAgentDir) delete process.env.PI_CODING_AGENT_DIR;
+		if (!originalAgentDir) delete process.env.SCIENT_AGENT_DIR;
 		await fsp.rm(testAgentDir, { recursive: true, force: true });
 	});
 

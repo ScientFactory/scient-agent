@@ -45,14 +45,14 @@ export const cfgAuthBrokerUrl = register({
 	id: "auth.broker.url",
 	type: "string",
 	default: undefined,
-	env: "OMP_AUTH_BROKER_URL",
+	env: "SCIENT_AGENT_AUTH_BROKER_URL",
 });
 
 export const cfgAuthBrokerToken = register({
 	id: "auth.broker.token",
 	type: "string",
 	default: undefined,
-	env: "OMP_AUTH_BROKER_TOKEN",
+	env: "SCIENT_AGENT_AUTH_BROKER_TOKEN",
 	credential: true,
 });
 
@@ -67,7 +67,7 @@ export const cfgAuthEncrypt = register({
 	id: "auth.encrypt",
 	type: "boolean",
 	default: undefined,
-	env: "OMP_AUTH_ENCRYPT",
+	env: "SCIENT_AGENT_AUTH_ENCRYPT",
 });
 
 export const cfgAuthAccountPolicies = register({
@@ -139,7 +139,8 @@ export const cfgModelRoleStorage = register({
 			{
 				value: "project",
 				label: "Per-project",
-				description: "Save project role models in .omp/config.yml; missing project roles use global defaults",
+				description:
+					"Save project role models in .scient-agent/config.yml; missing project roles use global defaults",
 			},
 		],
 	},

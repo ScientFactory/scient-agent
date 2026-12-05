@@ -1641,9 +1641,9 @@ describe("loadSecrets", () => {
 		try {
 			const project = path.join(root, "project");
 			const agentDir = path.join(root, "agent");
-			await fs.mkdir(path.join(project, ".omp"), { recursive: true });
+			await fs.mkdir(path.join(project, ".scient-agent"), { recursive: true });
 			await fs.mkdir(agentDir, { recursive: true });
-			await Bun.write(path.join(project, ".omp", "secrets.yml"), yaml);
+			await Bun.write(path.join(project, ".scient-agent", "secrets.yml"), yaml);
 			return await loadSecrets(project, agentDir);
 		} finally {
 			await fs.rm(root, { recursive: true, force: true });

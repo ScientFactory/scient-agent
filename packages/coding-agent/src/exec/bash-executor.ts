@@ -545,7 +545,7 @@ export function releaseShellSessions(agentSessionKey: string | undefined): void 
  * Every live external the shells of an agent session hold, in or between runs (`&`/`nohup &`
  * jobs left running included), with whether the shell's `nohup` started it: its persistent
  * shells, its per-job `:async:` shells, and the shells retained for their background jobs.
- * Covers what the `OMP_BASH_SESSION` environment scan cannot see (macOS hides platform
+ * Covers what the `SCIENT_AGENT_BASH_SESSION` environment scan cannot see (macOS hides platform
  * binaries' env), and tells the shell's `nohup` (which does not mask SIGHUP) apart.
  */
 export function heldShellProcesses(agentSessionKey: string | undefined): HeldProcess[] {

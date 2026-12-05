@@ -11,7 +11,7 @@ import { pruneMarkitConversionCache } from "@oh-my-pi/pi-coding-agent/utils/mark
 import { __resetDirsFromEnvForTests, getAgentDir, setAgentDir, TempDir } from "@oh-my-pi/pi-utils";
 import { usePlatformEnv } from "../helpers/ucodingagen14";
 
-usePlatformEnv(["PI_CODING_AGENT_DIR", "OMP_PROFILE", "PI_PROFILE", "XDG_CACHE_HOME"]);
+usePlatformEnv(["SCIENT_AGENT_DIR", "SCIENT_AGENT_PROFILE", "SCIENT_AGENT_PROFILE_FALLBACK", "XDG_CACHE_HOME"]);
 
 describe("document conversion cache", () => {
 	let tempDir: TempDir;

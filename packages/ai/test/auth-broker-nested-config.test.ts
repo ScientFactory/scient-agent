@@ -14,7 +14,7 @@ test.each([
 ])("%s", async (_name, yaml) => {
 	await using temp = await TempDir.create("@pi-ai-auth-broker-config-");
 	await Bun.write(temp.join("config.yml"), yaml);
-	await withEnv({ OMP_AUTH_BROKER_URL: undefined, OMP_AUTH_BROKER_TOKEN: undefined }, async () => {
+	await withEnv({ SCIENT_AGENT_AUTH_BROKER_URL: undefined, SCIENT_AGENT_AUTH_BROKER_TOKEN: undefined }, async () => {
 		expect(await resolveAuthBrokerConfig({ agentDir: temp.path() })).toEqual({
 			url: "https://nested.example",
 			token: "nested-token",

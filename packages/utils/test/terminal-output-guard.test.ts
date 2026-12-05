@@ -147,9 +147,9 @@ describe("terminal output guard", () => {
 			},
 		);
 		expect(report).toMatchObject({
-			startupFile: `omp.2026-09-23.${pid}.log`,
-			logPathBasename: `omp.2026-09-23.${pid}.log`,
-			currentFile: `omp.2026-09-24.${pid}.log`,
+			startupFile: `scient-agent.2026-09-23.${pid}.log`,
+			logPathBasename: `scient-agent.2026-09-23.${pid}.log`,
+			currentFile: `scient-agent.2026-09-24.${pid}.log`,
 		});
 
 		if (report.forced) {

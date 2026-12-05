@@ -45,9 +45,9 @@ export type DebugActionRunner = (request: DebugRequest, reportsDir: string) => P
 /** Overrides for {@link handleDebugSignal}; production uses none. */
 export interface DebugSignalOptions {
 	pid?: number;
-	/** Request/result directory (default `~/.omp/debug`). */
+	/** Request/result directory (default `~/.scient-agent/debug`). */
 	dir?: string;
-	/** Output directory (default `~/.omp/reports`). */
+	/** Output directory (default `~/.scient-agent/reports`). */
 	reportsDir?: string;
 	runners?: Readonly<Record<DebugAction, DebugActionRunner>>;
 }

@@ -15,7 +15,7 @@ describe("SDK subagent IRC follow-up delivery", () => {
 		mode => {
 			using home = TempDir.createSync("@omp-async-routing-");
 			const result = Bun.spawnSync([process.execPath, probe, mode], {
-				env: { ...process.env, HOME: home.path(), OMP_PROFILE: "omp-desktop-test" },
+				env: { ...process.env, HOME: home.path(), SCIENT_AGENT_PROFILE: "omp-desktop-test" },
 				stderr: "pipe",
 				timeout: 45_000,
 			});
