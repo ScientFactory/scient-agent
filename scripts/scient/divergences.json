@@ -572,7 +572,6 @@
 			"owned": [
 				"packages/ai/src/scient/mcp-oauth-migration.ts",
 				"packages/coding-agent/src/scient/codex-plugins.ts",
-				"packages/coding-agent/src/scient/codex-plugin-host.ts",
 				"packages/coding-agent/test/scient/codex-plugins.test.ts",
 				"packages/coding-agent/test/scient/codex-plugins-oauth.test.ts",
 				"packages/coding-agent/src/scient/mcp-command.ts",
@@ -582,20 +581,13 @@
 			"upstream": [
 				"packages/ai/src/auth/sqlite-credential-store.ts",
 				"packages/coding-agent/CHANGELOG.md",
-				"packages/coding-agent/scripts/compile-binary.ts",
 				"packages/coding-agent/src/capability/index.ts",
-				"packages/coding-agent/src/capability/mcp.ts",
 				"packages/coding-agent/src/cli-commands.ts",
 				"packages/coding-agent/src/discovery/index.ts",
-				"packages/coding-agent/src/mcp/client.ts",
-				"packages/coding-agent/src/mcp/config.ts",
-				"packages/coding-agent/src/mcp/host/contract.ts",
 				"packages/coding-agent/src/mcp/manager.ts",
 				"packages/coding-agent/src/mcp/oauth-reauth.ts",
-				"packages/coding-agent/src/mcp/types.ts",
 				"packages/coding-agent/src/modes/controllers/mcp-command-controller.ts",
-				"packages/coding-agent/src/modes/rpc/rpc-mode.ts",
-				"packages/utils/src/env.ts"
+				"packages/coding-agent/src/modes/rpc/rpc-mode.ts"
 			],
 			"verification": [
 				"bun --cwd=packages/coding-agent test test/scient/codex-plugins.test.ts test/scient/codex-plugins-oauth.test.ts test/scient/mcp-host-command.test.ts"

@@ -16,7 +16,7 @@ import type { Dirent, Stats } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { filterProcessEnv, getLaunchEnv, getPluginsDir, isRecord, logger, parseFrontmatter } from "@oh-my-pi/pi-utils";
+import { filterProcessEnv, getPluginsDir, isRecord, logger, parseFrontmatter } from "@oh-my-pi/pi-utils";
 import { isUserSourceEnabled, registerProvider } from "../capability";
 import { readDirEntries, readFile } from "../capability/fs";
 import { type MCPServer, mcpCapability } from "../capability/mcp";
@@ -61,68 +61,6 @@ const HOST_LAUNCHER = "computer-use-client-launcher";
 const CODEX_SERVER_NAME = /^[a-zA-Z0-9_:@/.-]+$/;
 
 const IS_WINDOWS = process.platform === "win32";
-
-/**
- * The variables Codex passes a plugin's local stdio server from its own environment, besides
- * those the server names in `env_vars` (codex-rs/rmcp-client `DEFAULT_ENV_VARS`, and
- * `WINDOWS_CORE_ENV_VARS` on Windows). Nothing else, API keys included, reaches the server.
- */
-const INHERITED_ENV = IS_WINDOWS
-	? [
-			"PATH",
-			"PATHEXT",
-			"SHELL",
-			"COMSPEC",
-			"SYSTEMROOT",
-			"WINDIR",
-			"SYSTEMDRIVE",
-			"USERNAME",
-			"USERDOMAIN",
-			"USERPROFILE",
-			"HOMEDRIVE",
-			"HOMEPATH",
-			"PROGRAMFILES",
-			"PROGRAMFILES(X86)",
-			"PROGRAMW6432",
-			"PROGRAMDATA",
-			"LOCALAPPDATA",
-			"APPDATA",
-			"TEMP",
-			"TMP",
-			"TMPDIR",
-			"POWERSHELL",
-			"PWSH",
-		]
-	: ["HOME", "LOGNAME", "PATH", "SHELL", "USER", "__CF_USER_TEXT_ENCODING", "LANG", "LC_ALL", "TERM", "TMPDIR", "TZ"];
-/** Certificate bundles Codex always passes on, as absolute paths (`CUSTOM_CA_ENV_KEYS`). */
-const CA_BUNDLE_ENV = [
-	"CODEX_CA_CERTIFICATE",
-	"SSL_CERT_FILE",
-	"REQUESTS_CA_BUNDLE",
-	"CURL_CA_BUNDLE",
-	"NODE_EXTRA_CA_CERTS",
-	"GIT_SSL_CAINFO",
-	"CARGO_HTTP_CAINFO",
-	"PIP_CERT",
-	"BUNDLE_SSL_CA_CERT",
-	"npm_config_cafile",
-	"NPM_CONFIG_CAFILE",
-];
-/**
- * Names Codex never lets a model-reachable process have (`NON_INHERITABLE_ENV_VARS`), even from
- * `env`, compared without case on every platform, as Codex compares them.
- */
-const NON_INHERITABLE_ENV = [
-	"CODEX_EXEC_SERVER_NOISE_AUTH_TOKEN",
-	"NODE_REPL_AUTH_TOKEN",
-	"CODEX_GUARDIAN_DECISIONS_API_KEY",
-	"OPENAI_FEDERATION_RULE_ID",
-	"OPENAI_IDENTITY_TOKEN_FILE",
-	"OPENAI_IDENTITY_TOKEN_SOURCE",
-	"OPENAI_SPIFFE_AUDIENCE",
-	"OPENAI_SPIFFE_ID",
-	"OPENAI_WORKLOAD_IDENTITY_CONTEXT",
-];
 
 /** Fields Codex rejects on a stdio server, and on a streamable HTTP server. */
 const NOT_STDIO = [
@@ -237,18 +175,11 @@ function stdioEnv(
 		for (const key of Object.keys(result)) if (sameEnvName(key, name)) delete result[key];
 		result[name] = value;
 	};
-	for (const name of [...INHERITED_ENV, ...forwarded]) {
+	for (const name of forwarded) {
 		const value = envValue(env, name);
 		if (value !== undefined) put(name, value);
 	}
-	for (const name of CA_BUNDLE_ENV) {
-		const value = envValue(env, name);
-		if (value) put(name, path.resolve(value));
-	}
 	for (const [name, value] of Object.entries(declared ?? {})) put(name, value);
-	for (const key of Object.keys(result)) {
-		if (NON_INHERITABLE_ENV.some(name => name.toUpperCase() === key.toUpperCase())) delete result[key];
-	}
 	return result;
 }
 
@@ -640,16 +571,7 @@ async function listCodexPlugins(ctx: LoadContext): Promise<PluginList> {
 		skillRules: [],
 		configuredServers: new Set(),
 	});
-	// The environment Scient Agent was launched with: no `.env` file, from this project or one the
-	// agent worked in before, chooses Codex's home or what reaches a plugin's server.
-	const launch = getLaunchEnv();
-	if (launch === undefined) {
-		warnings.push(
-			"[codex-plugins] This run cannot tell Scient Agent's launch environment from .env files (start it with --no-env-file); no Codex plugins load",
-		);
-		return none({});
-	}
-	const env = filterProcessEnv(launch);
+	const env = filterProcessEnv(process.env);
 	// Codex's home: `CODEX_HOME` exactly as set, which must be a folder, canonicalized; else `~/.codex`.
 	let home = path.join(ctx.home, ".codex");
 	if (env.CODEX_HOME) {
@@ -1099,7 +1021,6 @@ async function mapLegacyServer(
 				...(server.args != null && { args: server.args as string[] }),
 				env: stdioEnv(env, forwarded, server.env as Record<string, string> | undefined),
 				envPolicy: "literal",
-				envInherit: [],
 				cwd,
 			},
 		};
@@ -1286,7 +1207,6 @@ async function readStandardServers(
 			...server,
 			env: stdioEnv(env, forwarded, Object.fromEntries(kept)),
 			envPolicy: "literal",
-			envInherit: [],
 		};
 	}
 	if (Object.values(servers).some(server => server.transport === "stdio"))

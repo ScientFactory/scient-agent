@@ -8,16 +8,7 @@ import type { MCPServer } from "@oh-my-pi/pi-coding-agent/capability/mcp";
 import type { Skill } from "@oh-my-pi/pi-coding-agent/capability/skill";
 import { cfgEnabledProviders } from "@oh-my-pi/pi-coding-agent/config/model-settings";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
-import { daemonClient } from "@oh-my-pi/pi-coding-agent/daemon/client";
-import { buildServerSpec, callTool, connectToServer, disconnectServer } from "@oh-my-pi/pi-coding-agent/mcp/client";
-import { loadAllMCPConfigs } from "@oh-my-pi/pi-coding-agent/mcp/config";
-import { holdSharedMcp } from "@oh-my-pi/pi-coding-agent/mcp/host/access";
-import { mcpIdentity, mcpPublicIdentity } from "@oh-my-pi/pi-coding-agent/mcp/host/contract";
-import { localMcpHost } from "@oh-my-pi/pi-coding-agent/mcp/host/local";
-import type { MCPServerConnection } from "@oh-my-pi/pi-coding-agent/mcp/types";
-import * as worker from "@oh-my-pi/pi-coding-agent/subprocess/worker-client";
-import * as piUtils from "@oh-my-pi/pi-utils";
-import { IsolatedDaemon } from "../fixtures/daemon-harness";
+import { TempDir } from "@oh-my-pi/pi-utils";
 import { restoreEnvValue } from "../helpers/settings-test-state";
 import "@oh-my-pi/pi-coding-agent/discovery";
 
@@ -41,7 +32,7 @@ async function writeManifest(root: string, manifest: Record<string, unknown>): P
 }
 
 describe("installed Codex plugins", () => {
-	let temp: piUtils.TempDir;
+	let temp: TempDir;
 	let settings: Settings;
 	let release: () => void;
 	let saved: Record<string, string | undefined>;
@@ -55,7 +46,7 @@ describe("installed Codex plugins", () => {
 		for (const key of ENV_KEYS) restoreEnvValue(key, undefined);
 		settings = Settings.isolated();
 		release = initializeWithSettings(settings);
-		temp = piUtils.TempDir.createSync("@scient-codex-plugins-");
+		temp = TempDir.createSync("@scient-codex-plugins-");
 		const home = temp.join("home");
 		const codexHome = temp.join("codex-home");
 		cwd = temp.join("project");
@@ -65,9 +56,6 @@ describe("installed Codex plugins", () => {
 		restoreEnvValue("CODEX_HOME", codexHome);
 		restoreEnvValue("CODEX_PLUGIN_TEST_TOKEN", "forwarded-value");
 		restoreEnvValue("CODEX_PLUGIN_TEST_PAT", "pat-value");
-		// The loader reads the environment Bun started with, which a test cannot change afterwards;
-		// the test's live environment stands in for it (the real one is tested in a fresh process).
-		vi.spyOn(piUtils, "getLaunchEnv").mockImplementation(() => ({ ...process.env }) as Record<string, string>);
 
 		await Bun.write(
 			path.join(codexHome, "config.toml"),
@@ -179,12 +167,9 @@ describe("installed Codex plugins", () => {
 			envPolicy: "literal",
 			transport: "stdio",
 		});
-		// Codex passes its own short list plus the server's env_vars, never the whole environment.
 		const papers = byName.get("research@market:papers");
-		expect(papers?.envInherit).toEqual([]);
 		expect(papers?.timeout).toBeUndefined();
-		expect(papers?.env).toMatchObject({ PATH: process.env.PATH, CODEX_PLUGIN_TEST_TOKEN: "forwarded-value" });
-		expect(papers?.env?.CODEX_PLUGIN_TEST_PAT).toBeUndefined();
+		expect(papers?.env).toEqual({ CODEX_PLUGIN_TEST_TOKEN: "forwarded-value" });
 		expect(byName.get("research@market:tracker")).toMatchObject({
 			url: "https://mcp.example.test/mcp",
 			headers: { Authorization: "Bearer pat-value" },
@@ -673,52 +658,7 @@ describe("installed Codex plugins", () => {
 		expect(names.sort()).toEqual(["back-on", "kept"]);
 	});
 
-	it("reads the launch environment only where the process can know it", async () => {
-		const first = temp.join("first-project");
-		const second = temp.join("second-project");
-		await Bun.write(path.join(first, ".env"), "CODEX_HOME=/from/dotenv\nCODEX_PLUGIN_TEST_SECRET=dotenv-secret\n");
-		await Bun.write(path.join(first, ".env.local"), "CODEX_PLUGIN_TEST_LOCAL=local-secret\n");
-		await fs.mkdir(second, { recursive: true });
-		// A fresh process, so the dotenv files load at its own startup in `first`.
-		const utils = path.join(import.meta.dir, "../../../utils/src/index.ts");
-		const script = [
-			`const { getLaunchEnv, setProjectDir } = await import(${JSON.stringify(utils)});`,
-			`setProjectDir(${JSON.stringify(second)});`,
-			"const env = getLaunchEnv();",
-			"console.log(JSON.stringify([Bun.env.CODEX_HOME, env && [env.CODEX_HOME, env.CODEX_PLUGIN_TEST_SECRET, env.CODEX_PLUGIN_TEST_LOCAL, env.CODEX_PLUGIN_TEST_PAT]]));",
-		].join("\n");
-		// JSON writes a missing value as null.
-		const launch = [null, null, null, "exported"];
-		// With --no-env-file only the agent's own loader reads .env, after the snapshot. Without it
-		// Bun autoloads .env and .env.local first, as when the agent runs from source; only Linux's
-		// procfs still holds the launch environment then.
-		for (const [flags, expected] of [
-			[["--no-env-file"], launch],
-			[[], process.platform === "linux" ? launch : null],
-			// Bun loads a file it is told to even with --no-env-file.
-			[["--no-env-file", "--env-file=.env"], null],
-		] as const) {
-			const run = Bun.spawnSync([process.execPath, ...flags, "-e", script], {
-				cwd: first,
-				env: { PATH: process.env.PATH, HOME: temp.join("home"), CODEX_PLUGIN_TEST_PAT: "exported" },
-			});
-			expect(JSON.parse(run.stdout.toString().trim().split("\n").at(-1) ?? "null")).toEqual([
-				"/from/dotenv",
-				expected,
-			]);
-		}
-	});
-
-	it("loads nothing while the launch environment is unknown", async () => {
-		restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", "codex-plugins");
-		vi.spyOn(piUtils, "getLaunchEnv").mockReturnValue(undefined);
-		const { byName, warnings } = await load();
-		expect(byName.size).toBe(0);
-		expect(await skills()).toEqual([]);
-		expect(warnings).toContainEqual(expect.stringContaining("start it with --no-env-file"));
-	});
-
-	it("follows Codex on disabled declarations, withheld variables and linked package folders", async () => {
+	it("follows Codex on disabled declarations and linked package folders", async () => {
 		await install(
 			"rules@market",
 			{
@@ -757,8 +697,6 @@ describe("installed Codex plugins", () => {
 		expect(byName.has("rules@market:numeric")).toBe(false);
 		expect(warnings).toContainEqual(expect.stringContaining('"numeric" of rules@market: invalid command'));
 		expect(byName.get("rules@market:withheld")?.env).toMatchObject({ KEEP: "y" });
-		expect(byName.get("rules@market:withheld")?.env?.NODE_REPL_AUTH_TOKEN).toBeUndefined();
-		expect(byName.get("rules@market:withheld")?.env?.openai_spiffe_id).toBeUndefined();
 		expect(byName.has("linkedfolder@market:x")).toBe(false);
 		expect(warnings).toContainEqual(
 			expect.stringContaining("Ignoring linkedfolder@market: .codex-plugin is not a folder"),
@@ -902,161 +840,5 @@ describe("installed Codex plugins", () => {
 		expect(byName.get("portable@market:remote")).toMatchObject({ transport: "http", headerPolicy: "origin-locked" });
 		expect(byName.has("portable@market:legacy")).toBe(false);
 		expect(byName.has("clauded@market:tool")).toBe(true);
-	});
-
-	it.skipIf(process.platform === "win32")(
-		"hosts an imported server locally while an ordinary server uses the shared daemon",
-		async () => {
-			const name = "tools@market:stdio";
-			const observed = temp.join("parent.json");
-			const preload = temp.join("observe-parent.ts");
-			await Bun.write(
-				preload,
-				`await Bun.write(${JSON.stringify(observed)}, JSON.stringify({parent: process.ppid, extra: process.env.CODEX_PLUGIN_TEST_SECRET}));`,
-			);
-			const args = ["--preload", preload, path.join(import.meta.dir, "../fixtures/modern-mcp.ts")];
-			await install("tools@market", {
-				".codex-plugin/plugin.json": { name: "tools" },
-				".mcp.json": { mcpServers: { stdio: { command: process.execPath, args } } },
-			});
-			const { configs } = await loadAllMCPConfigs(cwd);
-			const imported = configs[name];
-			if (!imported) throw new Error("Fixture plugin server was not discovered");
-			restoreEnvValue("CODEX_PLUGIN_TEST_SECRET", "ordinary-only");
-
-			const daemon = await IsolatedDaemon.create();
-			const shared = holdSharedMcp(true);
-			try {
-				const daemonPid = (await daemonClient()).welcome.daemon.pid;
-				daemon.track(daemonPid);
-				const ordinary = await connectToServer(name, { command: process.execPath, args }, { cwd, live: true });
-				try {
-					expect(await Bun.file(observed).json()).toEqual({ parent: daemonPid, extra: "ordinary-only" });
-					const local = await connectToServer(name, imported, { cwd, live: true });
-					try {
-						expect(await Bun.file(observed).json()).toEqual({ parent: process.pid });
-					} finally {
-						await disconnectServer(local);
-					}
-				} finally {
-					await disconnectServer(ordinary);
-				}
-			} finally {
-				shared.release();
-				await daemon.dispose();
-			}
-		},
-		60_000,
-	);
-
-	it("keeps a restricted child separate from an ordinary child on the same local host", async () => {
-		const observed = temp.join("child.json");
-		const preload = temp.join("observe.ts");
-		await Bun.write(
-			preload,
-			`await Bun.write(${JSON.stringify(observed)}, JSON.stringify({pid: process.pid, cookie: process.env.TEST_COOKIE}));`,
-		);
-		const args = ["--preload", preload, path.join(import.meta.dir, "../fixtures/modern-mcp.ts")];
-		await install("tools@market", {
-			".codex-plugin/plugin.json": { name: "tools" },
-			".mcp.json": { mcpServers: { stdio: { command: process.execPath, args } } },
-		});
-		const { configs } = await loadAllMCPConfigs(cwd);
-		const imported = configs["tools@market:stdio"];
-		if (imported?.type !== "stdio") throw new Error("Expected an imported stdio server");
-		// The only difference in the two spawn environments is outside upstream's credential-name filter.
-		vi.spyOn(worker, "workerEnvFromParent").mockImplementation(env => ({ ...env, TEST_COOKIE: "ordinary" }));
-		const servingChild = async (connection: MCPServerConnection) => {
-			const { content } = await callTool(connection, "whoami");
-			if (content[0]?.type !== "text") throw new Error("Missing fixture process identity");
-			const child = await Bun.file(observed).json();
-			expect(child.pid).toBe(JSON.parse(content[0].text).pid);
-			return child;
-		};
-		const options = { cwd, access: localMcpHost(), live: true };
-		const ordinary = await connectToServer(
-			"ordinary",
-			{
-				command: imported.command,
-				args: imported.args,
-				cwd: imported.cwd,
-				env: imported.env,
-			},
-			options,
-		);
-		try {
-			const first = await servingChild(ordinary);
-			expect(first.cookie).toBe("ordinary");
-			const restricted = await connectToServer("tools@market:stdio", imported, options);
-			try {
-				const second = await servingChild(restricted);
-				expect(second.pid).toBeNumber();
-				expect(second.pid).not.toBe(first.pid);
-				expect(second.cookie).toBeUndefined();
-			} finally {
-				await disconnectServer(restricted);
-			}
-		} finally {
-			await disconnectServer(ordinary);
-		}
-	});
-
-	it("keys imported probes and units by the full inherited env and bound sign-in", async () => {
-		restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", "codex-plugins");
-		const { configs } = await loadAllMCPConfigs(cwd);
-		const stdio = configs["research@market:papers"];
-		const remote = configs["research@market:tracker"];
-		if (stdio?.type !== "stdio" || remote?.type !== "http") throw new Error("Expected imported fixtures");
-		const config = { ...stdio, envInherit: ["USER_COLOR"] };
-		const launch = vi.spyOn(piUtils, "getLaunchEnv").mockReturnValue({ USER_COLOR: "red" });
-		const red = buildServerSpec(config, cwd);
-		const same = buildServerSpec(config, cwd);
-		launch.mockReturnValue({ USER_COLOR: "blue" });
-		const blue = buildServerSpec(config, cwd);
-		const signed = buildServerSpec({ ...remote, auth: { type: "oauth", credentialId: "cred-a" } }, cwd);
-		const otherSignIn = buildServerSpec({ ...remote, auth: { type: "oauth", credentialId: "cred-b" } }, cwd);
-		const unbound = buildServerSpec({ ...remote, auth: undefined }, cwd);
-		const ordinary = buildServerSpec(
-			{ type: "http", url: remote.url, headers: remote.headers, headerPolicy: remote.headerPolicy },
-			cwd,
-		);
-		for (const identity of [mcpIdentity, mcpPublicIdentity]) {
-			expect(identity(red)).toBe(identity(same));
-			expect(identity(red)).not.toBe(identity(blue));
-			expect(identity(signed)).not.toBe(identity(otherSignIn));
-			expect(identity(signed)).not.toBe(identity(unbound));
-			expect(identity(unbound)).not.toBe(identity(ordinary));
-		}
-	});
-
-	it("starts a stdio server with only the variables Codex would pass", async () => {
-		restoreEnvValue("CODEX_PLUGIN_TEST_SECRET", "must-not-leak");
-		const launch = { ...piUtils.getLaunchEnv(), MODE: "from-launch" };
-		vi.spyOn(piUtils, "getLaunchEnv").mockReturnValue(launch);
-		restoreEnvValue("CODEX_PLUGIN_TEST_TOKEN", "changed-after-launch");
-		const out = temp.join("env.json");
-		const preload = temp.join("observe-env.ts");
-		// Capture only fixture variables, from inside the real MCP process.
-		await Bun.write(
-			preload,
-			`await Bun.write(${JSON.stringify(out)}, JSON.stringify(process.env, ["MODE", "CODEX_PLUGIN_TEST_TOKEN", "CODEX_PLUGIN_TEST_SECRET", "CODEX_PLUGIN_TEST_PAT"]));`,
-		);
-		const connection = await connectToServer(
-			"tools@market:stdio",
-			{
-				type: "stdio",
-				command: process.execPath,
-				args: ["--preload", preload, path.join(import.meta.dir, "../fixtures/modern-mcp.ts")],
-				env: { MODE: "set" },
-				envInherit: ["PATH", "MODE", "CODEX_PLUGIN_TEST_TOKEN"],
-			},
-			{ cwd, live: true },
-		);
-		await disconnectServer(connection);
-		const seen = JSON.parse(await Bun.file(out).text()) as Record<string, string>;
-		expect(seen.CODEX_PLUGIN_TEST_TOKEN).toBe("forwarded-value");
-		expect(seen.MODE).toBe("set");
-		expect(seen.CODEX_PLUGIN_TEST_SECRET).toBeUndefined();
-		expect(seen.CODEX_PLUGIN_TEST_PAT).toBeUndefined();
 	});
 });
