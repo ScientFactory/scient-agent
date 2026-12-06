@@ -76,16 +76,19 @@ export interface RunJob {
 	status: string;
 }
 
+/** Number of native addon jobs a push to main runs (linux-x64 plus the five platforms matrix targets). */
+export const EXPECTED_NATIVE_JOBS = 6;
+
 /**
- * Why a release must wait for `run`, the push run for its commit, or undefined when no native build of it is
- * still going. The native jobs are the callee job `Native addon` of each platform. A run with none listed has not
- * started them yet.
+ * Why a release must wait for `run`, the push run for its commit, or undefined when all native builds of it are
+ * finished. The native jobs are the callee job `Native addon` of each platform. Requiring all six keeps a fast
+ * Linux cache hit from clearing the gate before the nested `platforms` reusable-workflow jobs appear in the API.
  */
 export function nativeBuildRefusal(run: { status: string; url: string }, jobs: RunJob[]): string | undefined {
 	if (run.status === "completed") return undefined;
 	const native = jobs.filter(job => job.name.endsWith("Native addon"));
 	const building = native.filter(job => job.status !== "completed");
-	if (native.length > 0 && building.length === 0) return undefined;
+	if (native.length >= EXPECTED_NATIVE_JOBS && building.length === 0) return undefined;
 	return `The push run for this commit is still building native addons (${run.url}). A release started now builds them again, about an hour. Run it again once the native jobs finish, or set skip-push-wait.`;
 }
 

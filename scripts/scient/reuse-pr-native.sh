@@ -35,23 +35,24 @@ heads=$(gh api "repos/$repo/commits/$GITHUB_SHA/pulls" \
 [[ -n "$heads" ]] || build "no pull request of this repository merged this commit"
 
 for head in $heads; do
-   run=$(gh api "repos/$repo/actions/runs?head_sha=$head&event=pull_request&status=success" \
-      --jq '[.workflow_runs[] | select(.path == ".github/workflows/scient.yml")] | sort_by(.created_at) | last | .id // empty') || continue
-   [[ -n "$run" ]] || continue
-   rm -rf "${work:?}/addon" "${work:?}/key"
-   gh run download "$run" --repo "$repo" -n "natives-$TARGET" -D "$work/addon" || continue
-   gh run download "$run" --repo "$repo" -n "native-key-$TARGET" -D "$work/key" || continue
-   if [[ "$(tr -d '[:space:]' < "$work/key/native-key.txt")" != "$DIGEST" ]]; then
-      echo "Run $run built a different addon: its key differs from this job's."
-      continue
-   fi
-   if [[ ! -s "$work/addon/$addon" || ! -s "$work/addon/index.d.ts" ]]; then
-      echo "Run $run has no $addon with its declarations."
-      continue
-   fi
-   cp "$work/addon/$addon" "$work/addon/index.d.ts" "$destination/" || build "the addon could not be placed"
-   echo "Took $addon from run $run, which built it for the pull request head $head."
-   echo "reused=true" >> "$GITHUB_OUTPUT"
-   exit 0
+   runs=$(gh api "repos/$repo/actions/runs?head_sha=$head&event=pull_request&status=success" \
+      --jq '[.workflow_runs[] | select(.path == ".github/workflows/scient.yml")] | sort_by(.created_at) | reverse | .[].id') || continue
+   for run in $runs; do
+      rm -rf "${work:?}/addon" "${work:?}/key"
+      gh run download "$run" --repo "$repo" -n "natives-$TARGET" -D "$work/addon" || continue
+      gh run download "$run" --repo "$repo" -n "native-key-$TARGET" -D "$work/key" || continue
+      if [[ "$(tr -d '[:space:]' < "$work/key/native-key.txt")" != "$DIGEST" ]]; then
+         echo "Run $run built a different addon: its key differs from this job's."
+         continue
+      fi
+      if [[ ! -s "$work/addon/$addon" || ! -s "$work/addon/index.d.ts" ]]; then
+         echo "Run $run has no $addon with its declarations."
+         continue
+      fi
+      cp "$work/addon/$addon" "$work/addon/index.d.ts" "$destination/" || build "the addon could not be placed"
+      echo "Took $addon from run $run, which built it for the pull request head $head."
+      echo "reused=true" >> "$GITHUB_OUTPUT"
+      exit 0
+   done
 done
 build "no matching pull request run"
