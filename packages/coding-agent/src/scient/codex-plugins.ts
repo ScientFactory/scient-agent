@@ -11,7 +11,7 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { filterProcessEnv, getPluginsDir, isRecord, logger, parseFrontmatter } from "@oh-my-pi/pi-utils";
 import { registerProvider } from "../capability";
-import { cacheStats, readDirEntries, readFile } from "../capability/fs";
+import { readDirEntries, readFile } from "../capability/fs";
 import { type MCPServer, mcpCapability } from "../capability/mcp";
 import { type Skill, type SkillFrontmatter, skillCapability } from "../capability/skill";
 import type { LoadContext, LoadResult } from "../capability/types";
@@ -72,10 +72,6 @@ interface PluginList {
 	warnings: string[];
 	skillRules: SkillRule[];
 }
-
-/** Memoize config.toml + manifest discovery per LoadContext and fs-cache generation. */
-const pluginListByCtx = new WeakMap<LoadContext, Promise<PluginList>>();
-let cachedPluginList: { homeKey: string; promise: Promise<PluginList> } | undefined;
 
 const isStringList = (value: unknown): value is string[] =>
 	Array.isArray(value) && value.every(item => typeof item === "string");
@@ -314,21 +310,6 @@ async function discoverCodexPlugins(ctx: LoadContext): Promise<PluginList> {
 	return { plugins, warnings, skillRules: await readSkillRules(user) };
 }
 
-function listCodexPlugins(ctx: LoadContext): Promise<PluginList> {
-	const byCtx = pluginListByCtx.get(ctx);
-	if (byCtx) return byCtx;
-	if (cacheStats().content === 0) cachedPluginList = undefined;
-	const homeKey = `${process.env.CODEX_HOME ?? ""}\0${ctx.home}`;
-	if (cachedPluginList?.homeKey === homeKey) {
-		pluginListByCtx.set(ctx, cachedPluginList.promise);
-		return cachedPluginList.promise;
-	}
-	const promise = discoverCodexPlugins(ctx);
-	cachedPluginList = { homeKey, promise };
-	pluginListByCtx.set(ctx, promise);
-	return promise;
-}
-
 async function readPluginSkill(
 	plugin: CodexPlugin,
 	skillPath: string,
@@ -406,7 +387,7 @@ async function scanPluginSkills(plugin: CodexPlugin, dir: string, warnings: stri
 
 async function loadSkills(ctx: LoadContext): Promise<LoadResult<Skill>> {
 	if (!isUserSourceEnabled(PROVIDER_ID, ctx)) return { items: [] };
-	const { plugins, warnings: sharedWarnings, skillRules } = await listCodexPlugins(ctx);
+	const { plugins, warnings: sharedWarnings, skillRules } = await discoverCodexPlugins(ctx);
 	const warnings = [...sharedWarnings];
 	const found: { skill: Skill; namespace: string }[] = [];
 	await Promise.all(
@@ -679,7 +660,7 @@ async function readStandardServers(
 
 async function loadMCPServers(ctx: LoadContext): Promise<LoadResult<MCPServer>> {
 	if (!isUserSourceEnabled(PROVIDER_ID, ctx)) return { items: [] };
-	const { plugins, warnings: sharedWarnings } = await listCodexPlugins(ctx);
+	const { plugins, warnings: sharedWarnings } = await discoverCodexPlugins(ctx);
 	const env = filterProcessEnv(process.env);
 	const warnings = [...sharedWarnings];
 	const items: MCPServer[] = [];
