@@ -2,14 +2,14 @@
  * A host that wants Scient Agent to use the person's ChatGPT apps sets SCIENT_AGENT_CHATGPT_APPS
  * to a comma-separated list: `all` for every app the ChatGPT sign-in has connected, an app id to
  * name one, and `-<id>` to leave one out (an app the host already reaches another way). At
- * session start the agent lists the connected apps and registers the chosen ones' tools as
- * discoverable tools; an app the account has not connected is skipped. Without the variable,
- * nothing changes.
+ * session start the agent lists the connected apps in the background and registers the chosen
+ * ones' tools as discoverable tools when the list arrives; an app the account has not connected
+ * is skipped. Without the variable, nothing changes.
  */
 import { createHash } from "node:crypto";
 import type { AuthStorage } from "@oh-my-pi/pi-ai";
 import { logger } from "@oh-my-pi/pi-utils";
-import type { ExtensionFactory } from "../extensibility/extensions";
+import type { ExtensionAPI, ExtensionFactory } from "../extensibility/extensions";
 import { type ChatGptApp, ChatGptAppsClient, type ChatGptToolResult, chatGptAppConnectUrl } from "./chatgpt-apps";
 
 export interface ChatGptAppsPolicy {
@@ -146,49 +146,67 @@ function alternateToolName(app: ChatGptApp, remoteName: string): string {
 	return `${name.slice(0, 55)}_${digest}`;
 }
 
+function registerApps(
+	pi: ExtensionAPI,
+	client: ChatGptAppsClient,
+	apps: readonly ChatGptApp[],
+	preferred: ReadonlySet<string>,
+): void {
+	const taken = new Set<string>();
+	for (const app of apps) {
+		// The app's catalog row; tool proxies carry this extra field through.
+		const service = {
+			mcpServerDescription: app.description ?? `${app.name}, through the person's ChatGPT account`,
+		};
+		for (const tool of app.tools) {
+			const canonical = chatGptToolName(app, tool.name);
+			const name = preferred.has(canonical) ? alternateToolName(app, tool.name) : canonical;
+			if (taken.has(name) || preferred.has(name)) continue;
+			taken.add(name);
+			pi.registerTool({
+				name,
+				label: name,
+				description: `${app.name}, through the person's ChatGPT account: ${tool.description}`,
+				parameters: tool.inputSchema as never,
+				// Like an MCP tool: changes stay conservative, the read-only hint only informs.
+				approval: "write",
+				mcpServerName: app.name,
+				...service,
+				mcpToolName: tool.name,
+				mcpReadOnlyHint: tool.readOnly,
+				strict: false,
+				async execute(_id, args, signal) {
+					return toolOutput(app, await client.callTool(tool.name, args, signal));
+				},
+			});
+		}
+	}
+}
+
+/**
+ * Returns at once, so the listing never delays the session's start, and registers the chosen
+ * apps' tools when it arrives, through the late registration path the session already follows.
+ * Tool names are checked against the other extensions' tools at that moment, so a connector
+ * that registered while the listing was on its way keeps its canonical name. A session shut
+ * down by then gets nothing.
+ */
 export function createChatGptAppsExtension(
 	storage: AuthStorage,
 	policy: ChatGptAppsPolicy,
 	preferredToolNames: () => ReadonlySet<string> = () => new Set(),
 ): ExtensionFactory {
-	return async pi => {
-		let found: { client: ChatGptAppsClient; apps: ChatGptApp[] };
-		try {
-			found = await listing(storage, policy);
-		} catch (error) {
-			logger.warn("ChatGPT apps unavailable", { error: error instanceof Error ? error.message : String(error) });
-			return;
-		}
-		const { client, apps } = found;
-		const preferred = preferredToolNames();
-		const taken = new Set<string>();
-		for (const app of apps) {
-			// The app's catalog row; tool proxies carry this extra field through.
-			const service = {
-				mcpServerDescription: app.description ?? `${app.name}, through the person's ChatGPT account`,
-			};
-			for (const tool of app.tools) {
-				const canonical = chatGptToolName(app, tool.name);
-				const name = preferred.has(canonical) ? alternateToolName(app, tool.name) : canonical;
-				if (taken.has(name) || preferred.has(name)) continue;
-				taken.add(name);
-				pi.registerTool({
-					name,
-					label: name,
-					description: `${app.name}, through the person's ChatGPT account: ${tool.description}`,
-					parameters: tool.inputSchema as never,
-					// Like an MCP tool: changes stay conservative, the read-only hint only informs.
-					approval: "write",
-					mcpServerName: app.name,
-					...service,
-					mcpToolName: tool.name,
-					mcpReadOnlyHint: tool.readOnly,
-					strict: false,
-					async execute(_id, args, signal) {
-						return toolOutput(app, await client.callTool(tool.name, args, signal));
-					},
-				});
+	return pi => {
+		let closed = false;
+		pi.on("session_shutdown", () => {
+			closed = true;
+		});
+		void (async () => {
+			try {
+				const { client, apps } = await listing(storage, policy);
+				if (!closed) registerApps(pi, client, apps, preferredToolNames());
+			} catch (error) {
+				logger.warn("ChatGPT apps unavailable", { error: error instanceof Error ? error.message : String(error) });
 			}
-		}
+		})();
 	};
 }
