@@ -42,7 +42,9 @@ export function collapseExternalSkills(skills: Skill[]): Skill[] {
 			description: members.map(skill => skill.name).join(", "),
 			filePath: first.containRoot ?? first.baseDir,
 		};
-		total += lineBytes(row) - bytes;
+		const rowBytes = lineBytes(row);
+		if (rowBytes >= bytes) continue;
+		total += rowBytes - bytes;
 		rows.set(first, row);
 		for (const skill of members) collapsed.add(skill);
 	}
