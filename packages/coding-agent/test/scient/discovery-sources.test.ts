@@ -2,22 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import {
-	disableUserSource,
-	enableUserSource,
-	getEnabledProviders,
-	initializeWithSettings,
-	isUserSourceEnabled,
-	loadCapability,
-} from "@oh-my-pi/pi-coding-agent/capability";
+import { initializeWithSettings, loadCapability } from "@oh-my-pi/pi-coding-agent/capability";
 import { clearCache as clearFsCache } from "@oh-my-pi/pi-coding-agent/capability/fs";
 import type { Skill } from "@oh-my-pi/pi-coding-agent/capability/skill";
 import { cfgDisabledProviders, cfgEnabledProviders } from "@oh-my-pi/pi-coding-agent/config/model-settings";
-import { type RawSettings, Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
+import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { clearClaudePluginRootsCache } from "@oh-my-pi/pi-coding-agent/discovery/helpers";
-import { AgentStorage } from "@oh-my-pi/pi-coding-agent/session/agent-storage";
+import { isUserSourceEnabled } from "@oh-my-pi/pi-coding-agent/scient/discovery-sources";
 import { TempDir } from "@oh-my-pi/pi-utils";
-import { YAML } from "bun";
 import { restoreEnvValue } from "../helpers/settings-test-state";
 import "@oh-my-pi/pi-coding-agent/discovery/claude-plugins";
 
@@ -43,70 +35,38 @@ describe("host discovery source additions", () => {
 		vi.restoreAllMocks();
 	});
 
-	it("adds comma/whitespace-separated sources without losing settings opt-ins", () => {
-		cfgEnabledProviders.set(settings, ["codex"]);
-		restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", "claude-plugins, cursor\n gemini\tclaude-plugins");
-		for (const id of ["codex", "claude-plugins", "cursor", "gemini"]) {
-			expect(isUserSourceEnabled(id), id).toBe(true);
-		}
-		expect(isUserSourceEnabled("windsurf")).toBe(false);
-		expect(getEnabledProviders()).toEqual(["codex"]);
+	it("unions comma/whitespace-separated host sources with settings opt-ins", () => {
+		cfgEnabledProviders.set(settings, ["codex-plugins"]);
+		expect(isUserSourceEnabled("claude-plugins")).toBe(false);
+		restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", "cursor,\n claude-plugins\t");
+		expect(isUserSourceEnabled("claude-plugins")).toBe(true);
+		expect(isUserSourceEnabled("codex-plugins")).toBe(true);
+		expect(cfgEnabledProviders.get(settings)).toEqual(["codex-plugins"]);
 	});
 
-	it("lets disabledProviders override an exact host opt-in and the claude alias", () => {
-		restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", "claude,claude-plugins");
-		cfgDisabledProviders.set(settings, ["claude", "claude-plugins"]);
-		expect(isUserSourceEnabled("claude")).toBe(false);
+	it("lets disabledProviders override a host opt-in and the claude alias", () => {
+		restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", "claude,codex-plugins");
+		expect(isUserSourceEnabled("claude-plugins")).toBe(true);
+		cfgDisabledProviders.set(settings, ["claude-plugins", "codex-plugins"]);
+		expect(isUserSourceEnabled("claude-plugins")).toBe(false);
+		expect(isUserSourceEnabled("codex-plugins")).toBe(false);
+	});
+
+	it("does not let codex imply codex-plugins or a malformed wildcard enable anything", () => {
+		restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", "codex .claude-plugins *invalid");
+		expect(isUserSourceEnabled("codex-plugins")).toBe(false);
 		expect(isUserSourceEnabled("claude-plugins")).toBe(false);
 	});
 
-	it("keeps discovery unchanged for absent, empty, or malformed additions", () => {
-		cfgEnabledProviders.set(settings, ["codex"]);
-		for (const value of [undefined, "", " , \t\n", ".claude CLAUDE claude/plugins 123 ! *invalid"]) {
-			restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", value);
-			expect(isUserSourceEnabled("codex")).toBe(true);
-			expect(isUserSourceEnabled("claude")).toBe(false);
-			expect(isUserSourceEnabled("claude-plugins")).toBe(false);
-		}
-	});
-
-	it.each(["*", "all"])("honors the %s settings wildcard without overriding a disable", value => {
+	it.each(["*", "all"])("honors the %s wildcard without overriding a disable", value => {
 		restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", value);
-		cfgDisabledProviders.set(settings, ["codex"]);
-		expect(isUserSourceEnabled("cursor")).toBe(true);
+		cfgDisabledProviders.set(settings, ["codex-plugins"]);
 		expect(isUserSourceEnabled("claude-plugins")).toBe(true);
-		expect(isUserSourceEnabled("codex")).toBe(false);
-	});
-
-	it("persists only settings entries when sources are enabled and disabled", async () => {
-		using temp = TempDir.createSync("scient-source-settings-");
-		const agentDir = temp.join("agent");
-		const cwd = temp.join("project");
-		const config = path.join(agentDir, "config.yml");
-		await fs.mkdir(cwd, { recursive: true });
-		await Bun.write(config, YAML.stringify({ enabledProviders: ["codex"] }));
-		restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", "claude-plugins");
-		const persisted = await Settings.loadIsolated({ agentDir, cwd, configFiles: [] });
-		const releasePersisted = initializeWithSettings(persisted);
-		try {
-			expect(getEnabledProviders()).toEqual(["codex"]);
-			enableUserSource("gemini");
-			disableUserSource("codex");
-			disableUserSource("claude-plugins");
-			await persisted.flush();
-			expect(getEnabledProviders()).toEqual(["gemini"]);
-			expect(cfgEnabledProviders.get(persisted)).toEqual(["gemini"]);
-			expect(isUserSourceEnabled("claude-plugins")).toBe(true);
-			expect((YAML.parse(await Bun.file(config).text()) as RawSettings).enabledProviders).toEqual(["gemini"]);
-		} finally {
-			releasePersisted();
-			AgentStorage.close();
-			Bun.gc(true);
-		}
+		expect(isUserSourceEnabled("codex-plugins")).toBe(false);
 	});
 
 	it("discovers a user Claude plugin through the host opt-in, including the claude alias", async () => {
-		using temp = TempDir.createSync("scient-source-plugin-");
+		using temp = TempDir.createSync("@scient-source-plugin-");
 		const home = temp.join("home");
 		const cwd = temp.join("project");
 		const plugin = path.join(home, ".claude", "plugins", "cache", "market", "demo", "1.0.0");
@@ -154,6 +114,51 @@ describe("host discovery source additions", () => {
 			expect((await discover())?.path).toBe(skillPath);
 			cfgDisabledProviders.set(settings, ["claude-plugins"]);
 			expect(await discover()).toBeUndefined();
+		} finally {
+			clearClaudePluginRootsCache();
+			clearFsCache();
+		}
+	});
+
+	it("follows Claude Code's enabledPlugins and project-bound installs", async () => {
+		using temp = TempDir.createSync("@scient-source-claude-settings-");
+		const home = temp.join("home");
+		const cwd = temp.join("project");
+		const other = temp.join("other");
+		await fs.mkdir(other, { recursive: true });
+		const plugins: Record<string, object[]> = {};
+		const install = async (name: string, entry: object) => {
+			const dir = path.join(home, ".claude", "plugins", "cache", "market", name);
+			await Bun.write(
+				path.join(dir, "skills", name, "SKILL.md"),
+				`---\nname: ${name}\ndescription: ${name}\n---\nUse it.\n`,
+			);
+			plugins[`${name}@market`] = [{ installPath: dir, version: "1.0.0", ...entry }];
+		};
+		await install("user-off", { scope: "user" });
+		await install("here", { scope: "local", projectPath: cwd });
+		await install("elsewhere", { scope: "local", projectPath: other });
+		await install("opted-in", { scope: "project", projectPath: other });
+		await Bun.write(
+			path.join(home, ".claude", "plugins", "installed_plugins.json"),
+			JSON.stringify({ version: 2, plugins }),
+		);
+		await Bun.write(
+			path.join(home, ".claude", "settings.json"),
+			JSON.stringify({ enabledPlugins: { "user-off@market": false } }),
+		);
+		await Bun.write(
+			path.join(cwd, ".claude", "settings.local.json"),
+			JSON.stringify({ enabledPlugins: { "opted-in@market": true } }),
+		);
+		vi.spyOn(os, "homedir").mockReturnValue(home);
+		restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", "claude-plugins");
+		clearClaudePluginRootsCache();
+		clearFsCache();
+		try {
+			const result = await loadCapability<Skill>("skills", { cwd, agentDir: temp.join("agent") });
+			const names = result.items.filter(skill => skill._source.provider === "claude-plugins").map(s => s.name);
+			expect(names.sort()).toEqual(["here", "opted-in"]);
 		} finally {
 			clearClaudePluginRootsCache();
 			clearFsCache();

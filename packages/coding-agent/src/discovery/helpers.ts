@@ -17,10 +17,6 @@ import {
 	relativePathWithinNormalizedRoot,
 	tryParseJson,
 } from "@oh-my-pi/pi-utils";
-// scient(SA-DISCOVERY): begin - Honor the host's explicit choice of the Claude registry.
-import { isUserSourceEnabled } from "../capability";
-import { resolveClaudePaths } from "../config/claude-paths";
-// scient(SA-DISCOVERY): end
 import type { ContextFile } from "../capability/context-file";
 import { invalidate as invalidateFsCache, readDirEntries, readFile } from "../capability/fs";
 import {
@@ -41,6 +37,13 @@ import { normalizeToolNames } from "../tools/builtin-names";
 
 import { realpathIfExists, resolveContainedPath } from "./contained-path";
 import { buildPluginDirRoot } from "./plugin-dir-roots";
+// scient(SA-DISCOVERY): begin - Claude Code's own registry joins the plugin roots on opt-in.
+import {
+	appendClaudeRegistryRoots,
+	type ClaudeRegistry,
+	resolveClaudeRegistry,
+} from "../scient/claude-plugin-registry";
+// scient(SA-DISCOVERY): end
 
 /**
  * Project config directory of each config source.
@@ -1174,137 +1177,6 @@ export async function resolveOrDefaultProjectRegistryPath(cwd: string): Promise<
 	return projectRegistryIn(await projectConfigDir(cwd));
 }
 
-// scient(SA-DISCOVERY): begin - Read only opted-in Claude Code plugin installations.
-async function canonicalClaudeProjectPath(projectPath: string): Promise<string | null> {
-	try {
-		return await fs.promises.realpath(path.resolve(projectPath));
-	} catch {
-		return null;
-	}
-}
-
-/**
- * Claude Code `enabledPlugins` overrides, merged across the same settings
- * layers Claude Code itself consults: `<claude-config>/settings.json`, then
- * `<dir>/.claude/settings.json` and `<dir>/.claude/settings.local.json` for
- * each project directory (later layers win, `.local` wins within a layer).
- *
- * Returns `pluginId -> boolean` for the ids the user toggled explicitly.
- */
-async function readClaudeEnabledPlugins(candidates: readonly string[]): Promise<Map<string, boolean>> {
-	const enabled = new Map<string, boolean>();
-	for (const file of candidates) {
-		const content = await readFile(file);
-		if (!content) continue;
-		const data = tryParseJson<{ enabledPlugins?: unknown }>(content);
-		if (!data || typeof data !== "object") continue;
-		const map = data.enabledPlugins;
-		if (!map || typeof map !== "object" || Array.isArray(map)) continue;
-		for (const [pluginId, value] of Object.entries(map as Record<string, unknown>)) {
-			if (typeof value === "boolean") enabled.set(pluginId, value);
-		}
-	}
-	return enabled;
-}
-
-interface ForeignPluginRegistry {
-	registryPath: string;
-	settingsPaths: string[];
-	activeClaudeProjectPath: string | null;
-}
-
-async function resolveForeignPluginRegistry(home: string, cwd: string | undefined, projectRegistry: string | null) {
-	const configDir = resolveClaudePaths(home).configDir;
-	const projectRoot = projectRegistry ? path.dirname(path.dirname(path.dirname(projectRegistry))) : cwd;
-	const [activeClaudeProjectPath, canonicalCwd] = await Promise.all([
-		projectRoot ? canonicalClaudeProjectPath(projectRoot) : null,
-		cwd ? canonicalClaudeProjectPath(cwd) : null,
-	]);
-	const settingsPaths = [path.join(configDir, "settings.json")];
-	for (const dir of new Set([activeClaudeProjectPath, canonicalCwd])) {
-		if (dir)
-			settingsPaths.push(
-				path.join(dir, ".claude", "settings.json"),
-				path.join(dir, ".claude", "settings.local.json"),
-			);
-	}
-	return {
-		registryPath: path.join(configDir, "plugins", "installed_plugins.json"),
-		settingsPaths,
-		activeClaudeProjectPath,
-	};
-}
-
-async function appendForeignPluginRoots(
-	source: ForeignPluginRegistry,
-	roots: ClaudePluginRoot[],
-	warnings: string[],
-): Promise<void> {
-	const canonicalClaudeProjectPaths = new Map<string, string | null>();
-
-	// ── Claude Code registry ──────────────────────────────────────────────────
-	const { registryPath, settingsPaths, activeClaudeProjectPath } = source;
-	const enabled = await readClaudeEnabledPlugins(settingsPaths);
-	const content = await readFile(registryPath);
-
-	if (content) {
-		const registry = parseClaudePluginsRegistry(content);
-		if (!registry) {
-			warnings.push(`Failed to parse Claude Code plugin registry: ${registryPath}`);
-		} else {
-			for (const [pluginId, entries] of Object.entries(registry.plugins)) {
-				if (!Array.isArray(entries) || entries.length === 0) continue;
-
-				// Parse plugin ID format: "plugin-name@marketplace"
-				const atIndex = pluginId.lastIndexOf("@");
-				if (atIndex === -1) {
-					warnings.push(`Invalid plugin ID format (missing @marketplace): ${pluginId}`);
-					continue;
-				}
-
-				const pluginName = pluginId.slice(0, atIndex);
-				const marketplace = pluginId.slice(atIndex + 1);
-
-				// Process all valid entries, not just the first one.
-				// This handles plugins with multiple installs (different scopes/versions).
-				for (const entry of entries) {
-					if (!entry.installPath || typeof entry.installPath !== "string") {
-						warnings.push(`Plugin ${pluginId} entry has no installPath`);
-						continue;
-					}
-					if (entry.enabled === false) continue;
-					// Claude Code's own on/off switch: `enabledPlugins` in settings.json /
-					// settings.local.json. `false` hides the plugin here even though it is
-					// installed; `true` opts a project-bound install into this project even
-					// when its recorded projectPath is a different directory.
-					const override = enabled.get(pluginId);
-					if (override === false) continue;
-					if ((entry.scope === "local" || entry.scope === "project") && override !== true) {
-						if (!entry.projectPath || !activeClaudeProjectPath) continue;
-						let entryProjectPath = canonicalClaudeProjectPaths.get(entry.projectPath);
-						if (entryProjectPath === undefined) {
-							entryProjectPath = await canonicalClaudeProjectPath(entry.projectPath);
-							canonicalClaudeProjectPaths.set(entry.projectPath, entryProjectPath);
-						}
-						if (entryProjectPath !== activeClaudeProjectPath) continue;
-					}
-
-					roots.push({
-						id: pluginId,
-						marketplace,
-						plugin: pluginName,
-						version: entry.version || "unknown",
-						path: entry.installPath,
-						scope: entry.scope === "local" ? "project" : entry.scope || "user",
-						origin: "claude",
-					});
-				}
-			}
-		}
-	}
-}
-
-// scient(SA-DISCOVERY): end
 type PluginRootsResult = { roots: ClaudePluginRoot[]; warnings: string[] };
 
 /** A cached {@link listClaudePluginRoots} result and the registry files it was read from. */
@@ -1437,11 +1309,9 @@ async function readPluginRoots(
 	// scient(SA-DISCOVERY): end
 	const { ompRegistryPath, resolvedProjectPath, files } = await resolvePluginRegistryFiles(home, cwd);
 	// scient(SA-DISCOVERY): begin - An opt-out must not reuse cached foreign roots or touch their files.
-	const foreign = isUserSourceEnabled("claude-plugins", ctx)
-		? await resolveForeignPluginRegistry(home, cwd, resolvedProjectPath)
-		: undefined;
+	const foreign = await resolveClaudeRegistry(home, cwd, resolvedProjectPath, ctx);
 	if (foreign) files.push(foreign.registryPath, ...foreign.settingsPaths);
-	const cacheKey = JSON.stringify([files, foreign?.activeClaudeProjectPath]);
+	const cacheKey = JSON.stringify([files, foreign?.project]);
 	// scient(SA-DISCOVERY): end
 	const cached = pluginRootsCache.get(cacheKey);
 	if (cached) {
@@ -1522,15 +1392,12 @@ async function loadClaudePluginRoots(
 	ompRegistryPath: string,
 	resolvedProjectPath: string | null,
 	// scient(SA-DISCOVERY): begin - The foreign registry is present only after explicit discovery opt-in.
-	foreign?: ForeignPluginRegistry,
+	foreign?: ClaudeRegistry,
 	// scient(SA-DISCOVERY): end
 ): Promise<PluginRootsResult> {
 	const roots: ClaudePluginRoot[] = [];
 	const warnings: string[] = [];
 	const projectRoots: ClaudePluginRoot[] = [];
-	// scient(SA-DISCOVERY): begin - Disabled native installs still reserve their IDs against foreign discovery.
-	const nativeIds = new Set<string>();
-	// scient(SA-DISCOVERY): end
 
 	// ── OMP installed plugins registry ───────────────────────────────────────
 	// In production `home` is `os.homedir()`, so `getPluginsDir(home)` resolves to the
@@ -1541,9 +1408,6 @@ async function loadClaudePluginRoots(
 	if (ompContent) {
 		const ompRegistry = parseClaudePluginsRegistry(ompContent);
 		if (ompRegistry) {
-			// scient(SA-DISCOVERY): begin - Native IDs win over the foreign registry.
-			if (foreign) for (const id of Object.keys(ompRegistry.plugins)) nativeIds.add(id);
-			// scient(SA-DISCOVERY): end
 			pushRegistryRoots(ompRegistry, roots, warnings, { dedupeInstallPaths: true });
 		} else {
 			warnings.push(`Failed to parse Scient Agent plugin registry: ${ompRegistryPath}`);
@@ -1558,9 +1422,6 @@ async function loadClaudePluginRoots(
 		if (projectContent) {
 			const projectRegistry = parseClaudePluginsRegistry(projectContent);
 			if (projectRegistry) {
-				// scient(SA-DISCOVERY): begin - Native IDs win over the foreign registry.
-				if (foreign) for (const id of Object.keys(projectRegistry.plugins)) nativeIds.add(id);
-				// scient(SA-DISCOVERY): end
 				pushRegistryRoots(projectRegistry, projectRoots, warnings, {
 					scope: "project",
 					dedupeInstallPaths: false,
@@ -1571,14 +1432,15 @@ async function loadClaudePluginRoots(
 		}
 	}
 
-	// scient(SA-DISCOVERY): begin - Native registries own their plugin IDs, including explicitly disabled installs.
-	if (foreign) {
-		const foreignRoots: ClaudePluginRoot[] = [];
-		await appendForeignPluginRoots(foreign, foreignRoots, warnings);
-		for (const root of foreignRoots) {
-			if (!nativeIds.has(root.id)) roots.push(root);
-		}
-	}
+	// scient(SA-DISCOVERY): begin - Add opted-in Claude Code installs; native registries own their plugin IDs.
+	if (foreign)
+		await appendClaudeRegistryRoots(
+			foreign,
+			[ompRegistryPath, resolvedProjectPath],
+			roots,
+			warnings,
+			pushRegistryRoots,
+		);
 	// scient(SA-DISCOVERY): end
 	// Project entries shadow user entries for the same plugin ID.
 	if (projectRoots.length > 0) {
