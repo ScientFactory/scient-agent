@@ -1,7 +1,6 @@
 import { logger } from "@oh-my-pi/pi-utils";
 import type { MCPManager } from "../mcp/manager";
 import { hasMcpAuthorizationHeader, lookupMcpOAuthCredential } from "../mcp/oauth-credentials";
-import { isMcpOAuthServerCredentialId } from "../mcp/oauth-flow";
 import type { MCPServerConfig, MCPServerConnection } from "../mcp/types";
 import type { AuthStorage } from "../session/auth-storage";
 
@@ -11,22 +10,7 @@ export function canSignIn(config: MCPServerConfig): boolean {
 	if (hasMcpAuthorizationHeader(config)) return false;
 	// A config file can hold `auth: null`, which means no auth block, as the credential lookup reads it.
 	const auth = config.auth ?? undefined;
-	// A server bound to its own sign-in (an imported Codex plugin server) signs in only with OAuth.
-	if (isMcpOAuthServerCredentialId(auth?.credentialId)) return auth?.type === "oauth";
 	return auth === undefined || auth.type === "oauth";
-}
-
-/**
- * Whether an imported server's sign-in would need a client secret at every refresh that the
- * sign-in store cannot give: a bound sign-in keeps no secret, and a broker refreshes without the
- * server's definition, so such a sign-in could not be refreshed and is not offered.
- */
-export function boundSignInNeedsLocalSecret(config: MCPServerConfig, authStorage: AuthStorage): boolean {
-	return (
-		isMcpOAuthServerCredentialId(config.auth?.credentialId) &&
-		typeof config.oauth?.clientSecret === "string" &&
-		authStorage.credentials.heldByBroker
-	);
 }
 
 /** A retained link uses the upstream no-store policy for the duration of its sign-in check. */

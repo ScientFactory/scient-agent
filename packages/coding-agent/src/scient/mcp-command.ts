@@ -41,7 +41,7 @@ import type { MCPServerConfig } from "../mcp/types";
 import type { AuthStorage } from "../session/auth-storage";
 import { discoverAuthStorage } from "../sdk";
 import { mcpHelp } from "./command-help";
-import { boundSignInNeedsLocalSecret, canSignIn } from "./mcp-sign-in-pickup";
+import { canSignIn } from "./mcp-sign-in-pickup";
 
 /** How long `list` waits for servers to answer, matching a conversation's startup window. */
 const LIST_WAIT_MS = 15_000;
@@ -85,12 +85,7 @@ function connectionFailure(config: MCPServerConfig | undefined, failure: string)
 }
 
 /** One server's status once the startup window closed, for `list`. */
-export function serverStatusLine(
-	manager: MCPManager,
-	name: string,
-	loaded: MCPLoadResult,
-	authStorage?: AuthStorage,
-): McpServerStatusLine {
+export function serverStatusLine(manager: MCPManager, name: string, loaded: MCPLoadResult): McpServerStatusLine {
 	const source = manager.getSource(name);
 	const config = manager.getServerConfig(name);
 	const base: McpServerStatusLine = {
@@ -107,10 +102,7 @@ export function serverStatusLine(
 	if (failure === undefined) return base;
 	const url = config && (config.type === "http" || config.type === "sse") ? config.url : undefined;
 	if (url && config && /^HTTP (401|403)\b/.test(failure) && analyzeAuthError(new Error(failure), url).requiresAuth) {
-		const signIn =
-			canSignIn(config) &&
-			addressIsPublic(url) &&
-			!(authStorage && boundSignInNeedsLocalSecret(config, authStorage));
+		const signIn = canSignIn(config) && addressIsPublic(url);
 		return {
 			...base,
 			status: "needs-auth",
@@ -163,7 +155,7 @@ export function listHostMcpServers(
 ): Promise<McpServerStatusLine[]> {
 	return withHostMcpManager(cwd, idleMs, authStorage, async manager => {
 		const loaded = await manager.connectServers(configs, sources, undefined, windowMs, undefined, { live: true });
-		return Object.keys(configs).map(name => serverStatusLine(manager, name, loaded, authStorage));
+		return Object.keys(configs).map(name => serverStatusLine(manager, name, loaded));
 	});
 }
 
@@ -268,19 +260,14 @@ export default class Mcp extends Command {
 				`${name} does not sign in with a browser: it runs on this computer or uses its own key.`,
 			);
 		}
-		if (boundSignInNeedsLocalSecret(config, authStorage)) {
-			throw new McpReauthRefusalError(
-				`${name} needs its client secret at every refresh, which the shared sign-in service cannot supply.`,
-			);
-		}
 		// A key in the server's own address would reach a sign-in server as its resource, even from a refresh.
 		if (!addressIsPublic(urlOf(config))) {
 			throw new McpReauthRefusalError(
 				`${name}'s address carries values of its own, which Scient Agent does not send to a sign-in page.`,
 			);
 		}
-		// Register the selected definition and source without contacting the server. Reauth makes the live probe.
-		manager.updateServerConfig(name, config, source);
+		// Register the selected definition without contacting the server. Reauth makes the live probe.
+		manager.updateServerConfig(name, config);
 		const found = await selectedServer(name, config, source, manager, cwd);
 		if (!found) {
 			throw new McpReauthRefusalError(`"${name}" is configured somewhere Scient Agent cannot sign in to it from.`);

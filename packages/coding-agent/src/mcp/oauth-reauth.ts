@@ -37,14 +37,7 @@ import {
 	MCPOAuthFlow,
 	type MCPStoredOAuthCredential,
 	mcpOAuthCredentialId,
-	// scient(SA-CODEX-PLUGINS): begin - server-bound sign-ins.
-	isMcpOAuthServerCredentialId,
-	mcpOAuthServerCredentialId,
-	// scient(SA-CODEX-PLUGINS): end
 } from "./oauth-flow";
-// scient(SA-CODEX-PLUGINS): begin - an imported sign-in a broker could not refresh is not offered.
-import { boundSignInNeedsLocalSecret } from "../scient/mcp-sign-in-pickup";
-// scient(SA-CODEX-PLUGINS): end
 import type { AuthStorage } from "../session/auth-storage";
 import type { MCPAuthChallenge, MCPAuthConfig, MCPServerConfig } from "./types";
 
@@ -336,10 +329,6 @@ export function matchingManagerServerConfig(
 	const managerConfig = manager?.getServerConfig(name);
 	if (!managerConfig || managerConfig.type !== selected.type) return undefined;
 	const urls = [expandEnvVarsDeep(selected.url), selected.url];
-	// scient(SA-CODEX-PLUGINS): begin - a server bound to its own sign-in matches only the entry holding that sign-in.
-	const boundIds = [selected.auth?.credentialId, managerConfig.auth?.credentialId];
-	if (boundIds.some(isMcpOAuthServerCredentialId) && boundIds[0] !== boundIds[1]) return undefined;
-	// scient(SA-CODEX-PLUGINS): end
 	return urls.includes(managerConfig.url) ? managerConfig : undefined;
 }
 
@@ -363,11 +352,7 @@ export async function reconnectMcpManagerServer(
 	if (!manager) return undefined;
 	const managerConfig = matchingManagerServerConfig(manager, name, selected);
 	if (!managerConfig) return undefined;
-	// scient(SA-CODEX-PLUGINS): begin - a server bound to its own sign-in keeps its auth block and headers:
-	// without them it would reconnect on another server's url-keyed sign-in.
-	const bound = isMcpOAuthServerCredentialId(managerConfig.auth?.credentialId);
-	const pending = manager.updateServerConfig(name, bound ? managerConfig : clearMcpClientAuthSurface(managerConfig));
-	// scient(SA-CODEX-PLUGINS): end
+	const pending = manager.updateServerConfig(name, clearMcpClientAuthSurface(managerConfig));
 	if (pending) await pending;
 	const connection = await manager.reconnectServer(name, { manual: true });
 	const state = manager.getConnectionStatus(name);
@@ -507,10 +492,6 @@ export interface McpOAuthFlowRunOptions extends McpOAuthFlowPresentation {
 	registrationUrl?: string;
 	issuerUrl?: string;
 	resource?: string;
-	// scient(SA-CODEX-PLUGINS): begin - store the sign-in under a server-bound id.
-	/** Where to store the credential, instead of the server URL's own row. */
-	credentialId?: string;
-	// scient(SA-CODEX-PLUGINS): end
 	stripSameOriginResource?: boolean;
 	callbackPort?: number;
 	callbackPath?: string;
@@ -595,9 +576,6 @@ export async function runMcpOAuthFlow(opts: McpOAuthFlowRunOptions): Promise<OAu
 				issuerUrl: opts.issuerUrl,
 				clientId: resolvedClientId,
 				clientSecret: resolvedClientSecret,
-				// scient(SA-CODEX-PLUGINS): begin - a server-bound sign-in follows no token-endpoint redirect.
-				rejectRedirects: isMcpOAuthServerCredentialId(opts.credentialId),
-				// scient(SA-CODEX-PLUGINS): end
 				scopes: opts.scopes || undefined,
 				prompt: opts.prompt,
 				redirectUri: opts.redirectUri,
@@ -634,13 +612,9 @@ export async function runMcpOAuthFlow(opts: McpOAuthFlowRunOptions): Promise<OAu
 		// Deterministic per-URL id: every profile resolves its own credential row
 		// under the same key, so shared project configs stay profile-isolated.
 		// Random fallback only for flows that never knew the server URL.
-		// scient(SA-CODEX-PLUGINS): begin - a server-bound sign-in keeps its own id.
-		const credentialId =
-			opts.credentialId ??
-			(opts.serverUrl
-				? mcpOAuthCredentialId(opts.serverUrl)
-				: `mcp_oauth_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`);
-		// scient(SA-CODEX-PLUGINS): end
+		const credentialId = opts.serverUrl
+			? mcpOAuthCredentialId(opts.serverUrl)
+			: `mcp_oauth_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
 
 		// Embed refresh material so the credential is self-contained: token
 		// refresh must work for configs that carry no auth block at all.
@@ -649,12 +623,7 @@ export async function runMcpOAuthFlow(opts: McpOAuthFlowRunOptions): Promise<OAu
 			...credentials,
 			tokenUrl: opts.tokenUrl,
 			clientId: flow.resolvedClientId?.trim() || resolvedClientId,
-			// scient(SA-CODEX-PLUGINS): begin - like Codex, a server-bound sign-in keeps no client secret: each
-			// refresh sends the one its definition configures then, never a retired one.
-			clientSecret: isMcpOAuthServerCredentialId(credentialId)
-				? undefined
-				: (flow.registeredClientSecret ?? resolvedClientSecret),
-			// scient(SA-CODEX-PLUGINS): end
+			clientSecret: flow.registeredClientSecret ?? resolvedClientSecret,
 			resource: flow.resource,
 			authorizationUrl: flow.authorizationUrl,
 			scope: flow.grantedScope,
@@ -801,34 +770,7 @@ export async function reauthorizeMcpServer(
 
 	const currentAuth = found.config.auth;
 	const baseConfig = stripMcpOAuthAuth(found.config);
-	// scient(SA-CODEX-PLUGINS): begin - a server bound to its own sign-in (an imported Codex plugin server)
-	// takes its values literally, as Codex does, and keeps its configured scope and resource below.
-	const bound = isMcpOAuthServerCredentialId(currentAuth?.credentialId);
-	// Only a discovered server holds its own sign-in, under the id its name and URL give.
-	if (
-		bound &&
-		!(
-			found.discovered &&
-			(found.config.type === "http" || found.config.type === "sse") &&
-			currentAuth?.credentialId === mcpOAuthServerCredentialId(name, found.config.url)
-		)
-	) {
-		throw new McpReauthRefusalError(`Server "${name}" names a sign-in that belongs to another server.`);
-	}
-	const runtimeBaseConfig = bound ? baseConfig : expandEnvVarsDeep(baseConfig);
-	// Codex never signs in with OAuth to a server that names its own token (`bearer_token_env_var`).
-	if (bound && currentAuth?.type !== "oauth") {
-		throw new McpReauthRefusalError(
-			`Server "${name}" signs in with its own token, so Codex does not sign in to it with OAuth.`,
-		);
-	}
-	// A broker refreshes without the definition, so it could not send the client secret every refresh needs.
-	if (bound && boundSignInNeedsLocalSecret(found.config, authStorage)) {
-		throw new McpReauthRefusalError(
-			`Server "${name}" needs its client secret at every refresh, which the shared sign-in service cannot supply, so it cannot be signed in to here.`,
-		);
-	}
-	// scient(SA-CODEX-PLUGINS): end
+	const runtimeBaseConfig = expandEnvVarsDeep(baseConfig);
 	// Resolve endpoints first: this fails fast for stdio transports and
 	// probes http/sse with { oauth: false }, so nothing destructive has
 	// happened yet if the server turns out not to need (or support) OAuth.
@@ -854,9 +796,7 @@ export async function reauthorizeMcpServer(
 	// `${...}` placeholders (the wizard writes the secret to auth.clientSecret).
 	// DCR secrets are embedded in the stored credential and never echoed back
 	// into config files.
-	// scient(SA-CODEX-PLUGINS): begin - literal for a server-bound sign-in.
-	const runtimeAuth = currentAuth ? (bound ? currentAuth : expandEnvVarsDeep(currentAuth)) : undefined;
-	// scient(SA-CODEX-PLUGINS): end
+	const runtimeAuth = currentAuth ? expandEnvVarsDeep(currentAuth) : undefined;
 	const configuredClientId = runtimeBaseConfig.oauth?.clientId?.trim() || undefined;
 	const configuredClientSecret = runtimeBaseConfig.oauth?.clientSecret;
 	const existingCredential = lookupMcpOAuthCredentialForServer(authStorage, currentAuth, serverUrl)?.credential;
@@ -872,9 +812,7 @@ export async function reauthorizeMcpServer(
 		storedClientId ??
 		(oauth.registrationUrl ? undefined : discoveredClientId) ??
 		"";
-	// scient(SA-CODEX-PLUGINS): begin - a server-bound sign-in takes its secret from the current definition only.
-	const storedClientSecret = !bound && storedClientId === flowClientId ? existingCredential?.clientSecret : undefined;
-	// scient(SA-CODEX-PLUGINS): end
+	const storedClientSecret = storedClientId === flowClientId ? existingCredential?.clientSecret : undefined;
 	const flowClientSecret =
 		(configuredClientId === flowClientId ? configuredClientSecret : undefined) ??
 		(persistedClientId === flowClientId ? runtimeAuth?.clientSecret : undefined) ??
@@ -889,26 +827,12 @@ export async function reauthorizeMcpServer(
 
 	if (!opts.silent) opts.onReauthorizing?.();
 
-	// scient(SA-CODEX-PLUGINS): begin - a server-bound sign-in asks for its configured resource first, as Codex
-	// passes `oauth_resource` to login, and its configured scopes even when empty or when discovery
-	// advertises others (the discovered authorization URL's own `scope` dropped).
-	const currentAuthResource = currentAuth?.resource
-		? bound
-			? currentAuth.resource
-			: expandEnvVarsDeep(currentAuth.resource)
-		: undefined;
-	const preferredResource = bound ? (currentAuthResource ?? oauth.resource) : (oauth.resource ?? currentAuthResource);
-	const oauthResource = preferredResource ?? ("url" in runtimeBaseConfig ? runtimeBaseConfig.url : undefined);
-	const oauthResourceIsFallback = preferredResource === undefined;
-	const configuredScope = bound ? runtimeBaseConfig.oauth?.scope : undefined;
-	// A URL that does not parse is left for the flow's own validation to report.
-	let authUrl = oauth.authorizationUrl;
-	if (configuredScope !== undefined && URL.canParse(authUrl)) {
-		const parsed = new URL(authUrl);
-		parsed.searchParams.delete("scope");
-		authUrl = parsed.toString();
-	}
-	// scient(SA-CODEX-PLUGINS): end
+	const currentAuthResource = currentAuth?.resource ? expandEnvVarsDeep(currentAuth.resource) : undefined;
+	const oauthResource =
+		oauth.resource ?? currentAuthResource ?? ("url" in runtimeBaseConfig ? runtimeBaseConfig.url : undefined);
+	const oauthResourceIsFallback = !oauth.resource && !currentAuthResource;
+	// An explicit `oauth.scope` is the user's exact request; discovered scopes
+	// only fill in when none is configured.
 	const baseScopes = runtimeBaseConfig.oauth?.scope?.trim() || oauth.scopes || "";
 	// Step-up (RFC 6750 §3.1): protected-resource metadata names only the
 	// baseline, so keep what the grant holds and add what the challenge asks for.
@@ -923,13 +847,11 @@ export async function reauthorizeMcpServer(
 				].join(" ");
 
 	const oauthResult = await runMcpOAuthFlow({
-		// scient(SA-CODEX-PLUGINS): begin - a server-bound sign-in asks for its configured scopes.
-		authUrl,
+		authUrl: oauth.authorizationUrl,
 		tokenUrl: oauth.tokenUrl,
 		clientId: flowClientId,
 		clientSecret: flowClientSecret,
-		scopes: configuredScope ?? scopes,
-		// scient(SA-CODEX-PLUGINS): end
+		scopes,
 		callbackPort: found.config.oauth?.callbackPort,
 		callbackPath: found.config.oauth?.callbackPath,
 		redirectUri: found.config.oauth?.redirectUri,
@@ -938,9 +860,6 @@ export async function reauthorizeMcpServer(
 		issuerUrl: oauth.issuerUrl,
 		serverUrl,
 		resource: oauthResource,
-		// scient(SA-CODEX-PLUGINS): begin - server-bound id.
-		credentialId: bound ? currentAuth?.credentialId : undefined,
-		// scient(SA-CODEX-PLUGINS): end
 		stripSameOriginResource: oauthResourceIsFallback,
 		authStorage,
 		signal: opts.signal,
@@ -979,12 +898,12 @@ export async function reauthorizeMcpServer(
 	// applies it now.
 	const hadClientBearerHeader = hasMcpAuthorizationHeader(found.config);
 	const urlKeyedId = serverUrl ? mcpOAuthCredentialId(serverUrl) : undefined;
-	// scient(SA-CODEX-PLUGINS): begin - a server-bound sign-in is found by its fixed id: nothing to write back,
-	// and the server keeps the auth block that names it.
+	// scient(SA-CODEX-PLUGINS): begin - Discovered plugin servers never write back into the user's mcp.json.
 	const shouldPersist =
-		!bound &&
+		found.discovered !== true &&
 		found.sessionOwned !== true &&
 		(currentAuth !== undefined || hadClientBearerHeader || oauthResult.credentialId !== urlKeyedId);
+	// scient(SA-CODEX-PLUGINS): end
 	const updatedConfig = shouldPersist
 		? // Strip the client-supplied auth surface (an `Authorization` header
 			// would both leak the bearer into the file and disable the url-keyed
@@ -999,10 +918,7 @@ export async function reauthorizeMcpServer(
 				resource: oauthResource,
 				stripSameOriginResource: oauthResourceIsFallback,
 			})
-		: bound
-			? found.config
-			: baseConfig;
-	// scient(SA-CODEX-PLUGINS): end
+		: baseConfig;
 	if (shouldPersist) {
 		await updateMCPServer(found.filePath, name, updatedConfig);
 	}

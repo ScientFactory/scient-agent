@@ -25,7 +25,6 @@ import type { LoadContext, LoadResult } from "../capability/types";
 import { classifyAgentPluginRoot, parseAgentPluginMcp } from "../discovery/agent-plugin-format";
 import { isContainedResolved, realpathIfExists, resolveContainedPath } from "../discovery/contained-path";
 import { compareSkillOrder, createSourceMeta } from "../discovery/helpers";
-import { mcpOAuthServerCredentialId } from "../mcp/oauth-flow";
 
 const PROVIDER_ID = "codex-plugins";
 const DISPLAY_NAME = "Codex Plugins";
@@ -1381,17 +1380,6 @@ async function loadMCPServers(ctx: LoadContext): Promise<LoadResult<MCPServer>> 
 			items.push({
 				name,
 				...config,
-				// Its own sign-in, never another server's at the same URL: Codex keys sign-ins by name and URL. A
-				// server that names its own token (`bearer_token_env_var`) is never signed in with OAuth there,
-				// so it is bound as a key, which no stored sign-in answers.
-				...(config.transport === "http" &&
-					config.url && {
-						auth: {
-							...config.auth,
-							type: server.bearer_token_env_var != null ? ("apikey" as const) : ("oauth" as const),
-							credentialId: mcpOAuthServerCredentialId(name, config.url),
-						},
-					}),
 				_source: createSourceMeta(PROVIDER_ID, sourcePath, "user", undefined, plugin.id),
 			});
 		}
