@@ -118,17 +118,33 @@
 		},
 		"SA-ROOT": {
 			"status": "active",
-			"contract": "State lives under Scient Agent's config root; a host-assigned root (SCIENT_AGENT_ROOT, from the launch environment only) is authoritative, also for user config, natives, global daemons, session owners, crash logs and .env files outside it; browser state follows the active root; a sign-in helper never takes over one Oh My Pi registered.",
+			"contract": "State lives under Scient Agent's config root; a host-assigned root (SCIENT_AGENT_ROOT, from the launch environment only) is authoritative, also for user config, natives, global daemons, session owners, crash logs and .env files outside it; browser state follows the active root; a sign-in helper never takes over one Oh My Pi registered. Tests never inherit a host's assignment: the root's and each package's bunfig.toml preload a file that clears the host-assigned SCIENT_AGENT_* variables, while the agent's shell children keep them.",
 			"owned": [
 				"packages/utils/src/scient/root.ts",
 				"packages/utils/test/scient/host-root.test.ts",
-				"packages/coding-agent/test/scient/user-config-root.test.ts"
+				"packages/coding-agent/test/scient/user-config-root.test.ts",
+				"scripts/scient/test-preload.ts",
+				"packages/agent/bunfig.toml",
+				"packages/ai/bunfig.toml",
+				"packages/browser-relay/bunfig.toml",
+				"packages/catalog/bunfig.toml",
+				"packages/coding-agent/bunfig.toml",
+				"packages/collab-web/bunfig.toml",
+				"packages/mnemopi/bunfig.toml",
+				"packages/natives/bunfig.toml",
+				"packages/snapcompact/bunfig.toml",
+				"packages/stats/bunfig.toml",
+				"packages/tui/bunfig.toml",
+				"packages/typescript-edit-benchmark/bunfig.toml",
+				"packages/utils/bunfig.toml"
 			],
 			"upstream": [
+				"bunfig.toml",
 				"crates/natives/src/crash_handler.rs",
 				"crates/natives/src/oauth_callback/darwin.rs",
 				"crates/natives/src/oauth_callback/linux.rs",
 				"packages/coding-agent/src/tools/browser/storage-state.ts",
+				"packages/metaharness/bunfig.toml",
 				"packages/utils/src/dirs.ts",
 				"packages/utils/src/env.ts"
 			],
