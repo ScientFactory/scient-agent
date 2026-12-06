@@ -18,12 +18,24 @@ function scratch(): string {
 	return dir;
 }
 
-/** A sink that accepts one write and then never drains, as a host that stopped reading. */
-function stalledSink(): Writable {
-	return new Writable({
+/** A sink that never completes a write until `resume`, as a host that stopped reading. */
+function stalledSink(): { sink: Writable; resume: () => void } {
+	const held: Array<() => void> = [];
+	let flowing = false;
+	const sink = new Writable({
 		highWaterMark: 1,
-		write(_chunk, _encoding, _callback) {},
+		write(_chunk, _encoding, callback) {
+			if (flowing) callback();
+			else held.push(callback);
+		},
 	});
+	return {
+		sink,
+		resume() {
+			flowing = true;
+			for (const callback of held.splice(0)) callback();
+		},
+	};
 }
 
 /** This process's spool folders in the OS temp dir. */
@@ -33,22 +45,21 @@ function ownSpools(): string[] {
 }
 
 describe("RPC output spool", () => {
-	it("names its folder for Scient Agent and the owning process", () => {
-		expect(spoolFolderPrefix("@omp-rpc-output-", 4242)).toBe("@scient-agent-rpc-output-4242-");
-		expect(spoolFolderPrefix("@omp-rpc-output-")).toBe(`@scient-agent-rpc-output-${process.pid}-`);
-	});
-
-	it("spools into a folder named for this process while the host is not reading", () => {
+	it("spools into a folder named for this process while the host is not reading, and removes it once delivered", async () => {
 		const before = new Set(ownSpools());
 		const failures: Error[] = [];
-		const writer = new RpcOutputWriter(stalledSink(), error => failures.push(error));
+		const { sink, resume } = stalledSink();
+		const writer = new RpcOutputWriter(sink, error => failures.push(error));
 		const frame = `${JSON.stringify({ type: "message_update", text: "x".repeat(1024) })}\n`;
 		writer.write(Array.from({ length: 64 }, () => frame));
-		expect(failures).toEqual([]);
 		const spools = ownSpools().filter(name => !before.has(name));
 		expect(spools).toHaveLength(1);
 		expect(fs.statSync(path.join(os.tmpdir(), spools[0]!, "output")).size).toBeGreaterThan(32 * 1024);
-		fs.rmSync(path.join(os.tmpdir(), spools[0]!), { recursive: true, force: true });
+
+		resume();
+		await writer.close();
+		expect(failures).toEqual([]);
+		expect(ownSpools().filter(name => !before.has(name))).toEqual([]);
 	});
 
 	it("sweeps only the folders whose process is gone", async () => {

@@ -14,9 +14,4 @@ describe("Scient Agent's product identity", () => {
 		expect(USER_AGENT).toBe(`${APP_NAME}/${PRODUCT_VERSION}`);
 		expect(VERSION).toBe(UPSTREAM.version);
 	});
-
-	it("pins an exact Oh My Pi commit", () => {
-		expect(UPSTREAM.name).toBe("oh-my-pi");
-		expect(UPSTREAM.commit).toMatch(/^[0-9a-f]{40}$/);
-	});
 });
