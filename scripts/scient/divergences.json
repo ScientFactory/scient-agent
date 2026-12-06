@@ -554,11 +554,13 @@
 		},
 		"SA-CONTEXT": {
 			"status": "active",
-			"contract": "When read is active, the command catalog shows each MCP server as one row, keyed by the id its extension sets (mcpServerId, such as a ChatGPT app id) or else its case-folded server name, which is all a shipped Desktop sends. Rows list at most 4,000 UTF-8 bytes of command names each and 8,000 overall, smallest rows first, so a large server mounted first never starves the rest; larger rows show a count. Servers mounted after the prompt is committed reach the mount notice as the same rows. Read-only help://services/<key> pages list live remote names, exact commands and summaries. Bash provides schema-derived --help and execution. Explicitly inlined help, tools without a server name and sessions without read retain upstream command discovery. Grouped command names and their wire aliases remain callable through eval without repeating in its advertised list. The computer manual loads at help://eval/computer or inline without read. Computer policy stays in the system prompt.",
+			"contract": "When read is active, the command catalog shows each MCP server as one row, keyed by the id its extension sets (mcpServerId, such as a ChatGPT app id) or else its case-folded server name, which is all a shipped Desktop sends. Rows list at most 4,000 UTF-8 bytes of command names each and 8,000 overall, smallest rows first, so a large server mounted first never starves the rest; larger rows show a count. Servers mounted after the prompt is committed reach the mount notice as the same rows. Read-only help://services/<key> pages list live remote names, exact commands and summaries. Bash provides schema-derived --help and execution. Explicitly inlined help, tools without a server name and sessions without read retain upstream command discovery. Grouped command names and their wire aliases remain callable through eval without repeating in its advertised list. When the system prompt's skill list passes 16,000 UTF-8 bytes, plugin and package skill sources collapse, largest first, until it fits, each to one row of its name, count and exact skill names, every skill still loadable through skill://; the person's own and project skills keep their descriptions, and prompt attribution follows the rendered rows. The computer manual loads at help://eval/computer or inline without read. Computer policy stays in the system prompt.",
 			"owned": [
 				"packages/coding-agent/src/scient/command-catalog.ts",
 				"packages/coding-agent/src/scient/command-catalog.md",
 				"packages/coding-agent/src/scient/command-service-row.md",
+				"packages/coding-agent/src/scient/skill-listing.ts",
+				"packages/coding-agent/test/scient/skill-listing.test.ts",
 				"packages/coding-agent/test/scient/command-catalog.test.ts",
 				"packages/coding-agent/test/scient/context-session.test.ts",
 				"packages/coding-agent/test/scient/eval-docs.test.ts"
@@ -569,11 +571,12 @@
 				"packages/coding-agent/src/session/session-tools.ts",
 				"packages/coding-agent/src/internal-urls/help-protocol.ts",
 				"packages/coding-agent/src/tools/computer.ts",
+				"packages/coding-agent/src/system-prompt.ts",
 				"packages/coding-agent/test/agent-session-tool-rebuild-skip.test.ts",
 				"packages/coding-agent/test/sdk-mcp-instructions.test.ts"
 			],
 			"verification": [
-				"bun test packages/coding-agent/test/scient/command-catalog.test.ts packages/coding-agent/test/scient/context-session.test.ts packages/coding-agent/test/scient/eval-docs.test.ts"
+				"bun test packages/coding-agent/test/scient/command-catalog.test.ts packages/coding-agent/test/scient/context-session.test.ts packages/coding-agent/test/scient/eval-docs.test.ts packages/coding-agent/test/scient/skill-listing.test.ts"
 			]
 		},
 		"SA-CODEX-PLUGINS": {
