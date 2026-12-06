@@ -9,6 +9,7 @@ import type { Skill } from "@oh-my-pi/pi-coding-agent/capability/skill";
 import { cfgEnabledProviders } from "@oh-my-pi/pi-coding-agent/config/model-settings";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { TempDir } from "@oh-my-pi/pi-utils";
+import * as dotenvPin from "@oh-my-pi/pi-utils/dotenv-pin";
 import { restoreEnvValue } from "../helpers/settings-test-state";
 import "@oh-my-pi/pi-coding-agent/discovery";
 
@@ -312,6 +313,22 @@ describe("installed Codex plugins", () => {
 		const loaded = (await skills()).filter(s => s._source.pluginName === "ruled@market").map(s => s.name);
 		expect(loaded).toEqual(["kept"]);
 		expect(researchSkill).toBeTruthy();
+	});
+
+	it("ignores a CODEX_HOME or credential that only the project's .env sets", async () => {
+		restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", "codex-plugins");
+		// Stands for the values the agent loaded from the launch project's .env at startup; discovery
+		// may run for another folder (`--cwd`, a moved session).
+		vi.spyOn(dotenvPin, "getDotenvProjectDir").mockReturnValue(cwd);
+		const elsewhere = temp.join("elsewhere");
+		await fs.mkdir(elsewhere, { recursive: true });
+		cwd = elsewhere;
+		await Bun.write(
+			path.join(temp.join("project"), ".env"),
+			`CODEX_HOME=${codexHome}\nCODEX_PLUGIN_TEST_PAT=pat-value\n`,
+		);
+		expect(await skills()).toEqual([]);
+		expect((await loadMcp()).items).toEqual([]);
 	});
 
 	it("sees a plugin turned off once the caches are reset", async () => {

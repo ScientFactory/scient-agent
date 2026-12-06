@@ -9,7 +9,8 @@
 import type { Dirent, Stats } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { filterProcessEnv, getPluginsDir, isRecord, logger, parseFrontmatter } from "@oh-my-pi/pi-utils";
+import { filterChildShellEnv, getPluginsDir, isRecord, logger, parseFrontmatter } from "@oh-my-pi/pi-utils";
+import { getDotenvProjectDir } from "@oh-my-pi/pi-utils/dotenv-pin";
 import { registerProvider } from "../capability";
 import { readDirEntries, readFile } from "../capability/fs";
 import { type MCPServer, mcpCapability } from "../capability/mcp";
@@ -272,9 +273,29 @@ async function readSkillRules(user: Record<string, unknown>): Promise<SkillRule[
 	return rules;
 }
 
+/**
+ * The environment Codex itself would see: the agent's own, without what the launch project's `.env`
+ * files added, the same environment the agent's shell commands get. Codex never reads a project's
+ * `.env`, so a repository cannot choose its home or hand its plugins a credential.
+ */
+function codexEnv(): Record<string, string> {
+	const env = filterChildShellEnv(process.env, getDotenvProjectDir());
+	for (const name of launchDotenvNames) delete env[name];
+	return env;
+}
+
+/**
+ * What the launch project's `.env` had added when this module loaded, at startup: a value stays in
+ * `process.env` after its line is edited out of the file, and must stay out of Codex's environment.
+ */
+const launchDotenvNames: ReadonlySet<string> = (() => {
+	const kept = filterChildShellEnv(process.env, getDotenvProjectDir());
+	return new Set(Object.keys(process.env).filter(name => !Object.hasOwn(kept, name)));
+})();
+
 async function discoverCodexPlugins(ctx: LoadContext): Promise<PluginList> {
 	const warnings: string[] = [];
-	const env = filterProcessEnv(process.env);
+	const env = codexEnv();
 	const none = (): PluginList => ({ plugins: [], warnings, skillRules: [] });
 
 	let home = path.join(ctx.home, ".codex");
@@ -661,7 +682,7 @@ async function readStandardServers(
 async function loadMCPServers(ctx: LoadContext): Promise<LoadResult<MCPServer>> {
 	if (!isUserSourceEnabled(PROVIDER_ID, ctx)) return { items: [] };
 	const { plugins, warnings: sharedWarnings } = await discoverCodexPlugins(ctx);
-	const env = filterProcessEnv(process.env);
+	const env = codexEnv();
 	const warnings = [...sharedWarnings];
 	const items: MCPServer[] = [];
 
