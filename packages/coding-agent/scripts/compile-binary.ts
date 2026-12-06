@@ -9,6 +9,9 @@ import { embeddedRelayExtensionFiles } from "./embed-relay-extension";
 import { createJsonParsePlugin } from "./json-parse-plugin";
 import { createLegacyPiVirtualModulePlugin } from "./legacy-pi-virtual-module";
 import { brandWindowsExecutable, type WindowsBranding } from "./windows-branding";
+// scient(SA-BRAND): begin - Scient Agent's release number for the Windows version resource.
+import { PRODUCT_VERSION } from "@oh-my-pi/pi-utils/scient/product";
+// scient(SA-BRAND): end
 
 // scient(SA-EXPORT): begin - read the viewer build-binary.ts generated.
 async function exportViewerSource(repoRoot: string): Promise<string> {
@@ -122,7 +125,15 @@ export async function compileCodingAgent(options: CodingAgentCompileOptions): Pr
 			throw new Error(`Coding-agent binary bundle failed:\n${output.logs.map(log => log.message).join("\n")}`);
 		}
 		if (options.target ? options.target.startsWith("bun-windows") : process.platform === "win32") {
-			await brandWindowsExecutable(output.outputs[0].path, OMP_WINDOWS_BRANDING);
+			// scient(SA-BRAND): begin - The Windows executable carries Scient Agent's symbol, publisher and release.
+			await brandWindowsExecutable(output.outputs[0].path, {
+				...OMP_WINDOWS_BRANDING,
+				icon: path.join(import.meta.dir, "..", "..", "utils", "src", "scient", "scient-agent-favicon.ico"),
+				publisher: "Scient",
+				version: PRODUCT_VERSION,
+				copyright: "Copyright (c) Scient",
+			});
+			// scient(SA-BRAND): end
 		}
 	} finally {
 		if (previousCodesignSetting === undefined) {
