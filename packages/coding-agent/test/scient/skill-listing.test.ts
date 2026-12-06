@@ -35,3 +35,22 @@ it("lists the largest plugins by name past the budget while the person's own ski
 	const sources = prompt.sources!.sources.filter(source => source.kind === "skills").map(source => source.label);
 	expect(sources).toEqual(["vercel@openai-curated (40 skills)", "lab-notes", ...figma.map(s => s.name)]);
 });
+
+it("never collapses a plugin whose summary row would be larger than its original line", async () => {
+	const own = Array.from({ length: 40 }, (_, i) => skill(`own-${i}`, "native"));
+	const tiny: Skill = {
+		...skill("ping", "codex-plugins", "very-long-plugin-name@openai-curated"),
+		description: "Check health.",
+	};
+	await using project = await TempDir.create("@scient-skill-listing-tiny-");
+	const prompt = await buildSystemPrompt({
+		cwd: project.path(),
+		contextFiles: [],
+		rules: [],
+		toolNames: ["read"],
+		skills: [...own, tiny],
+	});
+	const text = prompt.systemPrompt.join("\n");
+	expect(text).toContain("- ping: Check health.");
+	expect(text).not.toContain("very-long-plugin-name@openai-curated (1 skill)");
+});
