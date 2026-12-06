@@ -299,7 +299,7 @@
 		},
 		"SA-BRAND": {
 			"status": "active",
-			"contract": "Pages a person sees (the sign-in result page, the stats dashboard) carry Scient Agent's symbol and colors.",
+			"contract": "Pages a person sees (the sign-in result page, the stats dashboard) carry Scient Agent's symbol and colors. The compiled Windows executable carries Scient Agent's symbol as its icon, Scient as its publisher and copyright holder, and Scient Agent's release as its file and product version.",
 			"owned": [
 				"packages/utils/src/scient/brand.ts",
 				"packages/utils/src/scient/scient-agent-symbol.svg.txt",
@@ -309,6 +309,7 @@
 			],
 			"upstream": [
 				"packages/ai/src/registry/oauth/callback-server.ts",
+				"packages/coding-agent/scripts/compile-binary.ts",
 				"packages/stats/build.ts",
 				"packages/stats/src/client/app/Shell.tsx"
 			],
