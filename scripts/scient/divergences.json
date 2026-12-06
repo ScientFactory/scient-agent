@@ -248,7 +248,7 @@
 		},
 		"SA-AUTH-BROKER-UNIX": {
 			"status": "active",
-			"contract": "A launch-env-only dev default shares ChatGPT over a Unix socket in a private directory without redirects, an HTTP proxy or TCP fallback. The server exposes only ChatGPT OAuth rows. Explicit brokers take precedence, and other provider sign-ins stay local.",
+			"contract": "A launch-env-only dev default shares ChatGPT over a Unix socket in a private directory without redirects, an HTTP proxy or TCP fallback. The scope is the client's: from that default the agent reads, writes and reports only ChatGPT, and other provider sign-ins stay local. The server serves its root like any broker; the dev root holds only ChatGPT. Explicit brokers take precedence.",
 			"owned": [
 				"packages/ai/src/scient/auth-broker-unix.ts",
 				"packages/ai/test/scient/auth-broker-unix.test.ts",

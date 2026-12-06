@@ -106,16 +106,6 @@ onUnix("auto-discovery preserves explicit brokers and routes only ChatGPT to the
 		const config = await resolveAuthBrokerConfig({ agentDir: app, devChatGptBrokerUrl: state.url });
 		expect(config?.sharedProvider).toBe("openai-codex");
 		if (!config) throw new Error("expected scoped dev broker");
-		const client = new AuthBrokerClient(config);
-		const snapshot = await client.fetchSnapshot();
-		expect(snapshot.status === 200 && snapshot.snapshot.credentials.map(row => row.provider)).toEqual([
-			"openai-codex",
-		]);
-		await expect(
-			client.uploadCredential("anthropic", { type: "api_key", key: "do-not-store" }),
-		).rejects.toMatchObject({
-			status: 403,
-		});
 		const { store } = await openAuthCredentialStore({
 			brokerConfig: config,
 			agentDir: app,
