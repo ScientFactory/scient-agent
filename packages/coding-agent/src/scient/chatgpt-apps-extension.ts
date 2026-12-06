@@ -3,13 +3,14 @@
  * to a comma-separated list: `all` for every app the ChatGPT sign-in has connected, an app id to
  * name one, and `-<id>` to leave one out (an app the host already reaches another way). At
  * session start the agent lists the connected apps in the background and registers the chosen
- * ones' tools as discoverable tools when the list arrives; an app the account has not connected
- * is skipped. Without the variable, nothing changes.
+ * ones' tools as discoverable tools when the list arrives, or before the first prompt, which waits
+ * for it briefly; an app the account has not connected is skipped. Without the variable, nothing changes.
  */
 import { createHash } from "node:crypto";
 import type { AuthStorage } from "@oh-my-pi/pi-ai";
 import { logger } from "@oh-my-pi/pi-utils";
 import type { ExtensionAPI, ExtensionFactory } from "../extensibility/extensions";
+import { MCP_DISCOVERY_TURN_WAIT_MS } from "../session/agent-session";
 import { type ChatGptApp, ChatGptAppsClient, type ChatGptToolResult, chatGptAppConnectUrl } from "./chatgpt-apps";
 
 export interface ChatGptAppsPolicy {
@@ -110,13 +111,11 @@ function toolOutput(app: ChatGptApp, result: ChatGptToolResult) {
  * One listing per credential store and app set, shared by a session and its subagents. Another
  * store (another host's sessions in the same process) gets its own client and account.
  */
-const listingsByStore = new WeakMap<
-	AuthStorage,
-	Map<string, Promise<{ client: ChatGptAppsClient; apps: ChatGptApp[] }>>
->();
+type AppsListing = { client: ChatGptAppsClient; apps: ChatGptApp[] };
+const listingsByStore = new WeakMap<AuthStorage, Map<string, Promise<AppsListing>>>();
 
-function listing(storage: AuthStorage, policy: ChatGptAppsPolicy) {
-	const listings = listingsByStore.get(storage) ?? new Map();
+function listing(storage: AuthStorage, policy: ChatGptAppsPolicy): Promise<AppsListing> {
+	const listings = listingsByStore.get(storage) ?? new Map<string, Promise<AppsListing>>();
 	listingsByStore.set(storage, listings);
 	const key = JSON.stringify(policy);
 	let pending = listings.get(key);
@@ -168,23 +167,58 @@ function registerApps(pi: ExtensionAPI, client: ChatGptAppsClient, apps: readonl
 }
 
 /**
- * Returns at once, so the listing never delays the session's start, and registers the chosen
- * apps' tools when it arrives, through the late registration path the session already follows.
+ * Starts the listing at once, so it never delays the session's start, and registers the chosen apps'
+ * tools at the first of these:
+ * - in the factory, when the listing is already in (a subagent, a later session), so the tools are
+ *   part of the session's first tool set;
+ * - in the first prompt, which waits for the listing as long as a first turn waits for MCP servers.
+ *   Tools registered from its `input` handler are settled, system prompt included, before the turn
+ *   is built, so "check my Gmail" as the first message finds Gmail;
+ * - when the listing arrives while no prompt waits for it.
  * A session shut down by then gets nothing.
  */
 export function createChatGptAppsExtension(storage: AuthStorage, policy: ChatGptAppsPolicy): ExtensionFactory {
 	return pi => {
 		let closed = false;
+		let registered = false;
+		/** The first prompt's wait, which a prompt sent during it shares: sessions wait for the listing once. */
+		let firstPromptWait: Promise<void> | undefined;
+		let waiting = false;
 		pi.on("session_shutdown", () => {
 			closed = true;
 		});
-		void (async () => {
-			try {
-				const { client, apps } = await listing(storage, policy);
-				if (!closed) registerApps(pi, client, apps);
-			} catch (error) {
-				logger.warn("ChatGPT apps unavailable", { error: error instanceof Error ? error.message : String(error) });
-			}
-		})();
+		const shared = listing(storage, policy);
+		const register = (result: AppsListing | undefined) => {
+			if (registered || closed || !result) return;
+			registered = true;
+			registerApps(pi, result.client, result.apps);
+		};
+		if (Bun.peek.status(shared) === "fulfilled") {
+			register(Bun.peek(shared) as AppsListing);
+			return;
+		}
+		const listed = shared.catch(error => {
+			logger.warn("ChatGPT apps unavailable", { error: error instanceof Error ? error.message : String(error) });
+			return undefined;
+		});
+		// A listing slower than the first prompt's wait registers when it arrives, like a late MCP server.
+		void listed.then(result => {
+			if (!waiting) register(result);
+		});
+		pi.on("input", async () => {
+			if (registered || closed) return;
+			firstPromptWait ??= (async () => {
+				waiting = true;
+				try {
+					const timeout = Bun.sleep(MCP_DISCOVERY_TURN_WAIT_MS).then(() => undefined);
+					register(await Promise.race([listed, timeout]));
+				} finally {
+					waiting = false;
+				}
+				// The wait can end as the listing lands, after the listing's own callback skipped it.
+				if (!registered) void listed.then(register);
+			})();
+			await firstPromptWait;
+		});
 	};
 }

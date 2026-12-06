@@ -70,12 +70,20 @@ interface RegisteredTool {
 function startApps(factory: ExtensionFactory, count: number) {
 	const registered: RegisteredTool[] = [];
 	const shutdown: Array<() => void> = [];
+	const input: Array<() => Promise<unknown>> = [];
 	const tools = Promise.withResolvers<void>();
 	const returned = factory({
-		on: (event: string, handler: () => void) => event === "session_shutdown" && shutdown.push(handler),
+		on: (event: string, handler: () => Promise<unknown>) =>
+			(event === "session_shutdown" && shutdown.push(handler)) || (event === "input" && input.push(handler)),
 		registerTool: (tool: RegisteredTool) => registered.push(tool) === count && tools.resolve(),
 	} as never);
-	return { returned, registered, tools: tools.promise, shutdown: () => shutdown.forEach(handler => handler()) };
+	return {
+		returned,
+		registered,
+		tools: tools.promise,
+		shutdown: () => shutdown.forEach(handler => handler()),
+		prompt: () => Promise.all(input.map(handler => handler())),
+	};
 }
 
 describe("ChatGPT apps through the ChatGPT sign-in", () => {
@@ -193,6 +201,28 @@ describe("ChatGPT apps through the ChatGPT sign-in", () => {
 			const error = await registered[0]!.execute("call-1", {}, undefined).catch((e: Error) => e);
 			expect(String(error.message)).toContain(`connected again in ChatGPT`);
 			expect(String(error.message)).toContain(`https://chatgpt.com/apps/gmail/${GMAIL}`);
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	it("makes the first prompt wait for the listing and registers the tools before it goes on", async () => {
+		await signIn();
+		const listing = Promise.withResolvers<void>();
+		const { spy } = fakeServer({ listing: listing.promise });
+		try {
+			const policy = requestedChatGptApps({ SCIENT_AGENT_CHATGPT_APPS: GMAIL })!;
+			const session = startApps(createChatGptAppsExtension(authStorage, policy), 2);
+			const prompt = session.prompt();
+			setTimeout(() => listing.resolve(), 20);
+			await prompt;
+			expect(session.registered.map(t => t.name)).toEqual([
+				"chatgpt__gmail__search_emails",
+				"chatgpt__gmail__send_email",
+			]);
+			// A subagent opened once the listing is in has the tools from its start.
+			const subagent = startApps(createChatGptAppsExtension(authStorage, policy), 2);
+			expect(subagent.registered).toHaveLength(2);
 		} finally {
 			spy.mockRestore();
 		}
