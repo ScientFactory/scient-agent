@@ -33,7 +33,10 @@ function expiryOf(credential: OAuthCredential): number {
  * - Runs on local SQLite store open (never on a remote broker client; the broker migrates its own DB).
  * - Copies only when the target URL key does not already have an active credential.
  * - When multiple bound rows share `<profile>:<url>`, selects the one with the latest `expires`.
- * - Deletes all migrated bound rows so subsequent opens are a no-op.
+ * - Retires only the bound rows it could read. A row sealed under a vault key this build does not
+ *   hold (an unsigned build, another machine's key) reads as nothing, so it stays for a build that can
+ *   open it; retiring it would lose the person's only sign-in.
+ * - The target check and the copy run back to back with no await between them in this process.
  * - Confidential clients that did not store `clientSecret` on legacy bound rows will need one re-login
  *   when their access token expires; this migration preserves their current token until then.
  */
@@ -50,21 +53,22 @@ export async function migrateServerBoundMcpOAuthCredentials(store: SqliteAuthCre
 
 	try {
 		for (const [target, boundProviders] of boundByTarget) {
-			if (store.listAuthCredentials(target).length === 0) {
-				let best: OAuthCredential | undefined;
-				for (const provider of boundProviders) {
-					for (const row of store.listAuthCredentials(provider)) {
-						if (row.credential.type !== "oauth") continue;
-						if (!best || expiryOf(row.credential) > expiryOf(best)) {
-							best = row.credential;
-						}
-					}
-				}
-				if (best) {
-					await store.replaceAuthCredentials(target, [best]);
+			let best: OAuthCredential | undefined;
+			const readable: string[] = [];
+			for (const provider of boundProviders) {
+				const rows = store.listAuthCredentials(provider);
+				if (rows.length === 0) continue;
+				readable.push(provider);
+				for (const row of rows) {
+					if (row.credential.type !== "oauth") continue;
+					if (!best || expiryOf(row.credential) > expiryOf(best)) best = row.credential;
 				}
 			}
-			for (const provider of boundProviders) {
+			if (readable.length === 0) continue;
+			if (best && store.listAuthCredentials(target).length === 0) {
+				await store.replaceAuthCredentials(target, [best]);
+			}
+			for (const provider of readable) {
 				await store.deleteAuthCredentials(provider, "migrated to url-keyed mcp oauth");
 			}
 		}
