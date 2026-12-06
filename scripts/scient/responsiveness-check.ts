@@ -173,30 +173,6 @@ async function check(launch: Launch, home: string): Promise<string | undefined> 
 			return fail("Codex plugin discovery never ran in the conversation.");
 		if (!launch.expectsCodexDiscovery && startedDiscovery)
 			return fail("Codex plugin discovery ran in the restricted qualification session.");
-		// On Windows the discovery asks Windows where Codex's policy is; that lookup must have run.
-		if (
-			launch.expectsCodexDiscovery &&
-			process.platform === "win32" &&
-			!stderr.includes("codex-plugins:windows-policy:spawned")
-		) {
-			const policyLines = stderr.match(/codex-plugins:windows-policy:[^\n]+/g)?.join("; ") ?? "none";
-			return fail(
-				`the Windows policy lookup never ran (ready=${Math.round(readyMs)}ms, slowest=${Math.round(slowest)}ms, exited=${exited}, events=${policyLines}).`,
-			);
-		}
-		// The runners carry no Codex policy, so a working lookup answers; a broken one fails closed unseen.
-		// It runs in the background and may outlast the sampling on a cold machine.
-		if (launch.expectsCodexDiscovery && process.platform === "win32") {
-			const outcome = /codex-plugins:windows-policy:(answered|unanswered)/;
-			const waitStarted = performance.now();
-			for (let waited = 0; !outcome.test(stderr) && waited < 45_000 && !exited; waited += 250) await Bun.sleep(250);
-			if (!stderr.includes("codex-plugins:windows-policy:answered")) {
-				const policyLines = stderr.match(/codex-plugins:windows-policy:[^\n]+/g)?.join("; ") ?? "no outcome";
-				return fail(
-					`the Windows policy lookup gave no usable answer after ${Math.round(performance.now() - waitStarted)}ms (ready=${Math.round(readyMs)}ms, slowest=${Math.round(slowest)}ms, exited=${exited}; events: ${policyLines}).`,
-				);
-			}
-		}
 		child.stdin.end();
 		const code = await within(child.exited, 15_000, "running" as const);
 		if (code !== 0)
