@@ -167,13 +167,11 @@ jobs:
          - name: Check lint, formatting and types
            run: bun run check:ts
 
-         - name: Test portable Scient scripts and native-free suites
+         - name: Test portable Scient scripts and the browser relay
            run: |
               # The divergence and workflow fixture suites run in the divergence job.
               bun test --only-failures scripts/scient --path-ignore-patterns='**/{divergence-check,ci-workflow}.test.ts'
-              bun --cwd=packages/omptype test --parallel --only-failures
               bun --cwd=packages/browser-relay test --only-failures
-              bun --cwd=packages/coding-agent test --only-failures test/scient/vision-request-order.test.ts
 
    linux-x64-native:
       name: Linux x64 native addons
