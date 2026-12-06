@@ -28,7 +28,14 @@ const token = (access: string) => ({ type: "oauth" as const, access, refresh: "r
 
 /** The few manager members these helpers read; the rest of MCPManager is not involved. */
 function fakeManager(
-	servers: Record<string, { config: MCPServerConfig; source?: Partial<SourceMeta>; tools?: number }>,
+	servers: Record<
+		string,
+		{
+			config: MCPServerConfig;
+			source?: Partial<SourceMeta>;
+			tools?: number | Array<{ _meta?: Record<string, unknown> }>;
+		}
+	>,
 	reconnect: (name: string) => Promise<void> = async () => {},
 ) {
 	const connected = new Set<string>();
@@ -38,8 +45,11 @@ function fakeManager(
 		getConnectionStatus: (name: string) => (connected.has(name) ? "connected" : "disconnected"),
 		getServerConfig: (name: string) => servers[name]?.config,
 		getSource: (name: string) => servers[name]?.source,
-		getConnection: (name: string) =>
-			servers[name]?.tools ? { tools: Array.from({ length: servers[name]?.tools ?? 0 }) } : undefined,
+		getConnection: (name: string) => {
+			const tools = servers[name]?.tools;
+			if (!tools) return undefined;
+			return { tools: Array.isArray(tools) ? tools : Array.from({ length: tools }) };
+		},
 		reconnectServer: async (name: string) => {
 			reconnects.push(name);
 			await reconnect(name);
@@ -96,10 +106,20 @@ describe("scient-agent mcp list", () => {
 		expect(lines[1]).toMatchObject({ status: "failed", error: "The server answered HTTP 500." });
 	});
 
-	it("reports a connected server's tool count and a server still starting as pending", () => {
-		const { manager } = fakeManager({ ok: { config: httpServer(), tools: 3 }, slow: { config: httpServer() } });
+	it("reports a connected server's model-visible tool count and a server still starting as pending", () => {
+		const { manager } = fakeManager({
+			ok: {
+				config: httpServer(),
+				tools: [
+					{},
+					{ _meta: { ui: { visibility: ["model", "app"] } } },
+					{ _meta: { ui: { visibility: ["app"] } } },
+				],
+			},
+			slow: { config: httpServer() },
+		});
 		const loaded = loadResult(["ok"], {});
-		expect(serverStatusLine(manager, "ok", loaded)).toMatchObject({ status: "connected", toolCount: 3 });
+		expect(serverStatusLine(manager, "ok", loaded)).toMatchObject({ status: "connected", toolCount: 2 });
 		expect(serverStatusLine(manager, "slow", loaded).status).toBe("pending");
 	});
 });
