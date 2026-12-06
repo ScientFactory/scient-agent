@@ -5,6 +5,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { $ } from "bun";
+import { EXPECTED_NATIVE_JOBS } from "./release-version";
 
 interface Step {
 	id?: string;
@@ -350,5 +351,6 @@ describe("native addon cache", () => {
 			"packages/natives/native/*.node",
 			"packages/natives/native/index.d.ts",
 		]);
+		expect(1 + ci.platforms.strategy.matrix.include.length).toBe(EXPECTED_NATIVE_JOBS);
 	}, 20000);
 });
