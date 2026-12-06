@@ -7,6 +7,7 @@ import {
 	registeredExtensionToolNames,
 	requestedChatGptApps,
 } from "../../src/scient/chatgpt-apps-extension";
+import type { ExtensionFactory } from "../../src/extensibility/extensions";
 import { AuthStorage } from "../../src/session/auth-storage";
 
 const GMAIL = "connector_2128aebfecb84f64a069897515042a44";
@@ -30,7 +31,7 @@ const CATALOG = [
 ];
 
 /** A ChatGPT apps server: event-stream answers, one session id, and the calls it received. */
-function fakeServer(options: { expireSessionOnce?: boolean; call?: unknown } = {}) {
+function fakeServer(options: { expireSessionOnce?: boolean; call?: unknown; listing?: Promise<void> } = {}) {
 	const requests: Array<{ method: string; session: string | null; headers: Headers; params: unknown }> = [];
 	let sessions = 0;
 	let expire = options.expireSessionOnce === true;
@@ -52,10 +53,30 @@ function fakeServer(options: { expireSessionOnce?: boolean; call?: unknown } = {
 			expire = false;
 			return new Response("Session not found", { status: 404 });
 		}
+		if (body.method === "tools/list") await options.listing;
 		const result = body.method === "tools/list" ? { tools: CATALOG } : (options.call ?? { content: [] });
 		return Response.json({ jsonrpc: "2.0", id: body.id, result });
 	}) as typeof fetch);
 	return { spy, requests };
+}
+
+interface RegisteredTool {
+	name: string;
+	description: string;
+	execute: Function;
+	mcpReadOnlyHint?: boolean;
+}
+
+/** Runs the apps factory as a session does; `tools` settles once `count` tools have registered. */
+function startApps(factory: ExtensionFactory, count: number) {
+	const registered: RegisteredTool[] = [];
+	const shutdown: Array<() => void> = [];
+	const tools = Promise.withResolvers<void>();
+	const returned = factory({
+		on: (event: string, handler: () => void) => event === "session_shutdown" && shutdown.push(handler),
+		registerTool: (tool: RegisteredTool) => registered.push(tool) === count && tools.resolve(),
+	} as never);
+	return { returned, registered, tools: tools.promise, shutdown: () => shutdown.forEach(handler => handler()) };
 }
 
 describe("ChatGPT apps through the ChatGPT sign-in", () => {
@@ -146,13 +167,10 @@ describe("ChatGPT apps through the ChatGPT sign-in", () => {
 		const { spy, requests } = fakeServer({
 			call: { content: [], structuredContent: { emails: [{ subject: "Lab meeting" }] } },
 		});
-		const registered: Array<{ name: string; description: string; execute: Function; mcpReadOnlyHint?: boolean }> = [];
 		try {
 			const policy = requestedChatGptApps({ SCIENT_AGENT_CHATGPT_APPS: `all,-${DRIVE}` })!;
-			await createChatGptAppsExtension(
-				authStorage,
-				policy,
-			)({ registerTool: (t: never) => registered.push(t) } as never);
+			const { registered, tools } = startApps(createChatGptAppsExtension(authStorage, policy), 2);
+			await tools;
 			expect(registered.map(t => t.name)).toEqual(["gmail__search_emails", "gmail__send_email"]);
 			expect(registered[0]?.description).toStartWith("Gmail, through the person's ChatGPT account:");
 			expect(registered[0]?.mcpReadOnlyHint).toBe(true);
@@ -169,13 +187,10 @@ describe("ChatGPT apps through the ChatGPT sign-in", () => {
 		const { spy } = fakeServer({
 			call: { content: [], isError: true, _meta: { connector_auth_failure: { is_auth_failure: true } } },
 		});
-		const registered: Array<{ execute: Function }> = [];
 		try {
 			const policy = requestedChatGptApps({ SCIENT_AGENT_CHATGPT_APPS: GMAIL })!;
-			await createChatGptAppsExtension(
-				authStorage,
-				policy,
-			)({ registerTool: (t: never) => registered.push(t) } as never);
+			const { registered, tools } = startApps(createChatGptAppsExtension(authStorage, policy), 2);
+			await tools;
 			const error = await registered[0]!.execute("call-1", {}, undefined).catch((e: Error) => e);
 			expect(String(error.message)).toContain(`connected again in ChatGPT`);
 			expect(String(error.message)).toContain(`https://chatgpt.com/apps/gmail/${GMAIL}`);
@@ -187,17 +202,45 @@ describe("ChatGPT apps through the ChatGPT sign-in", () => {
 	it("keeps an existing connector's name and calls the ChatGPT fallback with its original remote name", async () => {
 		await signIn();
 		const { spy, requests } = fakeServer();
-		const registered: Array<{ name: string; execute: Function }> = [];
 		try {
 			const preferred = registeredExtensionToolNames([{ tools: new Map([["gmail__search_emails", {}]]) }]);
-			await createChatGptAppsExtension(
-				authStorage,
-				requestedChatGptApps({ SCIENT_AGENT_CHATGPT_APPS: GMAIL })!,
-				() => preferred,
-			)({ registerTool: (definition: never) => registered.push(definition) } as never);
+			const { registered, tools } = startApps(
+				createChatGptAppsExtension(
+					authStorage,
+					requestedChatGptApps({ SCIENT_AGENT_CHATGPT_APPS: GMAIL })!,
+					() => preferred,
+				),
+				2,
+			);
+			await tools;
 			expect(registered.map(entry => entry.name)).toEqual(["chatgpt__gmail__search_emails", "gmail__send_email"]);
 			await registered[0]!.execute("fallback", { query: "lab" }, undefined);
 			expect(requests.at(-1)?.params).toEqual({ name: "gmail.search_emails", arguments: { query: "lab" } });
+		} finally {
+			spy.mockRestore();
+		}
+	});
+
+	it("starts at once, names tools when the listing arrives, and leaves a closed session alone", async () => {
+		await signIn();
+		const listing = Promise.withResolvers<void>();
+		const { spy } = fakeServer({ listing: listing.promise });
+		try {
+			const policy = requestedChatGptApps({ SCIENT_AGENT_CHATGPT_APPS: GMAIL })!;
+			const closed = startApps(createChatGptAppsExtension(authStorage, policy), 2);
+			expect(closed.returned).toBeUndefined();
+			closed.shutdown();
+			const connectors = new Set<string>();
+			const open = startApps(
+				createChatGptAppsExtension(authStorage, policy, () => connectors),
+				2,
+			);
+			// A connector that registers while the listing is on its way keeps its name.
+			connectors.add("gmail__search_emails");
+			listing.resolve();
+			await open.tools;
+			expect(open.registered.map(t => t.name)).toEqual(["chatgpt__gmail__search_emails", "gmail__send_email"]);
+			expect(closed.registered).toEqual([]);
 		} finally {
 			spy.mockRestore();
 		}
