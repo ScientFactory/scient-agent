@@ -236,7 +236,7 @@ describe("the job log", () => {
 describe("the retry of failed chunks", () => {
 	// Shaped as `ci-test-ts.ts <mode>` prints a failed quiet run.
 	const COMMAND = "bun test --only-failures a.test.ts b.test.ts --parallel=2 --timeout=120000";
-	const report = (exit: number, tests: string[], footer = " 1 failed") =>
+	const report = (exit: number, tests: string[], footer = " 1 chunks passed\n 1 failed", detail: string[] = []) =>
 		[
 			"✓ packages/utils [3.1s]",
 			"✗ packages/coding-agent (UI/TUI bucket; chunk 2/9) [20.0s] — a.test.ts > x",
@@ -246,6 +246,7 @@ describe("the retry of failed chunks", () => {
 			"",
 			...tests.map(test => `  ✗ ${test}`),
 			"error: expect(received).toBe(expected)",
+			...detail,
 			"(fail) x [5.00ms]",
 			"",
 			footer,
@@ -264,6 +265,24 @@ describe("the retry of failed chunks", () => {
 		});
 	});
 
+	it("ignores `$` commands and `N failed` lines printed inside a failing test's output", () => {
+		const output = report(1, ["a.test.ts > s > x"], " 1 chunks passed\n 1 failed", [
+			"  $ echo not-the-test-command",
+			"  2 failed",
+			"  ✗ b.test.ts > s > y",
+		]);
+		expect(retryPlan(output)).toEqual({
+			retries: [
+				{
+					label: "packages/coding-agent (UI/TUI bucket; chunk 2/9)",
+					cwd: "packages/coding-agent",
+					argv: ["bun", "test", "--only-failures", "a.test.ts", "b.test.ts", "--parallel=2", "--timeout=120000"],
+					files: ["a.test.ts", "b.test.ts"],
+				},
+			],
+		});
+	});
+
 	it("retries nothing that crashed, names no file, or the report does not account for", () => {
 		expect(retryPlan(report(139, ["a.test.ts > x"]))).toEqual({
 			problem: "packages/coding-agent (UI/TUI bucket; chunk 2/9): exited 139, not with failed tests",
@@ -271,7 +290,7 @@ describe("the retry of failed chunks", () => {
 		expect(retryPlan(report(1, []))).toEqual({
 			problem: "packages/coding-agent (UI/TUI bucket; chunk 2/9): the report names no command or failing test file",
 		});
-		expect(retryPlan(report(1, ["a.test.ts > x"], " 2 failed"))).toEqual({
+		expect(retryPlan(report(1, ["a.test.ts > x"], " 1 chunks passed\n 2 failed"))).toEqual({
 			problem: "the report names 1 failed chunks, not 2",
 		});
 		const projectTool = report(1, ["tui.test.ts > x"]).replaceAll(
