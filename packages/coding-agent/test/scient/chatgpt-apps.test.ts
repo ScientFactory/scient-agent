@@ -4,7 +4,6 @@ import {
 	chatGptToolName,
 	chosenByPolicy,
 	createChatGptAppsExtension,
-	registeredExtensionToolNames,
 	requestedChatGptApps,
 } from "../../src/scient/chatgpt-apps-extension";
 import type { ExtensionFactory } from "../../src/extensibility/extensions";
@@ -171,7 +170,7 @@ describe("ChatGPT apps through the ChatGPT sign-in", () => {
 			const policy = requestedChatGptApps({ SCIENT_AGENT_CHATGPT_APPS: `all,-${DRIVE}` })!;
 			const { registered, tools } = startApps(createChatGptAppsExtension(authStorage, policy), 2);
 			await tools;
-			expect(registered.map(t => t.name)).toEqual(["gmail__search_emails", "gmail__send_email"]);
+			expect(registered.map(t => t.name)).toEqual(["chatgpt__gmail__search_emails", "chatgpt__gmail__send_email"]);
 			expect(registered[0]?.description).toStartWith("Gmail, through the person's ChatGPT account:");
 			expect(registered[0]?.mcpReadOnlyHint).toBe(true);
 			const output = await registered[0]!.execute("call-1", { query: "lab" }, undefined);
@@ -199,29 +198,7 @@ describe("ChatGPT apps through the ChatGPT sign-in", () => {
 		}
 	});
 
-	it("keeps an existing connector's name and calls the ChatGPT fallback with its original remote name", async () => {
-		await signIn();
-		const { spy, requests } = fakeServer();
-		try {
-			const preferred = registeredExtensionToolNames([{ tools: new Map([["gmail__search_emails", {}]]) }]);
-			const { registered, tools } = startApps(
-				createChatGptAppsExtension(
-					authStorage,
-					requestedChatGptApps({ SCIENT_AGENT_CHATGPT_APPS: GMAIL })!,
-					() => preferred,
-				),
-				2,
-			);
-			await tools;
-			expect(registered.map(entry => entry.name)).toEqual(["chatgpt__gmail__search_emails", "gmail__send_email"]);
-			await registered[0]!.execute("fallback", { query: "lab" }, undefined);
-			expect(requests.at(-1)?.params).toEqual({ name: "gmail.search_emails", arguments: { query: "lab" } });
-		} finally {
-			spy.mockRestore();
-		}
-	});
-
-	it("starts at once, names tools when the listing arrives, and leaves a closed session alone", async () => {
+	it("starts at once, registers tools when the listing arrives, and leaves a closed session alone", async () => {
 		await signIn();
 		const listing = Promise.withResolvers<void>();
 		const { spy } = fakeServer({ listing: listing.promise });
@@ -230,16 +207,13 @@ describe("ChatGPT apps through the ChatGPT sign-in", () => {
 			const closed = startApps(createChatGptAppsExtension(authStorage, policy), 2);
 			expect(closed.returned).toBeUndefined();
 			closed.shutdown();
-			const connectors = new Set<string>();
-			const open = startApps(
-				createChatGptAppsExtension(authStorage, policy, () => connectors),
-				2,
-			);
-			// A connector that registers while the listing is on its way keeps its name.
-			connectors.add("gmail__search_emails");
+			const open = startApps(createChatGptAppsExtension(authStorage, policy), 2);
 			listing.resolve();
 			await open.tools;
-			expect(open.registered.map(t => t.name)).toEqual(["chatgpt__gmail__search_emails", "gmail__send_email"]);
+			expect(open.registered.map(t => t.name)).toEqual([
+				"chatgpt__gmail__search_emails",
+				"chatgpt__gmail__send_email",
+			]);
 			expect(closed.registered).toEqual([]);
 		} finally {
 			spy.mockRestore();
@@ -260,13 +234,13 @@ describe("the host's choice of apps", () => {
 		expect(chosenByPolicy(named, GMAIL)).toBe(false);
 	});
 
-	it("names tools by app and keeps long names within 64 characters", () => {
+	it("names tools chatgpt__<app>__<tool>, apart from any host connector, within 64 characters", () => {
 		const app = { id: GMAIL, name: "Gmail", tools: [] };
-		expect(chatGptToolName(app, "gmail.search_emails")).toBe("gmail__search_emails");
-		expect(chatGptToolName({ ...app, name: "Google Drive" }, "fetch")).toBe("google_drive__fetch");
+		expect(chatGptToolName(app, "gmail.search_emails")).toBe("chatgpt__gmail__search_emails");
+		expect(chatGptToolName({ ...app, name: "Google Drive" }, "fetch")).toBe("chatgpt__google_drive__fetch");
 		const long = chatGptToolName(app, `gmail.${"x".repeat(80)}`);
 		expect(long.length).toBe(64);
-		expect(long).toMatch(/^gmail__x+_[0-9a-f]{8}$/);
+		expect(long).toMatch(/^chatgpt__gmail__x+_[0-9a-f]{8}$/);
 	});
 
 	it("builds ChatGPT's connect page and reads event-stream answers", () => {

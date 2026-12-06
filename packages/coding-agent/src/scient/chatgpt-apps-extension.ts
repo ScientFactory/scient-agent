@@ -39,14 +39,17 @@ export function chosenByPolicy(policy: ChatGptAppsPolicy, id: string): boolean {
 	return !policy.exclude.includes(id) && (policy.all || policy.include.includes(id));
 }
 
-/** The tool's model-facing name: `gmail.search_emails` becomes `gmail__search_emails`. */
+/**
+ * The tool's model-facing name: `gmail.search_emails` becomes `chatgpt__gmail__search_emails`. The
+ * `chatgpt__` prefix keeps it apart from a host connector for the same service, whichever registers
+ * first, so a call never goes through the other account.
+ */
 export function chatGptToolName(app: ChatGptApp, remoteName: string): string {
 	const dot = remoteName.indexOf(".");
 	const prefix = dot > 0 ? remoteName.slice(0, dot) : app.name;
 	const rest = dot > 0 ? remoteName.slice(dot + 1) : remoteName;
 	const clean = (value: string) => value.replace(/[^A-Za-z0-9_-]/g, "_");
-	let name = `${clean(prefix).toLowerCase()}__${clean(rest)}`;
-	if (!/^[A-Za-z_]/.test(name)) name = `_${name}`;
+	const name = `chatgpt__${clean(prefix).toLowerCase()}__${clean(rest)}`;
 	if (name.length <= 64) return name;
 	const digest = createHash("sha256").update(`${app.id}\0${remoteName}`).digest("hex").slice(0, 8);
 	return `${name.slice(0, 55)}_${digest}`;
@@ -132,26 +135,7 @@ function listing(storage: AuthStorage, policy: ChatGptAppsPolicy) {
 	return pending;
 }
 
-/** Existing extensions, including Scient's connector bridge, keep their canonical tool names. */
-export function registeredExtensionToolNames(
-	extensions: readonly { tools: ReadonlyMap<string, unknown> }[],
-): Set<string> {
-	return new Set(extensions.flatMap(extension => [...extension.tools.keys()]));
-}
-
-function alternateToolName(app: ChatGptApp, remoteName: string): string {
-	const name = `chatgpt__${chatGptToolName(app, remoteName)}`;
-	if (name.length <= 64) return name;
-	const digest = createHash("sha256").update(`${app.id}\0${remoteName}`).digest("hex").slice(0, 8);
-	return `${name.slice(0, 55)}_${digest}`;
-}
-
-function registerApps(
-	pi: ExtensionAPI,
-	client: ChatGptAppsClient,
-	apps: readonly ChatGptApp[],
-	preferred: ReadonlySet<string>,
-): void {
+function registerApps(pi: ExtensionAPI, client: ChatGptAppsClient, apps: readonly ChatGptApp[]): void {
 	const taken = new Set<string>();
 	for (const app of apps) {
 		// The app's catalog row, keyed by its id so a connector of the same name keeps its own; tool proxies carry these extra fields through.
@@ -160,9 +144,8 @@ function registerApps(
 			mcpServerDescription: app.description ?? `${app.name}, through the person's ChatGPT account`,
 		};
 		for (const tool of app.tools) {
-			const canonical = chatGptToolName(app, tool.name);
-			const name = preferred.has(canonical) ? alternateToolName(app, tool.name) : canonical;
-			if (taken.has(name) || preferred.has(name)) continue;
+			const name = chatGptToolName(app, tool.name);
+			if (taken.has(name)) continue;
 			taken.add(name);
 			pi.registerTool({
 				name,
@@ -187,15 +170,9 @@ function registerApps(
 /**
  * Returns at once, so the listing never delays the session's start, and registers the chosen
  * apps' tools when it arrives, through the late registration path the session already follows.
- * Tool names are checked against the other extensions' tools at that moment, so a connector
- * that registered while the listing was on its way keeps its canonical name. A session shut
- * down by then gets nothing.
+ * A session shut down by then gets nothing.
  */
-export function createChatGptAppsExtension(
-	storage: AuthStorage,
-	policy: ChatGptAppsPolicy,
-	preferredToolNames: () => ReadonlySet<string> = () => new Set(),
-): ExtensionFactory {
+export function createChatGptAppsExtension(storage: AuthStorage, policy: ChatGptAppsPolicy): ExtensionFactory {
 	return pi => {
 		let closed = false;
 		pi.on("session_shutdown", () => {
@@ -204,7 +181,7 @@ export function createChatGptAppsExtension(
 		void (async () => {
 			try {
 				const { client, apps } = await listing(storage, policy);
-				if (!closed) registerApps(pi, client, apps, preferredToolNames());
+				if (!closed) registerApps(pi, client, apps);
 			} catch (error) {
 				logger.warn("ChatGPT apps unavailable", { error: error instanceof Error ? error.message : String(error) });
 			}
