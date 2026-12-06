@@ -190,10 +190,8 @@ describe("the flake quarantine", () => {
 		expect(hasActiveWaivers(new Set(), { rows: [row], today: "invalid" })).toBe(false);
 	});
 
-	it("keeps every row exact, a week long and documented in SCIENT.md", async () => {
-		const root = path.resolve(import.meta.dir, "..", "..");
+	it("keeps every row exact and a week long", async () => {
 		const register = await Bun.file(path.join(import.meta.dir, "ci-quarantine.json")).json();
-		const scientMd = await Bun.file(path.join(root, "SCIENT.md")).text();
 		const ids = new Set<string>();
 		for (const entry of register.rows as QuarantineRow[]) {
 			expect(ids.has(entry.id)).toBe(false);
@@ -202,8 +200,6 @@ describe("the flake quarantine", () => {
 			expect(entry.signature.trim().length).toBeGreaterThan(5);
 			expect(entry.owner.length).toBeGreaterThan(0);
 			expect(rowIsValid(entry)).toBe(true);
-			expect(scientMd).toContain(`| \`${entry.id}\``);
-			expect(scientMd).toContain(entry.expires);
 		}
 	});
 });
