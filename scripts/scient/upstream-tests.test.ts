@@ -1,6 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import * as path from "node:path";
-import { hasActiveWaivers, JobLog, judge, type Quarantine, type QuarantineRow, rowIsValid } from "./upstream-tests";
+import {
+	hasActiveWaivers,
+	JobLog,
+	judge,
+	type Quarantine,
+	type QuarantineRow,
+	retryPlan,
+	rowIsValid,
+} from "./upstream-tests";
 
 // Shaped as `scripts/ci-test-ts.ts <mode> --full` prints a failed run, with
 // Bun 1.4's own output inside each chunk.
@@ -222,5 +230,56 @@ describe("the job log", () => {
 		expect(lines[1]).toStartWith("(pass) recovers > opaque trailer: overflow=uuu");
 		expect(lines[1]).toEndWith("more characters)");
 		expect(lines[1].length).toBeLessThan(5_000);
+	});
+});
+
+describe("the retry of failed chunks", () => {
+	// Shaped as `ci-test-ts.ts <mode>` prints a failed quiet run.
+	const COMMAND = "bun test --only-failures a.test.ts b.test.ts --parallel=2 --timeout=120000";
+	const report = (exit: number, tests: string[], footer = " 1 failed") =>
+		[
+			"✓ packages/utils [3.1s]",
+			"✗ packages/coding-agent (UI/TUI bucket; chunk 2/9) [20.0s] — a.test.ts > x",
+			"",
+			`✗ packages/coding-agent (UI/TUI bucket; chunk 2/9) (exit ${exit})`,
+			`$ ${COMMAND}`,
+			"",
+			...tests.map(test => `  ✗ ${test}`),
+			"error: expect(received).toBe(expected)",
+			"(fail) x [5.00ms]",
+			"",
+			footer,
+		].join("\n");
+
+	it("runs the chunk's own command again, every file included", () => {
+		expect(retryPlan(report(1, ["a.test.ts > s > x", "a.test.ts > s > y"]))).toEqual({
+			retries: [
+				{
+					label: "packages/coding-agent (UI/TUI bucket; chunk 2/9)",
+					cwd: "packages/coding-agent",
+					argv: ["bun", "test", "--only-failures", "a.test.ts", "b.test.ts", "--parallel=2", "--timeout=120000"],
+					files: ["a.test.ts"],
+				},
+			],
+		});
+	});
+
+	it("retries nothing that crashed, names no file, or the report does not account for", () => {
+		expect(retryPlan(report(139, ["a.test.ts > x"]))).toEqual({
+			problem: "packages/coding-agent (UI/TUI bucket; chunk 2/9): exited 139, not with failed tests",
+		});
+		expect(retryPlan(report(1, []))).toEqual({
+			problem: "packages/coding-agent (UI/TUI bucket; chunk 2/9): the report names no command or failing test file",
+		});
+		expect(retryPlan(report(1, ["a.test.ts > x"], " 2 failed"))).toEqual({
+			problem: "the report names 1 failed chunks, not 2",
+		});
+		const projectTool = report(1, ["tui.test.ts > x"]).replaceAll(
+			"packages/coding-agent (UI/TUI bucket; chunk 2/9)",
+			".omp/tests (project-local TUI debug tool)",
+		);
+		expect(retryPlan(projectTool)).toEqual({
+			problem: ".omp/tests (project-local TUI debug tool): the report does not say which folder it ran in",
+		});
 	});
 });
