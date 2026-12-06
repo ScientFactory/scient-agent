@@ -416,9 +416,9 @@ For `bash.patterns`, `bashInterceptor.patterns`, and `toolInterceptor.rules`, a 
 
 <!-- scient(SA-DISCOVERY): begin - Scient hosts may still opt into supported foreign home sources. -->
 
-Foreign home sources require explicit opt-in. Native and `.agents` roots and supported project sources are read normally.
+Claude Code's and Codex's installed plugins (`claude-plugins`, `codex-plugins`) load only on explicit opt-in through `enabledProviders`; `claude` includes `claude-plugins`, and `*`/`all` include both.
 
-A host can add sources with the launch variable `SCIENT_AGENT_ENABLE_SOURCES`, for example `claude-plugins,codex`. Provider ids separated by commas or whitespace are unioned with the effective `enabledProviders`; empty or malformed entries are ignored. The same opt-in semantics apply (`claude` includes `claude-plugins`, and `*`/`all` includes all foreign user sources), and `disabledProviders` still wins. These additions are not settings: settings reads, the settings UI, and source enable/disable writes do not copy them into the user's config. Removing an opt-in from settings does not remove a host addition; use `disabledProviders` to block it. This avoids replacing the user's array with a host config overlay.
+A host can add them with the launch variable `SCIENT_AGENT_ENABLE_SOURCES`, for example `claude-plugins,codex-plugins`. Ids separated by commas or whitespace are unioned with `enabledProviders` for discovery; other entries are ignored, and `disabledProviders` still wins. These additions are not settings and are never copied into the user's config. Removing an opt-in from settings does not remove a host addition; use `disabledProviders` to block it.
 <!-- scient(SA-DISCOVERY): end -->
 
 `disabledProviders` is a single shared id namespace that gates two different subsystems, before any credential check:

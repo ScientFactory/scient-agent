@@ -10,7 +10,7 @@ import type { Dirent, Stats } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { filterProcessEnv, getPluginsDir, isRecord, logger, parseFrontmatter } from "@oh-my-pi/pi-utils";
-import { isUserSourceEnabled, registerProvider } from "../capability";
+import { registerProvider } from "../capability";
 import { cacheStats, readDirEntries, readFile } from "../capability/fs";
 import { type MCPServer, mcpCapability } from "../capability/mcp";
 import { type Skill, type SkillFrontmatter, skillCapability } from "../capability/skill";
@@ -18,6 +18,7 @@ import type { LoadContext, LoadResult } from "../capability/types";
 import { classifyAgentPluginRoot, parseAgentPluginMcp } from "../discovery/agent-plugin-format";
 import { isContainedResolved, realpathIfExists, resolveContainedPath } from "../discovery/contained-path";
 import { compareSkillOrder, createSourceMeta } from "../discovery/helpers";
+import { isUserSourceEnabled } from "./discovery-sources";
 
 const PROVIDER_ID = "codex-plugins";
 const DISPLAY_NAME = "Codex Plugins";

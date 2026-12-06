@@ -140,9 +140,10 @@
 		},
 		"SA-DISCOVERY": {
 			"status": "active",
-			"contract": "A host can add foreign user discovery sources with SCIENT_AGENT_ENABLE_SOURCES, unioned with enabledProviders only for discovery; disabledProviders wins and settings reads and writes never acquire the environment additions. Claude and Codex plugin registries remain live opt-ins. Oh My Pi 19.4.0 migrates other legacy foreign home-directory config and retains project-local discovery for Claude Code, Codex and OpenCode. SA-ROOT’s dotenv protections apply.",
+			"contract": "Claude Code and Codex installed plugins (claude-plugins, codex-plugins) are opt-in sources. scient/discovery-sources.ts enables one from enabledProviders or the host's SCIENT_AGENT_ENABLE_SOURCES, unioned for discovery only and never written to settings; *, all and claude (for claude-plugins) apply, disabledProviders wins, and a load that names the source or includes disabled items sees it. scient/claude-plugin-registry.ts adds Claude Code's registry to the shared plugin roots through one hook, honouring Claude Code's enabledPlugins and project-bound installs; Scient's own registries keep their plugin ids. Oh My Pi 19.4.0 migrates other legacy foreign home-directory config and retains project-local discovery for Claude Code, Codex and OpenCode. SA-ROOT’s dotenv protections apply.",
 			"owned": [
 				"packages/coding-agent/src/scient/discovery-sources.ts",
+				"packages/coding-agent/src/scient/claude-plugin-registry.ts",
 				"packages/coding-agent/test/scient/discovery-sources.test.ts"
 			],
 			"upstream": [
@@ -581,7 +582,6 @@
 			"upstream": [
 				"packages/ai/src/auth/sqlite-credential-store.ts",
 				"packages/coding-agent/CHANGELOG.md",
-				"packages/coding-agent/src/capability/index.ts",
 				"packages/coding-agent/src/cli-commands.ts",
 				"packages/coding-agent/src/discovery/index.ts",
 				"packages/coding-agent/src/mcp/manager.ts",

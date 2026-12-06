@@ -25,10 +25,6 @@ import type {
 
 import { cfgDisabledExtensions } from "../extensibility/settings";
 import { cfgDisabledProviders } from "../config/model-settings";
-// scient(SA-DISCOVERY): begin - Keep the host opt-in and saved opt-ins.
-import { cfgEnabledProviders } from "../config/model-settings";
-import { withHostEnabledSources } from "../scient/discovery-sources";
-// scient(SA-DISCOVERY): end
 
 // =============================================================================
 // Registry State
@@ -53,27 +49,6 @@ function providerSet(ids: readonly string[]): ReadonlySet<string> {
 let unboundDisabledProviders = emptyProviderSet;
 /** `disabledProviders` as a set, memoized per settings instance. */
 const cfgDisabledProviderSet = cfgDisabledProviders.map(providerSet);
-// scient(SA-DISCOVERY): begin - Preserve explicitly configured foreign sources.
-let unboundEnabledProviders = emptyProviderSet;
-const cfgEnabledProviderSet = cfgEnabledProviders.map(providerSet);
-
-/** Foreign tools whose user-level (~/...) configs are opt-in */
-const FOREIGN_USER_PROVIDERS: Record<string, true> = {
-	cursor: true,
-	codex: true,
-	claude: true,
-	"claude-plugins": true,
-	// scient(SA-DISCOVERY): end
-	// scient(SA-CODEX-PLUGINS): begin - Installed Codex plugins are opt-in like Claude's.
-	"codex-plugins": true,
-	// scient(SA-CODEX-PLUGINS): end
-	// scient(SA-DISCOVERY): begin - Other legacy foreign source IDs remain opt-in.
-	gemini: true,
-	opencode: true,
-	windsurf: true,
-	github: true,
-};
-// scient(SA-DISCOVERY): end
 
 /** Outstanding {@link initializeWithSettings} holds, oldest first; the newest one is bound. */
 const settingsHolds: { settings: Settings }[] = [];
@@ -90,9 +65,6 @@ export interface ProviderSwitches {
 	readonly bound: Settings | null;
 	/** Switches in effect while nothing is bound. */
 	readonly unboundDisabled: readonly string[];
-	// scient(SA-DISCOVERY): begin - Preserve explicitly configured foreign sources.
-	readonly unboundEnabled: readonly string[];
-	// scient(SA-DISCOVERY): end
 }
 
 /** Current binding and unbound switches, for handing to a worker thread. */
@@ -100,9 +72,6 @@ export function providerSwitches(): ProviderSwitches {
 	return {
 		bound: boundSettings() ?? null,
 		unboundDisabled: [...unboundDisabledProviders],
-		// scient(SA-DISCOVERY): begin - Preserve explicitly configured foreign sources.
-		unboundEnabled: [...unboundEnabledProviders],
-		// scient(SA-DISCOVERY): end
 	};
 }
 
@@ -121,9 +90,6 @@ export function onProviderSwitchesChange(listener: () => void): () => void {
 export function installProviderSwitches(switches: ProviderSwitches): void {
 	inheritedBoundSettings = switches.bound ?? undefined;
 	unboundDisabledProviders = providerSet(switches.unboundDisabled);
-	// scient(SA-DISCOVERY): begin - Preserve explicitly configured foreign sources.
-	unboundEnabledProviders = providerSet(switches.unboundEnabled);
-	// scient(SA-DISCOVERY): end
 }
 
 function notifySwitchListeners(): void {
@@ -150,13 +116,6 @@ function disabledProviders(): ReadonlySet<string> {
 	const settings = boundSettings();
 	return settings ? cfgDisabledProviderSet.get(settings) : unboundDisabledProviders;
 }
-// scient(SA-DISCOVERY): begin - Preserve explicitly configured foreign sources.
-/** Explicitly enabled provider IDs in effect: the bound settings' live value, else the unbound set. */
-function enabledProviders(): ReadonlySet<string> {
-	const settings = boundSettings();
-	return settings ? cfgEnabledProviderSet.get(settings) : unboundEnabledProviders;
-}
-// scient(SA-DISCOVERY): end
 
 // =============================================================================
 // Registration API
@@ -417,7 +376,7 @@ export async function loadCapability<T>(
 	const repoRoot = await findRepoRoot(cwd);
 	const ctx: LoadContext = { cwd, home, repoRoot };
 	if (options.agentDir !== undefined) ctx.agentDir = options.agentDir;
-	// scient(SA-DISCOVERY): begin - Preserve explicitly configured foreign sources.
+	// scient(SA-DISCOVERY): begin - A load that names a plugin source, or includes disabled items, sees it.
 	if (options.providers) ctx.explicitProviders = new Set(options.providers);
 	if (options.includeDisabled) ctx.includeOptOutUserSources = true;
 	// scient(SA-DISCOVERY): end
@@ -431,42 +390,6 @@ export async function loadCapability<T>(
 // Provider Enable/Disable API
 // =============================================================================
 
-// scient(SA-DISCOVERY): begin - Foreign home discovery remains opt-in.
-/** Whether `providerId` is a foreign tool whose `~/` config is opt-in. */
-export function isForeignUserProvider(providerId: string): boolean {
-	return FOREIGN_USER_PROVIDERS[providerId] === true;
-}
-
-/**
- * Check whether a user-level (~/...) config source is enabled.
- * Native (.scient-agent) and .agents directories are enabled by default.
- * Foreign tool directories (~/.cursor, ~/.codex, ~/.claude, etc.) are opt-in
- * via `enabledProviders`. Project-level (cwd) config is unaffected; see
- * {@link isProviderEnabled} for the whole-provider switch.
- */
-export function isUserSourceEnabled(source: string, ctx?: LoadContext): boolean {
-	const id = source.replace(/^\./, "");
-	if (disabledProviders().has(id)) return false;
-	if (FOREIGN_USER_PROVIDERS[id] !== true) return true;
-	if (ctx?.explicitProviders?.has(id) || ctx?.includeOptOutUserSources) return true;
-	const enabled = withHostEnabledSources(enabledProviders());
-	if (enabled.has(id) || enabled.has("*") || enabled.has("all")) return true;
-	if (id === "claude-plugins" && enabled.has("claude")) return true;
-	if (id === "claude" && process.env.CLAUDE_CONFIG_DIR?.trim()) return true;
-	return false;
-}
-
-/** Opt a foreign provider's `~/` config in. */
-export function enableUserSource(providerId: string): void {
-	setEnabledProviders([...enabledProviders(), providerId]);
-}
-
-/** Opt a foreign provider's `~/` config out (project config keeps loading). */
-export function disableUserSource(providerId: string): void {
-	setEnabledProviders([...enabledProviders()].filter(id => id !== providerId));
-}
-
-// scient(SA-DISCOVERY): end
 /**
  * Bind the capability system to `activeSettings`: provider switches are read live
  * from its `disabledProviders` (settings UI, `set()` from any
@@ -528,27 +451,6 @@ export function setDisabledProviders(providerIds: string[]): void {
 	unboundDisabledProviders = providerSet(providerIds);
 	notifySwitchListeners();
 }
-// scient(SA-DISCOVERY): begin - Preserve explicitly configured foreign sources.
-/**
- * Get list of all explicitly enabled provider IDs.
- */
-export function getEnabledProviders(): string[] {
-	return Array.from(enabledProviders());
-}
-
-/**
- * Set enabled providers from a list (replaces current set), persisting to the bound settings.
- */
-export function setEnabledProviders(providerIds: string[]): void {
-	const settings = boundSettings();
-	if (settings) {
-		cfgEnabledProviders.set(settings, [...new Set(providerIds)]);
-		return;
-	}
-	unboundEnabledProviders = providerSet(providerIds);
-	notifySwitchListeners();
-}
-// scient(SA-DISCOVERY): end
 
 // =============================================================================
 // Introspection API
@@ -663,9 +565,6 @@ export function resetCapabilityForTests(): void {
 	settingsHolds.length = 0;
 	inheritedBoundSettings = undefined;
 	unboundDisabledProviders = emptyProviderSet;
-	// scient(SA-DISCOVERY): begin - Preserve explicitly configured foreign sources.
-	unboundEnabledProviders = emptyProviderSet;
-	// scient(SA-DISCOVERY): end
 	notifySwitchListeners();
 	clearFsCache();
 }
