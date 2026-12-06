@@ -1,11 +1,11 @@
 import { Database } from "bun:sqlite";
-import { afterEach, describe, expect, it, vi } from "bun:test";
+import { afterEach, describe, expect, it } from "bun:test";
 import { AuthStorage, SqliteAuthCredentialStore } from "@oh-my-pi/pi-ai";
 import type { SourceMeta } from "@oh-my-pi/pi-coding-agent/capability/types";
 import { type MCPLoadResult, MCPManager } from "@oh-my-pi/pi-coding-agent/mcp/manager";
 import { MCP_PROTOCOL_VERSION } from "@oh-my-pi/pi-coding-agent/mcp/protocol";
-import { mcpOAuthServerCredentialId } from "@oh-my-pi/pi-coding-agent/mcp/oauth-flow";
-import { McpReauthRefusalError, reauthorizeMcpServer } from "@oh-my-pi/pi-coding-agent/mcp/oauth-reauth";
+import { mcpOAuthCredentialId } from "@oh-my-pi/pi-coding-agent/mcp/oauth-flow";
+import { McpReauthRefusalError } from "@oh-my-pi/pi-coding-agent/mcp/oauth-reauth";
 import type { JsonRpcRequest, MCPServerConfig } from "@oh-my-pi/pi-coding-agent/mcp/types";
 import * as path from "node:path";
 import { TempDir } from "@oh-my-pi/pi-utils";
@@ -22,10 +22,8 @@ const URL_A = "https://mcp.example.test/mcp";
 const NAME = "tools@market:api";
 const LEAKED = "sk-live-SECRET";
 const CHALLENGE = `HTTP 401: Unauthorized {"echo":"Bearer ${LEAKED}"} [WWW-Authenticate: Bearer resource_metadata="https://mcp.example.test/.well-known/oauth-protected-resource"]`;
-const bound = (
-	auth: MCPServerConfig["auth"] = { type: "oauth", credentialId: mcpOAuthServerCredentialId(NAME, URL_A) },
-	extra: Partial<MCPServerConfig> = {},
-) => ({ type: "http", url: URL_A, auth, ...extra }) as MCPServerConfig;
+const httpServer = (auth?: MCPServerConfig["auth"], extra: Partial<MCPServerConfig> = {}) =>
+	({ type: "http", url: URL_A, ...(auth !== undefined && { auth }), ...extra }) as MCPServerConfig;
 const token = (access: string) => ({ type: "oauth" as const, access, refresh: "r", expires: Date.now() + 3_600_000 });
 
 /** The few manager members these helpers read; the rest of MCPManager is not involved. */
@@ -67,8 +65,8 @@ const loadResult = (connected: string[], errors: Record<string, string>): MCPLoa
 describe("scient-agent mcp list", () => {
 	it("reports a server refusing an anonymous call as needing sign-in, and whether a browser sign-in serves it", () => {
 		const { manager } = fakeManager({
-			[NAME]: { config: bound(), source: { level: "user", pluginName: "tools@market" } },
-			"own-token": { config: bound({ type: "bearer" } as unknown as MCPServerConfig["auth"]) },
+			[NAME]: { config: httpServer(), source: { level: "user", pluginName: "tools@market" } },
+			"own-token": { config: httpServer({ type: "bearer" } as unknown as MCPServerConfig["auth"]) },
 			header: { config: { type: "http", url: URL_A, headers: { Authorization: "Bearer x" } } },
 			keyed: { config: { type: "http", url: `${URL_A}?key=${LEAKED}` } as MCPServerConfig },
 		});
@@ -88,7 +86,7 @@ describe("scient-agent mcp list", () => {
 	});
 
 	it("never prints what a server sent back, which can echo a token", () => {
-		const { manager } = fakeManager({ [NAME]: { config: bound() }, down: { config: bound() } });
+		const { manager } = fakeManager({ [NAME]: { config: httpServer() }, down: { config: httpServer() } });
 		const loaded = loadResult([], {
 			[NAME]: CHALLENGE,
 			down: `HTTP 500: Internal Server Error {"authorization":"Bearer ${LEAKED}"}`,
@@ -99,7 +97,7 @@ describe("scient-agent mcp list", () => {
 	});
 
 	it("reports a connected server's tool count and a server still starting as pending", () => {
-		const { manager } = fakeManager({ ok: { config: bound(), tools: 3 }, slow: { config: bound() } });
+		const { manager } = fakeManager({ ok: { config: httpServer(), tools: 3 }, slow: { config: httpServer() } });
 		const loaded = loadResult(["ok"], {});
 		expect(serverStatusLine(manager, "ok", loaded)).toMatchObject({ status: "connected", toolCount: 3 });
 		expect(serverStatusLine(manager, "slow", loaded).status).toBe("pending");
@@ -117,23 +115,6 @@ describe("scient-agent mcp login", () => {
 		const refusal = new McpReauthRefusalError(`use https://remote.example.test/mcp?token=${LEAKED} instead`);
 		expect(loginFailureMessage(NAME, false, refusal)).not.toContain(LEAKED);
 	});
-
-	it("does not offer an imported sign-in a broker could not refresh", async () => {
-		// A broker-held store: refresh happens without the server's definition, so without its secret.
-		const authStorage = { credentials: { heldByBroker: true } } as unknown as AuthStorage;
-		const config = bound(undefined, {
-			oauth: { clientId: "id", clientSecret: "secret" },
-		} as Partial<MCPServerConfig>);
-		const fetchSpy = vi.spyOn(globalThis, "fetch");
-		try {
-			await expect(
-				reauthorizeMcpServer(NAME, { filePath: "", scope: "user", config, discovered: true }, { authStorage }),
-			).rejects.toBeInstanceOf(McpReauthRefusalError);
-			expect(fetchSpy).not.toHaveBeenCalled();
-		} finally {
-			fetchSpy.mockRestore();
-		}
-	});
 });
 
 describe("a conversation picking up a sign-in made elsewhere", () => {
@@ -149,7 +130,7 @@ describe("a conversation picking up a sign-in made elsewhere", () => {
 
 	it("connects a server once its sign-in appears, and retries only when that sign-in changes", async () => {
 		const auth = storage();
-		const { manager, reconnects, disconnect } = fakeManager({ [NAME]: { config: bound() } });
+		const { manager, reconnects, disconnect } = fakeManager({ [NAME]: { config: httpServer() } });
 		let refreshed = 0;
 		const pickup = new McpSignInPickup(manager, auth, async () => void refreshed++);
 		pickup.seed();
@@ -157,7 +138,7 @@ describe("a conversation picking up a sign-in made elsewhere", () => {
 		await pickup.beforePrompt();
 		expect(reconnects).toEqual([]);
 
-		await auth.credentials.set(mcpOAuthServerCredentialId(NAME, URL_A), token("first"));
+		await auth.credentials.set(mcpOAuthCredentialId(URL_A), token("first"));
 		await pickup.beforePrompt();
 		expect(reconnects).toEqual([NAME]);
 		expect(refreshed).toBe(1);
@@ -167,7 +148,7 @@ describe("a conversation picking up a sign-in made elsewhere", () => {
 		await pickup.beforePrompt();
 		expect(reconnects).toEqual([NAME]);
 
-		await auth.credentials.set(mcpOAuthServerCredentialId(NAME, URL_A), token("second"));
+		await auth.credentials.set(mcpOAuthCredentialId(URL_A), token("second"));
 		await pickup.beforePrompt();
 		expect(reconnects).toEqual([NAME, NAME]);
 	});
@@ -226,8 +207,8 @@ describe("a conversation picking up a sign-in made elsewhere", () => {
 			},
 		});
 		const url = http.url.href;
-		const id = mcpOAuthServerCredentialId(NAME, url);
-		const configs = { [NAME]: bound({ type: "oauth", credentialId: id }, { url }) };
+		const id = mcpOAuthCredentialId(url);
+		const configs = { [NAME]: httpServer(undefined, { url }) };
 		const sources = {
 			[NAME]: {
 				provider: "codex-plugins",
@@ -302,8 +283,8 @@ describe("a conversation picking up a sign-in made elsewhere", () => {
 
 	it("does not retry the sign-in the session started with", async () => {
 		const auth = storage();
-		await auth.credentials.set(mcpOAuthServerCredentialId(NAME, URL_A), token("startup"));
-		const { manager, reconnects } = fakeManager({ [NAME]: { config: bound() } });
+		await auth.credentials.set(mcpOAuthCredentialId(URL_A), token("startup"));
+		const { manager, reconnects } = fakeManager({ [NAME]: { config: httpServer() } });
 		const pickup = new McpSignInPickup(manager, auth, async () => {});
 		pickup.seed();
 		await pickup.beforePrompt();
@@ -313,11 +294,11 @@ describe("a conversation picking up a sign-in made elsewhere", () => {
 	it("holds a prompt only briefly while a reconnect is slow, and finishes it in the background", async () => {
 		const auth = storage();
 		const gate = Promise.withResolvers<void>();
-		const { manager, reconnects } = fakeManager({ [NAME]: { config: bound() } }, () => gate.promise);
+		const { manager, reconnects } = fakeManager({ [NAME]: { config: httpServer() } }, () => gate.promise);
 		let refreshed = 0;
 		const pickup = new McpSignInPickup(manager, auth, async () => void refreshed++);
 		pickup.seed();
-		await auth.credentials.set(mcpOAuthServerCredentialId(NAME, URL_A), token("new"));
+		await auth.credentials.set(mcpOAuthCredentialId(URL_A), token("new"));
 
 		await pickup.beforePrompt(10);
 		expect(reconnects).toEqual([NAME]);
@@ -336,11 +317,11 @@ describe("a conversation picking up a sign-in made elsewhere", () => {
 	it("lets a prompt that arrives during the sign-in re-read wait for the reconnect that read starts", async () => {
 		const auth = storage();
 		const gate = Promise.withResolvers<void>();
-		const { manager, reconnects } = fakeManager({ [NAME]: { config: bound() } }, () => gate.promise);
+		const { manager, reconnects } = fakeManager({ [NAME]: { config: httpServer() } }, () => gate.promise);
 		let refreshed = 0;
 		const pickup = new McpSignInPickup(manager, auth, async () => void refreshed++);
 		pickup.seed();
-		await auth.credentials.set(mcpOAuthServerCredentialId(NAME, URL_A), token("new"));
+		await auth.credentials.set(mcpOAuthCredentialId(URL_A), token("new"));
 
 		const first = pickup.beforePrompt(1_000);
 		const second = pickup.beforePrompt(1_000);
@@ -358,9 +339,9 @@ describe("a conversation picking up a sign-in made elsewhere", () => {
 		const stalled = Promise.withResolvers<void>();
 		const { manager, reconnects } = fakeManager(
 			{
-				[NAME]: { config: bound() },
+				[NAME]: { config: httpServer() },
 				[OTHER]: {
-					config: bound({ type: "oauth", credentialId: mcpOAuthServerCredentialId(OTHER, URL_B) }, {
+					config: httpServer(undefined, {
 						url: URL_B,
 					} as Partial<MCPServerConfig>),
 				},
@@ -370,8 +351,8 @@ describe("a conversation picking up a sign-in made elsewhere", () => {
 		let refreshed = 0;
 		const pickup = new McpSignInPickup(manager, auth, async () => void refreshed++);
 		pickup.seed();
-		await auth.credentials.set(mcpOAuthServerCredentialId(NAME, URL_A), token("a"));
-		await auth.credentials.set(mcpOAuthServerCredentialId(OTHER, URL_B), token("b"));
+		await auth.credentials.set(mcpOAuthCredentialId(URL_A), token("a"));
+		await auth.credentials.set(mcpOAuthCredentialId(URL_B), token("b"));
 
 		await pickup.beforePrompt(150);
 		expect(reconnects.toSorted()).toEqual([NAME, OTHER].toSorted());
@@ -381,9 +362,11 @@ describe("a conversation picking up a sign-in made elsewhere", () => {
 
 	it("never reconnects a server a browser sign-in does not serve", async () => {
 		const auth = storage();
-		await auth.credentials.set(mcpOAuthServerCredentialId(NAME, URL_A), token("t"));
+		await auth.credentials.set(mcpOAuthCredentialId(URL_A), token("t"));
 		const { manager, reconnects } = fakeManager({
-			header: { config: bound(undefined, { headers: { Authorization: "Bearer x" } } as Partial<MCPServerConfig>) },
+			header: {
+				config: httpServer(undefined, { headers: { Authorization: "Bearer x" } } as Partial<MCPServerConfig>),
+			},
 			local: { config: { type: "stdio", command: "server" } as MCPServerConfig },
 		});
 		await new McpSignInPickup(manager, auth, async () => {}).beforePrompt();

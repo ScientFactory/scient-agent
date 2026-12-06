@@ -12,9 +12,8 @@ import { loadCapability } from "../discovery";
 import { readMCPConfigFile } from "./config-writer";
 import { builtinDropFor, type MCPDroppedServer, type MCPTransformContext } from "./transforms";
 import type { MCPConfigFile, MCPServerConfig } from "./types";
-// scient(SA-CODEX-PLUGINS): begin - local hosting and server-bound sign-ins for imported servers.
+// scient(SA-CODEX-PLUGINS): begin - local hosting for imported servers.
 import { codexPluginServer } from "../scient/codex-plugin-host";
-import { trustedMcpAuth } from "./oauth-flow";
 // scient(SA-CODEX-PLUGINS): end
 
 /** Options for loading MCP configs */
@@ -91,8 +90,8 @@ function convertToLegacyConfig(server: MCPServer): MCPServerConfig {
 		timeout: server.timeout,
 		requestIdFormat: server.requestIdFormat,
 		instructions: server.instructions,
-		// scient(SA-CODEX-PLUGINS): begin - the selected source determines local hosting and which sign-in the server may use.
-		auth: trustedMcpAuth(server.name, server.auth, server.url, server._source.provider),
+		auth: server.auth,
+		// scient(SA-CODEX-PLUGINS): begin - local hosting for imported servers.
 		...(server._source.provider === "codex-plugins" && { [codexPluginServer]: true }),
 		// scient(SA-CODEX-PLUGINS): end
 		oauth: server.oauth,

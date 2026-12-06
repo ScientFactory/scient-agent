@@ -47,14 +47,8 @@ import {
 	refreshStoredManagedMcpOAuthCredential,
 } from "./oauth-credentials";
 import type { MCPStoredOAuthCredential } from "./oauth-flow";
-// scient(SA-CODEX-PLUGINS): begin - bind OAuth to the definition and source selected together.
+// scient(SA-CODEX-PLUGINS): begin - Validate retained MCP links against live catalogs during sign-in pickup.
 import { withMcpCatalogPolicy } from "../scient/mcp-sign-in-pickup";
-import {
-	refreshForMcpDefinition,
-	setMcpDefinitionSource,
-	sourceForMcpUpdate,
-	withTrustedMcpAuth,
-} from "../scient/mcp-server-credential";
 // scient(SA-CODEX-PLUGINS): end
 import type { McpConnectionStatusEvent } from "./startup-events";
 import { resolveMCPStartupTimeoutMs } from "./timeout";
@@ -1098,16 +1092,17 @@ export class MCPManager implements MCPManagerApi {
 		// Prepare connection tasks
 		const connectionTasks: ConnectionTask[] = [];
 
-		// scient(SA-CODEX-PLUGINS): begin - only the supplied source may bind this definition to a server's sign-in.
-		for (const [name, declared] of Object.entries(configs)) {
-			const source = sources[name];
-			const config = withTrustedMcpAuth(name, declared, source?.provider);
-			// scient(SA-CODEX-PLUGINS): end
+		for (const [name, config] of Object.entries(configs)) {
 			this.#startupServers.add(name);
 			// Connecting a server by name (`/mcp enable`) ends its built-in drop.
 			this.#builtinDrops.delete(name);
-			// scient(SA-CODEX-PLUGINS): begin - record the source below only if this definition is selected.
-			// scient(SA-CODEX-PLUGINS): end
+			if (sources[name]) {
+				this.#sources.set(name, sources[name]);
+				const existing = this.#connections.get(name);
+				if (existing) {
+					existing._source = sources[name];
+				}
+			}
 
 			// Skip if already connected
 			if (this.#connections.has(name)) {
@@ -1127,11 +1122,6 @@ export class MCPManager implements MCPManagerApi {
 
 			// Validate config
 			const validationErrors = validateServerConfig(name, config);
-			// scient(SA-CODEX-PLUGINS): begin - a rejected or skipped replacement cannot change the source of a retained definition.
-			if (!validationErrors.length || !this.#serverConfigs.has(name)) {
-				setMcpDefinitionSource(this.#sources, name, source);
-			}
-			// scient(SA-CODEX-PLUGINS): end
 			if (validationErrors.length > 0) {
 				const message = validationErrors.join("; ");
 				errors.set(name, message);
@@ -1157,18 +1147,11 @@ export class MCPManager implements MCPManagerApi {
 					// Store original config (without resolved tokens) to keep
 					// cache keys stable and avoid leaking rotating credentials.
 					connection.config = config;
-					// scient(SA-CODEX-PLUGINS): begin - keep the source captured with the selected definition.
-					if (source) connection._source = source;
-					// scient(SA-CODEX-PLUGINS): end
+					if (sources[name]) {
+						connection._source = sources[name];
+					}
 
-					// scient(SA-CODEX-PLUGINS): begin - an update during the handshake supersedes its old definition.
-					if (
-						this.#epoch !== connectionEpoch ||
-						this.#pendingConnections.get(name) !== connectionPromise ||
-						this.#serverConfigs.get(name) !== config
-					) {
-						if (this.#pendingConnections.get(name) === connectionPromise) this.#pendingConnections.delete(name);
-						// scient(SA-CODEX-PLUGINS): end
+					if (this.#epoch !== connectionEpoch || this.#pendingConnections.get(name) !== connectionPromise) {
 						this.#detachConnection(name, connection);
 						void disconnectServer(connection).catch(() => {});
 						throw new Error(`Server "${name}" was disconnected during initial connection`);
@@ -1675,15 +1658,7 @@ export class MCPManager implements MCPManagerApi {
 	 * {@link reconnectServer} merely joins the dying attempt instead of
 	 * starting a fresh one against the new definition.
 	 */
-	// scient(SA-CODEX-PLUGINS): begin - a replacement needs its own source to claim a plugin sign-in.
-	updateServerConfig(
-		name: string,
-		config: MCPServerConfig,
-		source = sourceForMcpUpdate(this.#serverConfigs.get(name), config, this.#sources.get(name)),
-	): Promise<MCPServerConnection | null> | undefined {
-		config = withTrustedMcpAuth(name, config, source?.provider);
-		setMcpDefinitionSource(this.#sources, name, source, this.#connections.get(name));
-		// scient(SA-CODEX-PLUGINS): end
+	updateServerConfig(name: string, config: MCPServerConfig): Promise<MCPServerConnection | null> | undefined {
 		this.#serverConfigs.set(name, config);
 		const connection = this.#connections.get(name);
 		if (connection) connection.config = config;
@@ -2128,9 +2103,7 @@ export class MCPManager implements MCPManagerApi {
 	): Promise<MCPServerConnection | null> {
 		const connection = this.#connections.get(name);
 		let config = connection?.config ?? this.#serverConfigs.get(name);
-		// scient(SA-CODEX-PLUGINS): begin - keep the source paired with any definition the auth handler returns.
-		let source = this.#sources.get(name) ?? connection?._source;
-		// scient(SA-CODEX-PLUGINS): end
+		const source = this.#sources.get(name) ?? connection?._source;
 		if (!config) return null;
 
 		if (options.authChallenge) {
@@ -2143,12 +2116,7 @@ export class MCPManager implements MCPManagerApi {
 			try {
 				const refreshedConfig = await this.#authHandler(name, options.authChallenge);
 				if (!refreshedConfig) return null;
-				// scient(SA-CODEX-PLUGINS): begin - discard a superseded challenge and never lend its source to a new definition.
-				if (this.#serverConfigs.get(name) !== config) return null;
-				source = sourceForMcpUpdate(config, refreshedConfig, source);
-				config = withTrustedMcpAuth(name, refreshedConfig, source?.provider);
-				setMcpDefinitionSource(this.#sources, name, source, connection);
-				// scient(SA-CODEX-PLUGINS): end
+				config = refreshedConfig;
 				this.#serverConfigs.set(name, config);
 				if (connection) connection.config = config;
 			} catch (error) {
@@ -2209,21 +2177,13 @@ export class MCPManager implements MCPManagerApi {
 		const signal = this.#serverScopes.get(name)?.signal ?? this.#connectAbort.signal;
 		const link = connection.transport;
 		// The config may have gained or lost refreshable credentials since the link was wired (`/mcp reauth`).
-		// scient(SA-CODEX-PLUGINS): begin - install the new callback with the retargeted spec below.
-		// scient(SA-CODEX-PLUGINS): end
+		link.onAuthError = this.#authRefreshHook(config);
 		const resolvedConfig = await this.#resolveAuthConfig(config, { signal });
 		const spec = buildServerSpec(resolvedConfig, this.cwd);
 		const elsewhere =
 			!link.connected ||
 			mcpIdentity(spec) !== mcpIdentity(link.spec) ||
 			(options.manual === true && (await link.hostMoved()));
-		// scient(SA-CODEX-PLUGINS): begin - a replacement supersedes a relink waiting on credentials or the host.
-		if (this.#serverConfigs.get(name) !== config) throw new Error(`Server "${name}" changed during reconnection`);
-		link.onAuthError = refreshForMcpDefinition(
-			() => this.#serverConfigs.get(name) === config,
-			this.#authRefreshHook(config),
-		);
-		// scient(SA-CODEX-PLUGINS): end
 		if (elsewhere) {
 			await link.retarget(spec, signal);
 		} else if (options.manual || (options.staleSession && link.status?.era === "legacy")) {
@@ -2288,11 +2248,6 @@ export class MCPManager implements MCPManagerApi {
 		live?: boolean,
 		// scient(SA-CODEX-PLUGINS): end
 	): Promise<HostedMCPConnection> {
-		// scient(SA-CODEX-PLUGINS): begin - discard a connection whose definition changed during auth resolution.
-		if (this.#serverConfigs.get(name) !== config) {
-			return Promise.reject(new Error(`Server "${name}" changed during connection`));
-		}
-		// scient(SA-CODEX-PLUGINS): end
 		return connectToServer(name, resolvedConfig, {
 			signal: scope.signal,
 			// scient(SA-CODEX-PLUGINS): begin - forward the live catalog policy to the client.
@@ -2312,12 +2267,7 @@ export class MCPManager implements MCPManagerApi {
 			},
 			onReattach: change => this.#linkReattached(name, change),
 			// From the first attach on: the era probe is where a stale token is refused first.
-			// scient(SA-CODEX-PLUGINS): begin - tie link refreshes to the selected definition.
-			onAuthError: refreshForMcpDefinition(
-				() => this.#serverConfigs.get(name) === config,
-				this.#authRefreshHook(config),
-			),
-			// scient(SA-CODEX-PLUGINS): end
+			onAuthError: this.#authRefreshHook(config),
 		});
 	}
 
@@ -2773,9 +2723,6 @@ export class MCPManager implements MCPManagerApi {
 					refreshStoredManagedMcpOAuthCredential(authStorage, credentialId, {
 						serverUrl: config.type === "http" || config.type === "sse" ? config.url : undefined,
 						auth,
-						// scient(SA-CODEX-PLUGINS): begin - a bound refresh uses only the currently configured client secret.
-						clientSecret: typeof config.oauth?.clientSecret === "string" ? config.oauth.clientSecret : undefined,
-						// scient(SA-CODEX-PLUGINS): end
 						forceRefresh: opts?.forceRefresh,
 						keepCredentialOnRefreshFailure: true,
 						onRefreshFailure: refreshError => {

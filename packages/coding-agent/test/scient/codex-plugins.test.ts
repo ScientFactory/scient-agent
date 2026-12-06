@@ -14,7 +14,6 @@ import { loadAllMCPConfigs } from "@oh-my-pi/pi-coding-agent/mcp/config";
 import { holdSharedMcp } from "@oh-my-pi/pi-coding-agent/mcp/host/access";
 import { mcpIdentity, mcpPublicIdentity } from "@oh-my-pi/pi-coding-agent/mcp/host/contract";
 import { localMcpHost } from "@oh-my-pi/pi-coding-agent/mcp/host/local";
-import { mcpOAuthServerCredentialId } from "@oh-my-pi/pi-coding-agent/mcp/oauth-flow";
 import type { MCPServerConnection } from "@oh-my-pi/pi-coding-agent/mcp/types";
 import * as worker from "@oh-my-pi/pi-coding-agent/subprocess/worker-client";
 import * as piUtils from "@oh-my-pi/pi-utils";
@@ -191,9 +190,8 @@ describe("installed Codex plugins", () => {
 			headers: { Authorization: "Bearer pat-value" },
 			headerPolicy: "origin-locked",
 			transport: "http",
-			// It names its own token, so it is bound as a key: no OAuth sign-in replaces the bearer.
-			auth: { type: "apikey" },
 		});
+		expect(byName.get("research@market:tracker")?.auth).toBeUndefined();
 		// The plugin's config table turns this server off in Codex for good, so it is not listed.
 		expect(byName.has("research@market:quiet")).toBe(false);
 	});
@@ -1015,14 +1013,8 @@ describe("installed Codex plugins", () => {
 		const same = buildServerSpec(config, cwd);
 		launch.mockReturnValue({ USER_COLOR: "blue" });
 		const blue = buildServerSpec(config, cwd);
-		const signed = buildServerSpec(remote, cwd);
-		const otherSignIn = buildServerSpec(
-			{
-				...remote,
-				auth: { ...remote.auth!, credentialId: mcpOAuthServerCredentialId("other@market:tracker", remote.url) },
-			},
-			cwd,
-		);
+		const signed = buildServerSpec({ ...remote, auth: { type: "oauth", credentialId: "cred-a" } }, cwd);
+		const otherSignIn = buildServerSpec({ ...remote, auth: { type: "oauth", credentialId: "cred-b" } }, cwd);
 		const unbound = buildServerSpec({ ...remote, auth: undefined }, cwd);
 		const ordinary = buildServerSpec(
 			{ type: "http", url: remote.url, headers: remote.headers, headerPolicy: remote.headerPolicy },
