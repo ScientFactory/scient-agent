@@ -1,5 +1,5 @@
 // scient(SA-CONTEXT): begin - Use the same service projection for notices, eval and rebuilds.
-import { evalPromptToolNames, projectCommandServices } from "../scient/command-catalog";
+import { evalPromptToolNames, projectCommandServices, withServiceRows } from "../scient/command-catalog";
 // scient(SA-CONTEXT): end
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Agent, AgentMessage, AgentTool, AgentToolContext } from "@oh-my-pi/pi-agent-core";
@@ -2717,7 +2717,12 @@ export class SessionTools {
 		const summaries = new Map(
 			this.#toolCommands ? toolCommandEntries(this.#toolCommands).map(entry => [entry.name, entry.summary]) : [],
 		);
-		const added = addedNames.map(name => ({ name, summary: summaries.get(name) ?? "" }));
+		// scient(SA-CONTEXT): begin - Servers mounted late arrive as one service row each, like the base catalog.
+		const services = projectCommandServices(this.#toolCommands, () => this.#commandPromptDocs(), new Set(addedNames));
+		const added = addedNames
+			.filter(name => !services.names.has(name))
+			.map(name => ({ name, summary: summaries.get(name) ?? "" }));
+		// scient(SA-CONTEXT): end
 		const removed = removedNames.map(name => ({ name }));
 		const docs = this.#toolCommands
 			? toolCommandDocsFor(
@@ -2731,7 +2736,12 @@ export class SessionTools {
 			notice: {
 				role: "custom",
 				customType: TOOL_COMMAND_MOUNT_NOTICE_MESSAGE_TYPE,
-				content: prompt.render(toolCommandMountNoticePrompt, { added, removed, docs }),
+				// scient(SA-CONTEXT): begin - The notice carries those rows.
+				content: withServiceRows(
+					prompt.render(toolCommandMountNoticePrompt, { added, removed, docs }),
+					services.section,
+				),
+				// scient(SA-CONTEXT): end
 				details: { added: addedNames, removed: removedNames },
 				attribution: "agent",
 				display: false,

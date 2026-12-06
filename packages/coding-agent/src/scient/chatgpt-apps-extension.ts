@@ -154,8 +154,9 @@ function registerApps(
 ): void {
 	const taken = new Set<string>();
 	for (const app of apps) {
-		// The app's catalog row; tool proxies carry this extra field through.
+		// The app's catalog row, keyed by its id so a connector of the same name keeps its own; tool proxies carry these extra fields through.
 		const service = {
+			mcpServerId: app.id,
 			mcpServerDescription: app.description ?? `${app.name}, through the person's ChatGPT account`,
 		};
 		for (const tool of app.tools) {
