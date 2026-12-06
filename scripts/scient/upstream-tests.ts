@@ -164,23 +164,27 @@ export interface Retry {
 
 const FAILED_CHUNK = /^✗ (.+) \(exit (\d+)\)$/;
 const FAILED_TEST = /^✗ (\S+\.test\.[cm]?[jt]sx?) > /;
+const PASSED_CHUNKS = /^\d+ chunks passed$/;
 const FAILED_COUNT = /^(\d+) failed$/;
 
 /**
- * What to run again after a failed quiet run, from `ci-test-ts.ts`'s end-of-run report: `✗ <label> (exit N)`,
- * the chunk's `$ <command>`, one `✗ <file> > <test>` per failing test, and ` N failed` in the footer. Returns
- * why nothing can be retried when a failed chunk crashed, names no test file, did not run in a package
- * folder its label names, or the report does not account for every failed chunk.
+ * What to run again after a failed quiet run, from `ci-test-ts.ts`'s end-of-run report: `✗ <label> (exit N)`
+ * immediately followed by the chunk's `$ <command>`, one `✗ <file> > <test>` per failing test, and the
+ * summary footer (` N chunks passed` immediately followed by ` M failed`). Returns why nothing can be retried
+ * when a failed chunk crashed, names no `bun test` command or test file, did not run in a package folder its
+ * label names, or the report does not account for every failed chunk.
  */
 export function retryPlan(output: string): { retries: Retry[] } | { problem: string } {
 	const retries: Retry[] = [];
 	let expected: number | undefined;
-	let chunk: { label: string; argv: string[]; files: Set<string> } | undefined;
+	let chunk: { label: string; argv: string[]; files: Set<string>; expectCommand: boolean } | undefined;
+	let afterPassedSummary = false;
 	const close = (): string | undefined => {
 		if (!chunk) return undefined;
 		const { label, argv, files } = chunk;
 		chunk = undefined;
-		if (argv.length === 0 || files.size === 0) return `${label}: the report names no command or failing test file`;
+		if (argv[0] !== "bun" || argv[1] !== "test" || files.size === 0)
+			return `${label}: the report names no command or failing test file`;
 		const cwd = label.split(" ")[0];
 		if (!cwd.startsWith("packages/")) return `${label}: the report does not say which folder it ran in`;
 		retries.push({ label, cwd, argv, files: [...files] });
@@ -188,20 +192,33 @@ export function retryPlan(output: string): { retries: Retry[] } | { problem: str
 	};
 	for (const raw of output.split(/\r?\n/)) {
 		const line = raw.trim();
+		if (afterPassedSummary) {
+			afterPassedSummary = false;
+			const count = FAILED_COUNT.exec(line)?.[1];
+			if (count !== undefined) {
+				expected = Number(count);
+				const problem = close();
+				if (problem) return { problem };
+				continue;
+			}
+		}
+		if (chunk?.expectCommand) {
+			chunk.expectCommand = false;
+			if (line.startsWith("$ ")) {
+				// The report quotes only arguments with unusual characters, and test files are never among them.
+				chunk.argv = line.slice(2).split(" ");
+				continue;
+			}
+		}
 		const failedChunk = FAILED_CHUNK.exec(line);
 		if (failedChunk) {
 			const problem = close();
 			if (problem) return { problem };
 			if (failedChunk[2] !== "1")
 				return { problem: `${failedChunk[1]}: exited ${failedChunk[2]}, not with failed tests` };
-			chunk = { label: failedChunk[1], argv: [], files: new Set() };
-		} else if (FAILED_COUNT.test(line)) {
-			expected = Number(FAILED_COUNT.exec(line)?.[1]);
-			const problem = close();
-			if (problem) return { problem };
-		} else if (chunk && line.startsWith("$ ")) {
-			// The report quotes only arguments with unusual characters, and test files are never among them.
-			chunk.argv = line.slice(2).split(" ");
+			chunk = { label: failedChunk[1], argv: [], files: new Set(), expectCommand: true };
+		} else if (PASSED_CHUNKS.test(line)) {
+			afterPassedSummary = true;
 		} else if (chunk) {
 			const file = FAILED_TEST.exec(line)?.[1];
 			if (file) chunk.files.add(file.replaceAll("\\", "/"));
@@ -361,7 +378,7 @@ async function retryFailedFiles(output: string, repoRoot: string, mode: string):
 		const lines = flaky.map(file => `- ${file}`).join("\n");
 		await fs.appendFile(
 			process.env.GITHUB_STEP_SUMMARY,
-			`### Passed on retry (${mode})\n\nThese test files failed, then passed when run again alone:\n\n${lines}\n`,
+			`### Passed on retry (${mode})\n\nThese test files failed, then passed when their chunk ran again:\n\n${lines}\n`,
 		);
 	}
 	return 0;
