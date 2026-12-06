@@ -22,8 +22,10 @@ describe("legacy MCP OAuth migration", () => {
 	let dir: TempDir;
 	let dbPath: string;
 	const cipher = new CredentialCipher(new Uint8Array(32).fill(9));
-	const open = (options: SqliteAuthCredentialStoreOptions = {}) =>
-		new SqliteAuthCredentialStore(new Database(dbPath), options);
+	const open = (options: SqliteAuthCredentialStoreOptions = {}) => {
+		const db = new Database(dbPath);
+		return { db, store: new SqliteAuthCredentialStore(db, options) };
+	};
 
 	beforeEach(() => {
 		dir = TempDir.createSync("@pi-mcp-oauth-migration-");
@@ -32,9 +34,9 @@ describe("legacy MCP OAuth migration", () => {
 	afterEach(() => dir.removeSync());
 
 	it("copies a readable legacy sign-in to the URL key and retires the legacy row", async () => {
-		const store = open();
+		const { db, store } = open();
 		await store.replaceAuthCredentials(BOUND, [login]);
-		await migrateServerBoundMcpOAuthCredentials(store);
+		await migrateServerBoundMcpOAuthCredentials(store, db);
 		expect(store.listAuthCredentials(TARGET).map(row => row.credential)).toEqual([login]);
 		expect(store.listAuthCredentials(BOUND)).toEqual([]);
 		store.close();
@@ -42,18 +44,35 @@ describe("legacy MCP OAuth migration", () => {
 
 	it("leaves a sealed legacy sign-in it cannot open for a build that can", async () => {
 		const sealing = open({ cipher, encrypt: true });
-		await sealing.replaceAuthCredentials(BOUND, [login]);
-		sealing.close();
+		await sealing.store.replaceAuthCredentials(BOUND, [login]);
+		sealing.store.close();
 
 		const keyless = open();
-		await migrateServerBoundMcpOAuthCredentials(keyless);
-		keyless.close();
+		await migrateServerBoundMcpOAuthCredentials(keyless.store, keyless.db);
+		keyless.store.close();
 
 		const keyed = open({ cipher, encrypt: true });
-		expect(keyed.listAuthCredentials(BOUND).map(row => row.credential)).toEqual([login]);
-		await migrateServerBoundMcpOAuthCredentials(keyed);
-		expect(keyed.listAuthCredentials(TARGET).map(row => row.credential)).toEqual([login]);
-		expect(keyed.listAuthCredentials(BOUND)).toEqual([]);
-		keyed.close();
+		expect(keyed.store.listAuthCredentials(BOUND).map(row => row.credential)).toEqual([login]);
+		await migrateServerBoundMcpOAuthCredentials(keyed.store, keyed.db);
+		expect(keyed.store.listAuthCredentials(TARGET).map(row => row.credential)).toEqual([login]);
+		expect(keyed.store.listAuthCredentials(BOUND)).toEqual([]);
+		keyed.store.close();
+	});
+
+	it("never overwrites a sealed URL sign-in this build cannot open with a readable legacy row", async () => {
+		const newer: AuthCredential = { type: "oauth", access: "newer", refresh: "newer-r", expires: 10 };
+		const sealing = open({ cipher, encrypt: true });
+		await sealing.store.replaceAuthCredentials(TARGET, [newer]);
+		sealing.store.close();
+
+		const keyless = open();
+		await keyless.store.replaceAuthCredentials(BOUND, [login]);
+		await migrateServerBoundMcpOAuthCredentials(keyless.store, keyless.db);
+		expect(keyless.store.listAuthCredentials(BOUND)).toEqual([]);
+		keyless.store.close();
+
+		const keyed = open({ cipher, encrypt: true });
+		expect(keyed.store.listAuthCredentials(TARGET).map(row => row.credential)).toEqual([newer]);
+		keyed.store.close();
 	});
 });

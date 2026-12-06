@@ -697,7 +697,7 @@ export class SqliteAuthCredentialStore implements AuthCredentialStore {
 		if (preservedPath) store.salvageQuarantinedCredentials(preservedPath);
 		await store.unlock(options);
 		// scient(SA-CODEX-PLUGINS): begin - Migrate legacy server-bound Codex plugin OAuth rows to URL keys once on open.
-		await migrateServerBoundMcpOAuthCredentials(store);
+		await migrateServerBoundMcpOAuthCredentials(store, store.#db);
 		// scient(SA-CODEX-PLUGINS): end
 		return store;
 	}
