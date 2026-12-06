@@ -47,9 +47,8 @@ on:
 
 permissions:
    contents: read
-   # The release gate reads the push run's jobs; a push to main takes the merged pull request's addon.
+   # The release gate reads the push run's jobs.
    actions: read
-   pull-requests: read
 
 concurrency:
    # A manual run never cancels, or is cancelled by, a push to the same branch.

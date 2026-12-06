@@ -55,7 +55,11 @@ jobs:
          # pins the exact nightly channel and is hashed inside `native-workflow-key.ts`.
          # `main` pushes/dispatches seed the trusted base cache; PRs save to their
          # own ref-scoped cache (`refs/pull/<n>/merge`) so subsequent pushes on the
-         # same PR reuse built addons without poisoning `main` or sibling PRs.
+         # same PR reuse built addons without poisoning `main` or sibling PRs. An
+         # addon built for a pull request never enters `main`'s cache: the key is
+         # computed by the branch's own workflow, so a branch can store any bytes
+         # under any key in its own scope. v6 drops the v5 entries a push to `main`
+         # once copied from pull request runs.
          - name: Name the native build environment
            id: native-env
            run: |
@@ -84,30 +88,6 @@ jobs:
                  echo 'save=true' >> "$GITHUB_OUTPUT"
               fi
 
-         # A push to main takes the addon the merged pull request's run built, when its recorded key equals
-         # this job's (scripts/scient/reuse-pr-native.sh), and seeds main's cache with it so the restore below
-         # hits and every build step after it is skipped. These steps sit before the restore, outside the
-         # slice `native-workflow-key.ts` hashes: they decide where the addon comes from, not its bytes.
-         - name: Take the addon the merged pull request built
-           id: reuse
-           if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-           continue-on-error: true
-           env:
-              GH_TOKEN: ${{ github.token }}
-              TARGET: ${{ inputs.target }}
-              DIGEST: ${{ steps.native-env.outputs.name }}
-              CACHE_KEY: scient-native-node-v5-${{ inputs.target }}-${{ steps.native-env.outputs.name }}
-           run: bash scripts/scient/reuse-pr-native.sh
-
-         - name: Save it for main
-           if: steps.reuse.outputs.reused == 'true'
-           uses: actions/cache/save@v6
-           with:
-              path: |
-                 packages/natives/native/*.node
-                 packages/natives/native/index.d.ts
-              key: scient-native-node-v5-${{ inputs.target }}-${{ steps.native-env.outputs.name }}
-
          - name: Reuse the native addon for unchanged Rust inputs
            id: native-cache
            uses: actions/cache/restore@v6
@@ -115,7 +95,7 @@ jobs:
               path: |
                  packages/natives/native/*.node
                  packages/natives/native/index.d.ts
-              key: scient-native-node-v5-${{ inputs.target }}-${{ steps.native-env.outputs.name }}
+              key: scient-native-node-v6-${{ inputs.target }}-${{ steps.native-env.outputs.name }}
 
          - name: Install build tools
            if: steps.native-cache.outputs.cache-hit != 'true'
@@ -171,23 +151,6 @@ jobs:
               path: |
                  packages/natives/native/*.node
                  packages/natives/native/index.d.ts
-              if-no-files-found: error
-              retention-days: 1
-              compression-level: 0
-
-         # A pull request's run records the key of its addon, so the push to main after its merge can take
-         # the addon instead of building it (see the reuse step above).
-         - name: Record the key of this addon
-           if: github.event_name == 'pull_request'
-           env:
-              DIGEST: ${{ steps.native-env.outputs.name }}
-           run: printf '%s\n' "$DIGEST" > "$RUNNER_TEMP/native-key.txt"
-
-         - uses: actions/upload-artifact@v7
-           if: github.event_name == 'pull_request'
-           with:
-              name: native-key-${{ inputs.target }}
-              path: ${{ runner.temp }}/native-key.txt
               if-no-files-found: error
               retention-days: 1
               compression-level: 0
