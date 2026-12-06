@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { nextVersions, releaseRefusal, releaseVersion, stampedManifest } from "./release-version";
+import { nativeBuildRefusal, nextVersions, releaseRefusal, releaseVersion, stampedManifest } from "./release-version";
 
 describe("release version", () => {
 	it("follows the latest published release by one patch, minor or major step", () => {
@@ -47,5 +47,27 @@ describe("release version", () => {
 		const stamped = stampedManifest(manifest, "0.1.9");
 		expect(JSON.parse(stamped)).toEqual({ ...JSON.parse(manifest), version: "0.1.9" });
 		expect(stamped).toBe(manifest.replace('"version": "0.1.8"', '"version": "0.1.9"'));
+	});
+});
+
+describe("the wait for the push run's native builds", () => {
+	const run = { status: "in_progress", url: "https://github.com/o/r/actions/runs/1" };
+	const job = (name: string, status: string) => ({ name, status });
+
+	it("refuses while a native job is going, or none has started", () => {
+		const jobs = [
+			job("Linux x64 native addons / Native addon", "completed"),
+			job("platforms / Native addon", "in_progress"),
+		];
+		expect(nativeBuildRefusal(run, jobs)).toContain("still building native addons");
+		expect(
+			nativeBuildRefusal({ ...run, status: "queued" }, [job("Check the release version", "completed")]),
+		).toContain("still building native addons");
+	});
+
+	it("allows a release once every native job finished, whatever else the run is doing", () => {
+		const jobs = [job("Linux x64 native addons / Native addon", "completed"), job("Test shard", "in_progress")];
+		expect(nativeBuildRefusal(run, jobs)).toBeUndefined();
+		expect(nativeBuildRefusal({ ...run, status: "completed" }, [])).toBeUndefined();
 	});
 });

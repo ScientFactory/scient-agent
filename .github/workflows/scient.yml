@@ -40,9 +40,16 @@ on:
             description: Sign the macOS builds with the Developer ID and notarize them (no release is drafted)
             type: boolean
             default: false
+         skip-push-wait:
+            description: "Release: do not wait for this commit's push run to finish its native builds"
+            type: boolean
+            default: false
 
 permissions:
    contents: read
+   # The release gate reads the push run's jobs; a push to main takes the merged pull request's addon.
+   actions: read
+   pull-requests: read
 
 concurrency:
    # A manual run never cancels, or is cancelled by, a push to the same branch.
@@ -131,6 +138,7 @@ jobs:
            env:
               GH_TOKEN: ${{ github.token }}
               RELEASE_VERSION: ${{ inputs.version }}
+              SKIP_PUSH_WAIT: ${{ inputs.skip-push-wait }}
            run: bun scripts/scient/release-version.ts
 
    # Runs immediately on Linux without waiting for any Rust native build:
@@ -476,10 +484,13 @@ jobs:
               bun-version: ${{ env.BUN_VERSION }}
 
          # The run takes an hour or more; a release may have been published meanwhile.
+         # The push run was awaited (or skipped) when the run started; this rechecks
+         # only the version and its tag.
          - name: Check the version is still next
            env:
               GH_TOKEN: ${{ github.token }}
               RELEASE_VERSION: ${{ needs.release-version.outputs.version }}
+              SKIP_PUSH_WAIT: "true"
            run: bun scripts/scient/release-version.ts
 
          - uses: actions/download-artifact@v8

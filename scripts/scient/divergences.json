@@ -35,6 +35,7 @@
 				".github/workflows/scient-platform.yml",
 				".github/workflows/scient-compress.yml",
 				"scripts/scient/install-native.sh",
+				"scripts/scient/reuse-pr-native.sh",
 				"scripts/scient/isolation-check.ts",
 				"scripts/scient/isolation-check.test.ts",
 				"scripts/scient/lib/isolation-rpc.ts",
