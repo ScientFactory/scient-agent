@@ -77,13 +77,6 @@ interface MCPServerConfigBase {
 	enabled?: boolean;
 	/** MCP request timeout in milliseconds (default: 30000, 0 to disable) */
 	timeout?: number;
-	// scient(SA-CODEX-PLUGINS): begin - a hard cap on tool calls.
-	/**
-	 * Hard limit on a `tools/call`, in milliseconds, which a call's own wait arguments never extend
-	 * (an imported Codex plugin's `tool_timeout_sec`).
-	 */
-	toolTimeoutMs?: number;
-	// scient(SA-CODEX-PLUGINS): end
 	/**
 	 * Encoding for outgoing JSON-RPC request ids (default: `"number"`).
 	 *
@@ -313,13 +306,6 @@ export interface MCPRequestOptions {
 	 * `notifications/progress` while pending; each one restarts a default tool-call deadline (never a configured one).
 	 */
 	onProgress?: (progress: MCPProgress) => void;
-	// scient(SA-CODEX-PLUGINS): begin - one deadline for a logical tool call across reconnects and retries.
-	/**
-	 * Monotonic time (`performance.now()` milliseconds) a capped `tools/call` (a server's `toolTimeoutMs`)
-	 * must end by, so a retry or a replay after reconnecting gets only what is left of the cap.
-	 */
-	deadlineAt?: number;
-	// scient(SA-CODEX-PLUGINS): end
 	/**
 	 * Receives the JSON-RPC id the transport allocated, before the request is
 	 * written. A `subscriptions/listen` caller needs it: the stream's

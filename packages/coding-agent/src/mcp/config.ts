@@ -93,7 +93,6 @@ function convertToLegacyConfig(server: MCPServer): MCPServerConfig {
 		instructions: server.instructions,
 		// scient(SA-CODEX-PLUGINS): begin - the selected source determines local hosting and which sign-in the server may use.
 		auth: trustedMcpAuth(server.name, server.auth, server.url, server._source.provider),
-		toolTimeoutMs: server.toolTimeoutMs,
 		...(server._source.provider === "codex-plugins" && { [codexPluginServer]: true }),
 		// scient(SA-CODEX-PLUGINS): end
 		oauth: server.oauth,

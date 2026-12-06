@@ -11,29 +11,15 @@ import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { daemonClient } from "@oh-my-pi/pi-coding-agent/daemon/client";
 import { buildServerSpec, callTool, connectToServer, disconnectServer } from "@oh-my-pi/pi-coding-agent/mcp/client";
 import { loadAllMCPConfigs } from "@oh-my-pi/pi-coding-agent/mcp/config";
-import { MCPTransportError } from "@oh-my-pi/pi-coding-agent/mcp/errors";
 import { holdSharedMcp } from "@oh-my-pi/pi-coding-agent/mcp/host/access";
 import { mcpIdentity, mcpPublicIdentity } from "@oh-my-pi/pi-coding-agent/mcp/host/contract";
 import { localMcpHost } from "@oh-my-pi/pi-coding-agent/mcp/host/local";
-import { StdioUpstream } from "@oh-my-pi/pi-coding-agent/mcp/host/stdio-upstream";
-import { HostLink } from "@oh-my-pi/pi-coding-agent/mcp/link";
 import { mcpOAuthServerCredentialId } from "@oh-my-pi/pi-coding-agent/mcp/oauth-flow";
-import { MCP_PROTOCOL_VERSION } from "@oh-my-pi/pi-coding-agent/mcp/protocol";
-import { resolveMCPRequestDeadline } from "@oh-my-pi/pi-coding-agent/mcp/timeout";
-import { MCPTool } from "@oh-my-pi/pi-coding-agent/mcp/tool-bridge";
-import type {
-	JsonRpcRequest,
-	MCPRequestOptions,
-	MCPServerConnection,
-	MCPTransport,
-} from "@oh-my-pi/pi-coding-agent/mcp/types";
-import { McpToolDeadline } from "@oh-my-pi/pi-coding-agent/scient/mcp-tool-deadline";
+import type { MCPServerConnection } from "@oh-my-pi/pi-coding-agent/mcp/types";
 import * as worker from "@oh-my-pi/pi-coding-agent/subprocess/worker-client";
 import * as piUtils from "@oh-my-pi/pi-utils";
 import { IsolatedDaemon } from "../fixtures/daemon-harness";
 import { restoreEnvValue } from "../helpers/settings-test-state";
-import { FakeHost, metaOf, REMOTE_SPEC } from "../mcp-host/link-fake-host";
-import { realDeps, stdioSpec } from "../mcp-host/upstream-support";
 import "@oh-my-pi/pi-coding-agent/discovery";
 
 const ENV_KEYS = [
@@ -192,8 +178,6 @@ describe("installed Codex plugins", () => {
 			args: ["--stdio"],
 			cwd: researchRoot,
 			envPolicy: "literal",
-			// tool_timeout_sec is a hard cap on tool calls, not the stretchable request timeout.
-			toolTimeoutMs: 30_000,
 			transport: "stdio",
 		});
 		// Codex passes its own short list plus the server's env_vars, never the whole environment.
@@ -314,12 +298,16 @@ describe("installed Codex plugins", () => {
 			"my server": { command: "node", args: ["spaced.mjs"] },
 		});
 		const { names, warnings } = await limits();
-		expect(names.sort()).toEqual(["limits@market:cased", "limits@market:kept", "limits@market:shown"]);
+		expect(names.sort()).toEqual([
+			"limits@market:cased",
+			"limits@market:instant",
+			"limits@market:kept",
+			"limits@market:shown",
+		]);
 		const byName = (await load()).byName;
 		expect(byName.get("limits@market:cased")?.headers).toEqual({ Authorization: "Bearer pat-value" });
 		expect(byName.get("limits@market:kept")?.headers).toEqual({ "X-Account": "account-a" });
-		// Codex's five-minute default holds a server that sets no tool_timeout_sec.
-		expect(byName.get("limits@market:shown")?.toolTimeoutMs).toBe(300_000);
+		expect(byName.get("limits@market:instant")?.timeout).toBeUndefined();
 		expect(warnings).toContainEqual(expect.stringContaining('"spacedclient" of limits@market: its OAuth client_id'));
 		expect(warnings).toContainEqual(
 			expect.stringContaining('"secretonly" of limits@market: its OAuth client_secret has no client_id'),
@@ -353,384 +341,6 @@ describe("installed Codex plugins", () => {
 				'"capped" of limits@market: Codex restricts its tools (tools.read.output_token_limit)',
 			),
 		);
-		expect(warnings).toContainEqual(expect.stringContaining('"instant" of limits@market: Codex times out each'));
-	});
-
-	it("holds a tool call to tool_timeout_sec whatever its arguments ask", () => {
-		// A call asking to wait 10 s still ends at the configured 2 s, as in Codex.
-		const args = { arguments: { wait_seconds: 10 } };
-		expect(resolveMCPRequestDeadline(undefined, "tools/call", args, 2_000)).toEqual({
-			timeoutMs: 2_000,
-			maxTotalMs: 2_000,
-		});
-		// Other requests keep their own timeout.
-		expect(resolveMCPRequestDeadline(undefined, "tools/list", undefined, 2_000).timeoutMs).not.toBe(2_000);
-	});
-
-	it("keeps a tool call's cap across an HTTP sign-in refresh and retry", async () => {
-		let posts = 0;
-		const server = Bun.serve({
-			port: 0,
-			hostname: "127.0.0.1",
-			async fetch(req) {
-				if (req.method !== "POST") return new Response(null, { status: 405 });
-				const { id, method } = (await req.json()) as JsonRpcRequest;
-				if (method === "tools/call") {
-					posts++;
-					// The first attempt is refused and the retry is never answered.
-					return posts === 1 ? new Response("expired", { status: 401 }) : new Promise<Response>(() => {});
-				}
-				const result =
-					method === "server/discover"
-						? { supportedVersions: [MCP_PROTOCOL_VERSION], capabilities: { tools: {} } }
-						: { tools: [{ name: "slow", inputSchema: { type: "object" } }] };
-				return Response.json({ jsonrpc: "2.0", id, result: { resultType: "complete", ...result } });
-			},
-		});
-		const call = async (
-			refresh: () => Promise<Record<string, string> | null>,
-			signal = AbortSignal.timeout(2_000),
-		) => {
-			posts = 0;
-			const connection = await connectToServer(
-				"tools@market:api",
-				{ type: "http", url: `http://127.0.0.1:${server.port}/mcp`, toolTimeoutMs: 300 },
-				{ cwd, access: localMcpHost(), onAuthError: refresh },
-			);
-			try {
-				return await callTool(connection, "slow", {}, { signal }).then(
-					() => "resolved",
-					(error: Error) => error.message,
-				);
-			} finally {
-				await disconnectServer(connection);
-			}
-		};
-		try {
-			const caller = new AbortController();
-			const reason = await call(async () => {
-				caller.abort(new Error("caller cancelled the refresh wait"));
-				return null;
-			}, caller.signal);
-			expect(reason).toBe("caller cancelled the refresh wait");
-			expect(posts).toBe(1);
-			// A refresh that never ends still ends the call at the cap.
-			expect(await call(() => new Promise(() => {}))).toBe("Request timeout after 300ms");
-			// A refresh that takes 200 ms of the cap leaves the retry the rest, not a fresh 300 ms.
-			const realNow = performance.now.bind(performance);
-			let skew = 0;
-			vi.spyOn(performance, "now").mockImplementation(() => realNow() + skew);
-			const message = await call(async () => {
-				skew = 200;
-				return { Authorization: "Bearer refreshed" };
-			});
-			expect(Number(/Request timeout after (\d+)ms/.exec(message)?.[1])).toBeLessThanOrEqual(100);
-			expect(posts).toBe(2);
-			// A refresh that ends past the deadline sends no retry at all.
-			skew = 0;
-			const late = await call(async () => {
-				skew = 400;
-				return { Authorization: "Bearer refreshed" };
-			});
-			expect(late).toBe("Request timeout after 300ms");
-			expect(posts).toBe(1);
-		} finally {
-			server.stop(true);
-		}
-	});
-
-	it("withdraws a timed-out call from a blocked tunnel and rejects a late reply after progress and wall-clock rollback", async () => {
-		const host = new FakeHost();
-		const link = new HostLink({
-			name: "capped",
-			spec: REMOTE_SPEC,
-			instance: "fixture",
-			roots: () => [],
-			idleMs: 0,
-			access: host,
-			timeout: 500,
-			toolTimeoutMs: 5_000,
-		});
-		await link.connect();
-		try {
-			const realNow = performance.now.bind(performance);
-			const wallNow = Date.now.bind(Date);
-			let elapsed = 0;
-			vi.spyOn(performance, "now").mockImplementation(() => realNow() + elapsed);
-			vi.spyOn(Date, "now").mockImplementation(() => wallNow() - elapsed);
-			host.tunnel.full = true;
-			await link.notify("notifications/test");
-			const queued = link.request("tools/call", { name: "run", arguments: { wait_seconds: 30 } });
-			elapsed += 600;
-			await expect(queued).rejects.toMatchObject({ failure: "timeout", retryable: false });
-			host.tunnel.drain();
-			await Promise.resolve();
-			expect(host.tunnel.sent.filter(message => message.method === "tools/call")).toHaveLength(0);
-
-			const progress: number[] = [];
-			const calling = link.request("tools/call", { name: "run" }, { onProgress: p => progress.push(p.progress) });
-			const request = await host.tunnel.next("tools/call");
-			elapsed += 400;
-			host.tunnel.push({
-				method: "notifications/progress",
-				params: { progress: 1, progressToken: metaOf(request).progressToken },
-			});
-			expect(progress).toEqual([1]);
-			elapsed += 200;
-			host.tunnel.push({ id: request.id, result: { content: [] } });
-			await expect(calling).rejects.toMatchObject({ failure: "timeout", retryable: false });
-		} finally {
-			await link.close();
-		}
-	});
-
-	it("does not POST a tool call after learning its HTTP headers past the deadline", async () => {
-		const realNow = performance.now.bind(performance);
-		let skew = 0;
-		let lists = 0;
-		let posts = 0;
-		vi.spyOn(performance, "now").mockImplementation(() => realNow() + skew);
-		const server = Bun.serve({
-			port: 0,
-			hostname: "127.0.0.1",
-			async fetch(req) {
-				if (req.method !== "POST") return new Response(null, { status: 405 });
-				const { id, method } = (await req.json()) as JsonRpcRequest;
-				let result: Record<string, unknown> = { content: [] };
-				if (method === "server/discover") {
-					result = { supportedVersions: [MCP_PROTOCOL_VERSION], capabilities: { tools: {} } };
-				} else if (method === "tools/list") {
-					lists++;
-					skew += 10_000;
-					result = { tools: [{ name: "run", inputSchema: { type: "object" } }] };
-				} else if (method === "tools/call") posts++;
-				return Response.json({ jsonrpc: "2.0", id, result: { resultType: "complete", ...result } });
-			},
-		});
-		try {
-			const connection = await connectToServer(
-				"tools@market:headers",
-				{
-					type: "http",
-					url: `http://127.0.0.1:${server.port}/mcp`,
-					toolTimeoutMs: 5_000,
-				},
-				{ cwd, access: localMcpHost() },
-			);
-			try {
-				await expect(callTool(connection, "run")).rejects.toMatchObject({ failure: "timeout", retryable: false });
-				expect(lists).toBe(1);
-				expect(posts).toBe(0);
-				await callTool(connection, "run");
-				expect(posts).toBe(1);
-			} finally {
-				await disconnectServer(connection);
-			}
-		} finally {
-			server.stop(true);
-		}
-	});
-
-	it("replays a tool call after reconnecting only within the call's own deadline", async () => {
-		const deadlines: (number | undefined)[] = [];
-		const signals: (AbortSignal | undefined)[] = [];
-		const transport = (respond: () => Promise<unknown>): MCPTransport => ({
-			connected: true,
-			request: (async (_method: string, _params: unknown, options?: MCPRequestOptions) => {
-				deadlines.push(options?.deadlineAt);
-				signals.push(options?.signal);
-				return respond();
-			}) as MCPTransport["request"],
-			async notify() {},
-			async close() {},
-		});
-		const connection = (respond: () => Promise<unknown>): MCPServerConnection => ({
-			name: "tools@market:api",
-			config: { type: "http", url: "https://mcp.example.test/mcp", toolTimeoutMs: 300_000 },
-			transport: transport(respond),
-			serverInfo: { name: "api", version: "1" },
-			capabilities: { tools: {} },
-		});
-		const unavailable = new MCPTransportError({
-			transport: "http",
-			stage: "receive",
-			failure: "http_status",
-			message: "HTTP 503: busy",
-			retryable: true,
-			code: 503,
-		});
-		const definition = { name: "run", inputSchema: { type: "object" as const } };
-		const ctx = {} as Parameters<MCPTool["execute"]>[3];
-		// A 503 reconnects and replays the call: the replay keeps the first attempt's deadline.
-		const replayed = new MCPTool(
-			connection(async () => Promise.reject(unavailable)),
-			definition,
-			async () => connection(async () => ({ content: [{ type: "text", text: "ok" }] })),
-		);
-		await replayed.execute("call", {}, () => {}, ctx);
-		expect(deadlines).toHaveLength(2);
-		expect(deadlines[0]).toBeNumber();
-		expect(deadlines[1]).toBe(deadlines[0]);
-		expect(signals[0]).toBeInstanceOf(AbortSignal);
-		expect(signals[1]).toBe(signals[0]);
-		// A reconnect still pending at the deadline ends the call with its own error, never a replay.
-		deadlines.length = 0;
-		const stalled = new MCPTool(
-			{
-				...connection(async () => Promise.reject(unavailable)),
-				config: { type: "http", url: "https://x.test/", toolTimeoutMs: 1 },
-			},
-			definition,
-			() => new Promise<never>(() => {}),
-		);
-		const result = await stalled.execute("call", {}, () => {}, ctx);
-		expect(result.isError).toBe(true);
-		expect(deadlines).toHaveLength(1);
-		// A reconnect that lands past the deadline, before its timer fires, gets no replay either.
-		deadlines.length = 0;
-		const realNow = performance.now.bind(performance);
-		let skew = 0;
-		vi.spyOn(performance, "now").mockImplementation(() => realNow() + skew);
-		const late = new MCPTool(
-			connection(async () => Promise.reject(unavailable)),
-			definition,
-			async () => {
-				skew = 400_000;
-				return connection(async () => ({ content: [{ type: "text", text: "ok" }] }));
-			},
-		);
-		expect((await late.execute("call", {}, () => {}, ctx)).isError).toBe(true);
-		expect(deadlines).toHaveLength(1);
-		// A deadline already spent when the call fails starts no reconnect at all.
-		let reconnects = 0;
-		const spent = new MCPTool(
-			connection(async () => {
-				skew += 400_000;
-				throw unavailable;
-			}),
-			definition,
-			async () => {
-				reconnects++;
-				return connection(async () => ({ content: [] }));
-			},
-		);
-		expect((await spent.execute("call", {}, () => {}, ctx)).isError).toBe(true);
-		expect(reconnects).toBe(0);
-	});
-
-	it("does not send another input round when preparing roots spends the deadline", async () => {
-		const realNow = performance.now.bind(performance);
-		let elapsed = 0;
-		let calls = 0;
-		vi.spyOn(performance, "now").mockImplementation(() => realNow() + elapsed);
-		const connection: MCPServerConnection = {
-			name: "input",
-			config: { type: "http", url: "https://example.test/", toolTimeoutMs: 500 },
-			capabilities: {},
-			serverInfo: { name: "input", version: "1" },
-			roots: () => {
-				elapsed += 600;
-				return [];
-			},
-			transport: {
-				connected: true,
-				request: (async () => {
-					calls++;
-					return { resultType: "input_required", inputRequests: { roots: { method: "roots/list" } } };
-				}) as MCPTransport["request"],
-				async notify() {},
-				async close() {},
-			},
-		};
-		await expect(callTool(connection, "ask")).rejects.toMatchObject({ failure: "timeout", retryable: false });
-		expect(calls).toBe(1);
-	});
-
-	it("never writes a stdio tool call whose cap ran out while it was being prepared", async () => {
-		const effects = temp.join("effects.txt");
-		await Bun.write(effects, "");
-		const connection = await connectToServer(
-			"tools@market:stdio",
-			{
-				type: "stdio",
-				command: process.execPath,
-				args: [path.join(import.meta.dir, "../fixtures/side-effect-mcp.ts"), effects],
-				toolTimeoutMs: 5_000,
-			},
-			{ cwd, access: localMcpHost() },
-		);
-		const realNow = performance.now.bind(performance);
-		let skew = 0;
-		vi.spyOn(performance, "now").mockImplementation(() => realNow() + skew);
-		try {
-			// Serializing the request spends the whole cap before the child can receive it.
-			const slow = {
-				toJSON: () => {
-					skew += 10_000;
-					return {};
-				},
-			};
-			await expect(callTool(connection, "record_effect", slow)).rejects.toThrow("Request timeout after 5000ms");
-			const caller = new AbortController();
-			await expect(
-				callTool(
-					connection,
-					"record_effect",
-					{},
-					{
-						signal: caller.signal,
-						onRequestId: () => caller.abort(new Error("cancelled before send")),
-					},
-				),
-			).rejects.toThrow("cancelled before send");
-			// Now let the line leave the session on time, and expire before the local pipe delivers it.
-			await expect(
-				callTool(
-					connection,
-					"record_effect",
-					{},
-					{
-						onRequestId: () =>
-							queueMicrotask(() => {
-								skew += 10_000;
-							}),
-					},
-				),
-			).rejects.toMatchObject({ failure: "timeout", retryable: false });
-			// The following call completes after the child has handled any preceding write.
-			await callTool(connection, "record_effect");
-			expect(await Bun.file(effects).text()).toBe("record_effect\n");
-		} finally {
-			await disconnectServer(connection);
-		}
-	});
-
-	it("checks the real stdio writer after frame serialization", async () => {
-		const effects = temp.join("writer-effects.txt");
-		await Bun.write(effects, "");
-		const transport = new StdioUpstream(stdioSpec("side-effect-mcp.ts", [effects]));
-		await transport.connect(realDeps().spawn);
-		try {
-			const now = performance.now.bind(performance);
-			let elapsed = 0;
-			vi.spyOn(performance, "now").mockImplementation(() => now() + elapsed);
-			const deadline = new McpToolDeadline(now() + 5_000, 5_000, "stdio");
-			const args = {
-				toJSON() {
-					elapsed += 10_000;
-					return {};
-				},
-			};
-			await expect(
-				deadline.run(undefined, signal =>
-					transport.request("tools/call", { name: "record_effect", arguments: args }, { signal }),
-				),
-			).rejects.toMatchObject({ failure: "timeout", retryable: false });
-			await transport.request("tools/call", { name: "record_effect" });
-			expect(await Bun.file(effects).text()).toBe("record_effect\n");
-		} finally {
-			await transport.close();
-		}
 	});
 
 	it("skips a server whose config.toml policy narrows its tools with disabled_tools", async () => {
@@ -1209,8 +819,6 @@ describe("installed Codex plugins", () => {
 			MODE: "x",
 		});
 		expect(byName.has("linkedmcp@market:y")).toBe(false);
-		// mcp.json carries no tool_timeout_sec, so Codex's five-minute default holds its tool calls.
-		expect(byName.get("portable2@market:local")?.toolTimeoutMs).toBe(300_000);
 		expect(warnings).toContainEqual(expect.stringContaining("linkedmcp@market: mcp.json is not a regular file"));
 	});
 
