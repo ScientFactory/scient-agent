@@ -172,7 +172,9 @@ describe("AgentSession refreshMCPTools rebuild skipping", () => {
 					tools: new Map(),
 					mountedNames: new Set(),
 					builtInNames: new Set(["read", "write", "bash"]),
-					isActive: () => true,
+					// scient(SA-CONTEXT): begin - Upstream's per-command routes, which Scient keeps where no read serves service rows.
+					isActive: name => name !== "read",
+					// scient(SA-CONTEXT): end
 				}
 			: undefined;
 		const read = basicTool("read", "Read");

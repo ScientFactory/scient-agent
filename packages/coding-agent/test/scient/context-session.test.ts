@@ -16,6 +16,7 @@ it("keeps external tool names out of the initial SDK prompt and eval description
 	const calls: string[] = [];
 	const lastCommand = "service__record_702_e5b2bd51";
 	const parameters = type({ query: "string" });
+	const lateCommands = ["mcp__late_build", "mcp__late_test", "mcp__late_run"];
 	const { session } = await createAgentSession({
 		cwd: temp.path(),
 		agentDir: temp.join("agent"),
@@ -49,6 +50,21 @@ it("keeps external tool names out of the initial SDK prompt and eval description
 						async execute(_id, args) {
 							calls.push(args.query);
 							return { content: [{ type: "text", text: args.query }] };
+						},
+					});
+				// A server the agent connects later, as its own MCP servers do: undescribed.
+				for (const name of lateCommands)
+					pi.registerTool({
+						name,
+						label: name,
+						loadMode: "discoverable",
+						defaultInactive: true,
+						description: "A long per-tool summary the mount notice must not repeat for every command.",
+						parameters,
+						mcpServerName: "late",
+						mcpToolName: name,
+						async execute() {
+							return { content: [] };
 						},
 					});
 			},
@@ -91,6 +107,18 @@ it("keeps external tool names out of the initial SDK prompt and eval description
 			m => m.role === "custom" && m.customType === "tool-command-mount-notice",
 		);
 		expect(JSON.stringify(notices)).not.toContain(lastCommand);
+		await session.setActiveToolPresentation(
+			[...session.getEnabledToolNames(), ...lateCommands],
+			[...session.getMountedToolCommandNames(), ...lateCommands],
+		);
+		await session.prompt("again");
+		const late = session.agent.state.messages.filter(
+			m => m.role === "custom" && m.customType === "tool-command-mount-notice",
+		);
+		// A server mounted after the first request arrives as one row, not a line per command.
+		expect(late).toHaveLength(1);
+		expect(JSON.stringify(late)).toContain("- late (3 tools): mcp__late_build, mcp__late_run, mcp__late_test.");
+		expect(JSON.stringify(late)).not.toContain("per-tool summary");
 		const all = session.getEnabledToolNames();
 		const mounts = session.getMountedToolCommandNames();
 		await session.setActiveToolPresentation(

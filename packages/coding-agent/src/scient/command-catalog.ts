@@ -9,7 +9,9 @@ interface ServiceTool {
 	readonly description?: string;
 	readonly summary?: string;
 	readonly mcpServerName?: unknown;
-	/** One line about the service, set by the registering extension; tool proxies carry it through. Opts the service into one catalog row. */
+	/** Stable service identity set by the registering extension, such as a ChatGPT app id; tool proxies carry it through. */
+	readonly mcpServerId?: unknown;
+	/** One line about the service, set by the registering extension; tool proxies carry it through. */
 	readonly mcpServerDescription?: unknown;
 	readonly mcpToolName?: unknown;
 }
@@ -19,13 +21,13 @@ const SERVICE_NAMES_ROW_BYTES = 4_000;
 const SERVICE_NAMES_TOTAL_BYTES = 8_000;
 
 /**
- * Stable service identity; display names and exact execution paths remain intact. Only a service
- * whose extension describes it is grouped: MCP servers configured in the agent itself keep
- * upstream's per-tool catalog lines and route block.
+ * Every MCP server is one row. Its key is the id its extension sets, else the case-folded server
+ * name (all a shipped Desktop sends, and the agent's own MCP server names); display names and
+ * exact execution paths remain intact.
  */
 function serviceKey(tool: ServiceTool): string | undefined {
 	if (typeof tool.mcpServerName !== "string" || !tool.mcpServerName.trim()) return undefined;
-	if (typeof tool.mcpServerDescription !== "string" || !tool.mcpServerDescription.trim()) return undefined;
+	if (typeof tool.mcpServerId === "string" && tool.mcpServerId.trim()) return tool.mcpServerId.trim();
 	return tool.mcpServerName.trim().toLowerCase();
 }
 
@@ -33,8 +35,9 @@ function oneLine(text: string): string {
 	return truncateHeadBytes(text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").trim(), 200).text;
 }
 
-function serviceDescription(tools: readonly ServiceTool[]): string {
-	return oneLine(String(tools[0]!.mcpServerDescription)).replace(/[.\s]+$/, "");
+function serviceDescription(tools: readonly ServiceTool[]): string | undefined {
+	const description = tools[0]!.mcpServerDescription;
+	return typeof description === "string" ? oneLine(description).replace(/[.\s]+$/, "") || undefined : undefined;
 }
 
 function toolCount(count: number): string {
@@ -46,10 +49,15 @@ function servicePath(key: string): string {
 }
 
 /** Inline entries keep their help and remote routes. Only catalog entries may share a row. */
-function* groupedServiceTools(state: ToolCommandState | undefined, getDocs: () => ToolCommandPromptDocs | undefined) {
+function* groupedServiceTools(
+	state: ToolCommandState | undefined,
+	getDocs: () => ToolCommandPromptDocs | undefined,
+	only?: ReadonlySet<string>,
+) {
 	if (!state?.mountedNames.size || !state.isActive("read")) return;
 	let plannedDocs: ToolCommandPromptDocs | undefined;
 	for (const name of state.mountedNames) {
+		if (only && !only.has(name)) continue;
 		const tool = state.tools.get(name);
 		const key = tool && serviceKey(tool);
 		if (!tool || !key) continue;
@@ -58,32 +66,46 @@ function* groupedServiceTools(state: ToolCommandState | undefined, getDocs: () =
 	}
 }
 
+/** Rows list their names smallest first while the total lasts, so a large server mounted first never starves the rest. */
+function listedNames(groups: ReadonlyMap<string, readonly ServiceTool[]>): Map<string, string> {
+	const rows = [...groups].map(([key, tools]) => {
+		const names = tools.map(tool => tool.name).join(", ");
+		return { key, names, bytes: Buffer.byteLength(names, "utf-8") };
+	});
+	const listed = new Map<string, string>();
+	let budget = SERVICE_NAMES_TOTAL_BYTES;
+	for (const row of rows.sort((a, b) => a.bytes - b.bytes)) {
+		if (row.bytes > SERVICE_NAMES_ROW_BYTES || row.bytes > budget) continue;
+		listed.set(row.key, row.names);
+		budget -= row.bytes;
+	}
+	return listed;
+}
+
+/** One row per service; `only` limits it to some mounted names, as a mount notice does. */
 export function projectCommandServices(
 	state: ToolCommandState | undefined,
 	getDocs: () => ToolCommandPromptDocs | undefined,
+	only?: ReadonlySet<string>,
 ) {
 	const names = new Set<string>();
 	const groups = new Map<string, ServiceTool[]>();
-	for (const { key, tool } of groupedServiceTools(state, getDocs)) {
+	for (const { key, tool } of groupedServiceTools(state, getDocs, only)) {
 		const group = groups.get(key) ?? [];
 		group.push(tool);
 		groups.set(key, group);
 		names.add(tool.name);
 	}
-	let namesBudget = SERVICE_NAMES_TOTAL_BYTES;
+	const listed = listedNames(groups);
 	const rows: string[] = [];
 	for (const [key, tools] of groups) {
-		const joined = tools.map(tool => tool.name).join(", ");
-		const bytes = Buffer.byteLength(joined, "utf-8");
-		const listNames = bytes <= SERVICE_NAMES_ROW_BYTES && bytes <= namesBudget;
-		if (listNames) namesBudget -= bytes;
 		rows.push(
 			prompt
 				.render(serviceRow, {
 					service: oneLine(String(tools[0]!.mcpServerName)),
 					description: serviceDescription(tools),
 					count: toolCount(tools.length),
-					names: listNames ? joined : undefined,
+					names: listed.get(key),
 					path: servicePath(key),
 				})
 				.trim(),
@@ -97,6 +119,12 @@ export function projectCommandServices(
 		section,
 		remaining: <T extends ServiceTool>(tools: T[]) => tools.filter(tool => !names.has(tool.name)),
 	};
+}
+
+/** A mount notice carries its services' rows inside its wrapper. */
+export function withServiceRows(notice: string, section: string): string {
+	const end = notice.lastIndexOf("</system-notice>");
+	return section && end >= 0 ? `${notice.slice(0, end)}\n${section}\n${notice.slice(end)}` : notice;
 }
 
 /** A service row covers its grouped commands and their wire aliases in the eval description. */
