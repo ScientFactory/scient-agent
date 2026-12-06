@@ -111,18 +111,10 @@ jobs:
                     full_platforms=false
                     full_compression=false
                  else
-                    # Include both sides of renames. New or unclassified paths qualify all six.
-                    git diff --name-only --no-renames -z HEAD^1 HEAD > "$RUNNER_TEMP/compression-paths"
+                    # Compression is the same bytes however they were built. Check all six targets only on pushes,
+                    # manual runs and releases, and here when the change touches the compression workflow itself.
                     full_compression=false
-                    while IFS= read -r -d '' file; do
-                       case "$file" in
-                          packages/coding-agent/src/scient/build-id.ts|packages/utils/src/dirs.ts|packages/utils/src/scient/product.ts) ;;
-                          docs/*|README.md|SCIENT.md|scripts/scient/divergences.json|scripts/scient/*.test.ts) continue ;;
-                          *) [[ $file =~ ^packages/[^/]+/((src|test|docs)/|CHANGELOG\.md$) ]] && continue ;;
-                       esac
-                       full_compression=true
-                       break
-                    done < "$RUNNER_TEMP/compression-paths"
+                    git diff --quiet HEAD^1 HEAD -- .github/workflows/scient-compress.yml || full_compression=true
                  fi
               fi
               echo "full-platforms=$full_platforms" >> "$GITHUB_OUTPUT"

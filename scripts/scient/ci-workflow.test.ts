@@ -71,7 +71,7 @@ function parseOutputs(text: string): Record<string, string> {
 }
 
 describe("CI scope and per-platform compression", () => {
-	it("fast-tracks drafts to Linux x64, runs all platforms when ready or ci:full, and selects compression by changed paths", async () => {
+	it("fast-tracks drafts to Linux x64, runs all platforms when ready or ci:full, and compresses every target on a PR only when it changes the compression workflow", async () => {
 		const select = ci["release-version"].steps.find(step => step.id === "scope")!;
 		const output = path.join(temp, "output");
 		const cwd = path.join(temp, "checkout");
@@ -120,33 +120,23 @@ describe("CI scope and per-platform compression", () => {
 			"full-compression": "true",
 		});
 
-		for (const file of [
-			".github/workflows/scient.yml",
-			"scripts/ci-macos-sign.sh",
-			"scripts/ci-release-checksums.ts",
-			"packages/coding-agent/scripts/build-binary.ts",
-			"packages/natives/scripts/embed-native.ts",
-			"scripts/macos-entitlements.plist",
-			"unknown/release-assembly",
-			"packages/utils/src/scient/product.ts",
-		]) {
-			await Bun.write(path.join(cwd, file), file);
-			await commit("change packaging");
-			expect(await scope("pull_request", false, false), file).toEqual({
-				"full-platforms": "true",
-				"full-compression": "true",
-			});
-			// Drafts without `ci:full` still stay on the fast Linux path until ready for review.
-			expect(await scope("pull_request", true, false), `${file} draft`).toEqual({
-				"full-platforms": "false",
-				"full-compression": "false",
-			});
-		}
-		await fs.rename(path.join(cwd, "scripts/ci-macos-sign.sh"), path.join(cwd, "README.md"));
-		await commit("move signer to ordinary path");
+		// Only a change to the compression workflow itself makes a ready PR compress all six targets.
+		await Bun.write(path.join(cwd, ".github/workflows/scient-compress.yml"), "changed");
+		await commit("change compression");
 		expect(await scope("pull_request", false, false)).toEqual({
 			"full-platforms": "true",
 			"full-compression": "true",
+		});
+		// Drafts without `ci:full` still stay on the fast Linux path until ready for review.
+		expect(await scope("pull_request", true, false)).toEqual({
+			"full-platforms": "false",
+			"full-compression": "false",
+		});
+		await Bun.write(path.join(cwd, "scripts/ci-macos-sign.sh"), "changed");
+		await commit("change signing");
+		expect(await scope("pull_request", false, false)).toEqual({
+			"full-platforms": "true",
+			"full-compression": "false",
 		});
 
 		// Compression runs per platform inside scient-platform.yml (Linux x64 always, others per full-compression).
