@@ -475,9 +475,16 @@
 			],
 			"verification": ["bun --cwd=packages/coding-agent test test/scient/live-host-delegation.test.ts"]
 		},
+		"SA-MCP-APP-ONLY-TOOLS": {
+			"status": "active",
+			"contract": "MCP tools whose _meta.ui.visibility is set and leaves out \"model\" are kept for an MCP App's own UI, so MCPTool.fromTools does not offer them to the model; the server's raw tool list is unchanged. A general fix to offer upstream.",
+			"owned": ["packages/coding-agent/test/scient/mcp-app-only-tools.test.ts"],
+			"upstream": ["packages/coding-agent/src/mcp/tool-bridge.ts"],
+			"verification": ["bun --cwd=packages/coding-agent test test/scient/mcp-app-only-tools.test.ts"]
+		},
 		"SA-CHATGPT-APPS": {
 			"status": "active",
-			"contract": "The person's ChatGPT apps (Gmail, Google Drive and the others they connected in ChatGPT) through the stored openai-codex sign-in, from the MCP server the Codex apps use (chatgpt.com/backend-api/ps/mcp), with the shared OAuth retry refreshing or rotating the credential. `scient-agent apps [--json]` lists the connected apps as {\"apps\":[{\"id\",\"name\",\"description\"?,\"tools\",\"readOnlyTools\"}]}, or prints {\"error\":{\"kind\",\"message\"}} and exits 1, the kind being signed-out or unavailable. A host that sets SCIENT_AGENT_CHATGPT_APPS (`all`, app ids, `-<id>` to leave one out) gets the chosen apps' tools registered at session start as discoverable tools named <app>__<tool>; ChatGPT's own connector_openai_* features are never listed or registered. On a name collision, an already registered extension keeps the canonical name and the ChatGPT tool remains callable under a chatgpt__ fallback name. Without the variable nothing changes.",
+			"contract": "The person's ChatGPT apps (Gmail, Google Drive and the others they connected in ChatGPT) through the stored openai-codex sign-in, from the MCP server the Codex apps use (chatgpt.com/backend-api/ps/mcp), with the shared OAuth retry refreshing or rotating the credential. `scient-agent apps [--json]` lists the connected apps as {\"apps\":[{\"id\",\"name\",\"description\"?,\"tools\",\"readOnlyTools\"}]}, or prints {\"error\":{\"kind\",\"message\"}} and exits 1, the kind being signed-out or unavailable. A host that sets SCIENT_AGENT_CHATGPT_APPS (`all`, app ids, `-<id>` to leave one out) gets the chosen apps' tools registered at session start as discoverable tools named <app>__<tool>; ChatGPT's own connector_openai_* features, and tools an MCP App keeps for its own UI (_meta.ui.visibility without \"model\"), are never listed or registered. On a name collision, an already registered extension keeps the canonical name and the ChatGPT tool remains callable under a chatgpt__ fallback name. Without the variable nothing changes.",
 			"owned": [
 				"packages/coding-agent/src/scient/apps-command.ts",
 				"packages/coding-agent/src/scient/chatgpt-apps.ts",

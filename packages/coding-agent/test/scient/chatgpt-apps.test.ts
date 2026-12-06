@@ -25,6 +25,8 @@ const CATALOG = [
 	tool("gmail.send_email", GMAIL, "Gmail"),
 	tool("google_drive.fetch", DRIVE, "Google Drive", true),
 	tool("pets.adopt", "connector_openai_chatgpt_pets", "Pets"),
+	// An MCP App's own UI tool, never the model's.
+	{ ...tool("gmail.render_thread", GMAIL, "Gmail"), _meta: { connector_id: GMAIL, ui: { visibility: ["app"] } } },
 ];
 
 /** A ChatGPT apps server: event-stream answers, one session id, and the calls it received. */
