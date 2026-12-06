@@ -3,10 +3,9 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { initializeWithSettings, loadCapability } from "@oh-my-pi/pi-coding-agent/capability";
-import { clearCache as clearFsCache } from "@oh-my-pi/pi-coding-agent/capability/fs";
+import { clearCache as clearFsCache, readFile as readCachedFile } from "@oh-my-pi/pi-coding-agent/capability/fs";
 import type { MCPServer } from "@oh-my-pi/pi-coding-agent/capability/mcp";
 import type { Skill } from "@oh-my-pi/pi-coding-agent/capability/skill";
-import type { LoadContext } from "@oh-my-pi/pi-coding-agent/capability/types";
 import { cfgEnabledProviders } from "@oh-my-pi/pi-coding-agent/config/model-settings";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { TempDir } from "@oh-my-pi/pi-utils";
@@ -315,14 +314,19 @@ describe("installed Codex plugins", () => {
 		expect(researchSkill).toBeTruthy();
 	});
 
-	it("memoizes plugin discovery per LoadContext across skills and MCP loads", async () => {
+	it("sees a plugin turned off once the caches are reset", async () => {
 		restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", "codex-plugins");
-		const ctx: LoadContext = { cwd, home: temp.join("home"), repoRoot: null };
-		const tomlSpy = vi.spyOn(Bun.TOML, "parse");
-		await loadCapability<Skill>("skills", ctx);
-		const afterSkills = tomlSpy.mock.calls.length;
-		expect(afterSkills).toBeGreaterThan(0);
-		await loadCapability<MCPServer>("mcps", ctx);
-		expect(tomlSpy.mock.calls.length).toBe(afterSkills);
+		expect((await skills()).map(s => s.name)).toEqual(["lit-review"]);
+		const configPath = path.join(codexHome, "config.toml");
+		const config = await Bun.file(configPath).text();
+		await Bun.write(
+			configPath,
+			config.replace('[plugins."research@market"]\nenabled = true', '[plugins."research@market"]\nenabled = false'),
+		);
+		clearFsCache();
+		// A reload re-warms the file cache (plugin roots preload) before discovery runs again.
+		await readCachedFile(researchSkill);
+		expect(await skills()).toEqual([]);
+		expect((await loadMcp()).items).toEqual([]);
 	});
 });
