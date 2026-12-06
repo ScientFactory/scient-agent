@@ -314,7 +314,11 @@ try {
 	const oldState = await active.getState();
 	assert.ok(oldState.sessionFile);
 	await active.stop();
-	fs.cpSync(state, path.join(root, "pre-upgrade-state"), { recursive: true });
+	// The previous release's daemon may still hold its sockets for a few seconds; they cannot be copied and mean nothing to a copy.
+	fs.cpSync(state, path.join(root, "pre-upgrade-state"), {
+		recursive: true,
+		filter: source => !fs.lstatSync(source).isSocket(),
+	});
 	phase = "upgrade";
 	// RpcClient keeps the negotiated version private. Keep a copy of this short session's wire exchange.
 	let handshake!: ReadableStream<Uint8Array>;
