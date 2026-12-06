@@ -225,10 +225,11 @@ jobs:
          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
 
-   # What a shipped Scient Desktop needs from this build, checked against the
-   # latest published release: live RPC v2 negotiation, and the threads that release
-   # wrote resumed and continued. Version numbers carry no compatibility rule;
-   # this job is the rule, and a release waits for it.
+   # What a shipped Scient Desktop needs from this build: the threads the latest
+   # published release wrote resumed and continued, and one conversation driven from
+   # Desktop 0.6.34's frozen wire fixture (identity, RPC v2 session start, its
+   # extension's tools, an ask card answered, terminal settlement). Version numbers
+   # carry no compatibility rule; this job is the rule, and a release waits for it.
    compatibility:
       name: Check compatibility with the latest release
       needs: [linux-x64-native, linux-x64]
@@ -268,8 +269,6 @@ jobs:
               candidate="$PWD/candidate/scient-agent-linux-x64"
               previous="$PWD/previous/scient-agent-linux-x64"
               chmod +x "$candidate" "$previous"
-              # Scient Desktop drives a release that names itself and offers RPC v2.
-              "$candidate" --runtime-info | bun -e 'const info = JSON.parse(await Bun.stdin.text()); if (info.product !== "scient-agent" || !info.rpcProtocolVersions.includes(2)) { console.error(info); process.exit(1); }'
               bun scripts/scient/capability-check.ts "$candidate" "$previous"
 
    # Restores the shared test timing snapshot ONCE per workflow run and publishes

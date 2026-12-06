@@ -43,6 +43,8 @@
 				"scripts/scient/lib/scratch.ts",
 				"scripts/scient/ci-workflow.test.ts",
 				"scripts/scient/capability-check.ts",
+				"scripts/scient/fixtures/desktop-0.6.34-wire.json",
+				"scripts/scient/fixtures/desktop-0.6.34-extension.mjs",
 				"scripts/scient/responsiveness-check.ts",
 				"scripts/scient/native-workflow-key.ts",
 				"scripts/scient/native-workflow-key.test.ts",
