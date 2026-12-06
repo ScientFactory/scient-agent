@@ -58,9 +58,6 @@ const HOST_PLUGINS: Record<string, true> = {
 /** OpenAI's launcher for its signed Computer Use client, which serves only Codex (the Messages plugin). */
 const HOST_LAUNCHER = "computer-use-client-launcher";
 
-/** Codex's tool-call limit when a server sets no tool_timeout_sec (codex-mcp DEFAULT_TOOL_TIMEOUT). */
-const CODEX_DEFAULT_TOOL_TIMEOUT_MS = 300_000;
-
 /** The server names Codex starts (codex-mcp validate_mcp_server_name). */
 const CODEX_SERVER_NAME = /^[a-zA-Z0-9_:@/.-]+$/;
 
@@ -1081,12 +1078,6 @@ async function mapLegacyServer(
 	if (!isStdio && server.url == null) return { error: "it declares neither command nor url" };
 	const wrong = (isStdio ? NOT_STDIO : NOT_HTTP).find(key => server[key] != null);
 	if (wrong !== undefined) return { error: `${wrong} is not supported for ${isStdio ? "stdio" : "streamable HTTP"}` };
-	// Codex holds every tool call to tool_timeout_sec, whatever the call's arguments ask; at zero every
-	// call times out, which no cap here can reproduce.
-	if (server.tool_timeout_sec === 0) return { error: "Codex times out each of its tool calls (tool_timeout_sec = 0)" };
-	const common = {
-		...(typeof server.tool_timeout_sec === "number" && { toolTimeoutMs: server.tool_timeout_sec * 1000 }),
-	};
 
 	if (isStdio) {
 		const command = (server.command as string).trim();
@@ -1111,7 +1102,6 @@ async function mapLegacyServer(
 				envPolicy: "literal",
 				envInherit: [],
 				cwd,
-				...common,
 			},
 		};
 	}
@@ -1197,7 +1187,6 @@ async function mapLegacyServer(
 			headerPolicy: "origin-locked",
 			...(Object.keys(oauth).length > 0 && { oauth }),
 			...(resource !== null && { auth: { type: "oauth" as const, resource } }),
-			...common,
 		},
 	};
 }
@@ -1392,8 +1381,6 @@ async function loadMCPServers(ctx: LoadContext): Promise<LoadResult<MCPServer>> 
 			items.push({
 				name,
 				...config,
-				// Codex holds each tool call to tool_timeout_sec, five minutes unless set, in both formats.
-				toolTimeoutMs: config.toolTimeoutMs ?? CODEX_DEFAULT_TOOL_TIMEOUT_MS,
 				// Its own sign-in, never another server's at the same URL: Codex keys sign-ins by name and URL. A
 				// server that names its own token (`bearer_token_env_var`) is never signed in with OAuth there,
 				// so it is bound as a key, which no stored sign-in answers.

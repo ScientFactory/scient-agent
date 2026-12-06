@@ -7,9 +7,6 @@
  * from the host's shared store when it has them, so a known server answers
  * without its process running.
  */
-// scient(SA-CODEX-PLUGINS): begin - Enforce the imported server's tool-call deadline.
-import { McpToolDeadline, toolDeadline } from "../scient/mcp-tool-deadline";
-// scient(SA-CODEX-PLUGINS): end
 import * as path from "node:path";
 import * as url from "node:url";
 import { type } from "@oh-my-pi/omptype";
@@ -485,9 +482,6 @@ export async function connectToServer(
 		roots,
 		idleMs: options?.idleMs ?? MCP_DEFAULT_IDLE_MS,
 		timeout: config.timeout,
-		// scient(SA-CODEX-PLUGINS): begin - The link also bounds calls made directly on its transport.
-		toolTimeoutMs: config.toolTimeoutMs,
-		// scient(SA-CODEX-PLUGINS): end
 		// scient(SA-CODEX-PLUGINS): begin - keep imported servers in the session process for the lifetime of the link.
 		access: codexPluginServer in config ? localMcpHost() : options?.access,
 		// scient(SA-CODEX-PLUGINS): end
@@ -603,9 +597,6 @@ async function requestWithInput<T>(
 	const requestOptions = { ...options, capabilities };
 	let attempt = params;
 	for (let round = 0; round < MCP_MAX_ROUND_TRIPS; round++) {
-		// scient(SA-CODEX-PLUGINS): begin - Recheck before each input-required round.
-		toolDeadline(options?.signal)?.check(options?.signal);
-		// scient(SA-CODEX-PLUGINS): end
 		const result = await connection.transport.request<T | MCPInputRequiredResult>(method, attempt, requestOptions);
 		if (resultTypeOf(result) === "complete") return result as T;
 		const { inputRequests, requestState } = result as MCPInputRequiredResult;
@@ -689,15 +680,6 @@ export async function callTool(
 	args: Record<string, unknown> = {},
 	options?: MCPInputRequestOptions,
 ): Promise<MCPToolCallResult> {
-	// scient(SA-CODEX-PLUGINS): begin - Use the outer signal, or arm the cap here for a direct caller.
-	const active = toolDeadline(options?.signal);
-	if (active) options = { ...options, deadlineAt: active.at };
-	else {
-		const deadline = McpToolDeadline.forCall(connection.config, options?.deadlineAt);
-		if (deadline)
-			return deadline.run(options?.signal, signal => callTool(connection, toolName, args, { ...options, signal }));
-	}
-	// scient(SA-CODEX-PLUGINS): end
 	return requestWithInput<MCPToolCallResult>(connection, "tools/call", { name: toolName, arguments: args }, options);
 }
 
