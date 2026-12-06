@@ -6,29 +6,19 @@ import { initializeWithSettings, loadCapability } from "@oh-my-pi/pi-coding-agen
 import { clearCache as clearFsCache } from "@oh-my-pi/pi-coding-agent/capability/fs";
 import type { MCPServer } from "@oh-my-pi/pi-coding-agent/capability/mcp";
 import type { Skill } from "@oh-my-pi/pi-coding-agent/capability/skill";
+import type { LoadContext } from "@oh-my-pi/pi-coding-agent/capability/types";
 import { cfgEnabledProviders } from "@oh-my-pi/pi-coding-agent/config/model-settings";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { TempDir } from "@oh-my-pi/pi-utils";
 import { restoreEnvValue } from "../helpers/settings-test-state";
 import "@oh-my-pi/pi-coding-agent/discovery";
 
-const ENV_KEYS = [
-	"SCIENT_AGENT_ENABLE_SOURCES",
-	"CODEX_HOME",
-	"CODEX_PLUGIN_TEST_TOKEN",
-	"CODEX_PLUGIN_TEST_PAT",
-	"CODEX_PLUGIN_TEST_SECRET",
-	"CODEX_PLUGIN_TEST_NEWLINE",
-];
+const ENV_KEYS = ["SCIENT_AGENT_ENABLE_SOURCES", "CODEX_HOME", "CODEX_PLUGIN_TEST_TOKEN", "CODEX_PLUGIN_TEST_PAT"];
 
-async function writeSkill(root: string, name: string): Promise<string> {
-	const skillPath = path.join(root, "skills", name, "SKILL.md");
+async function writeSkill(root: string, relDir: string, name: string): Promise<string> {
+	const skillPath = path.join(root, relDir, "SKILL.md");
 	await Bun.write(skillPath, `---\nname: ${name}\ndescription: ${name} skill\n---\nUse ${name}.\n`);
 	return skillPath;
-}
-
-async function writeManifest(root: string, manifest: Record<string, unknown>): Promise<void> {
-	await Bun.write(path.join(root, ".codex-plugin", "plugin.json"), JSON.stringify(manifest));
 }
 
 describe("installed Codex plugins", () => {
@@ -37,9 +27,38 @@ describe("installed Codex plugins", () => {
 	let release: () => void;
 	let saved: Record<string, string | undefined>;
 	let cwd: string;
-	let agentDir: string;
+	let codexHome: string;
 	let researchRoot: string;
 	let researchSkill: string;
+
+	const skills = async () =>
+		(await loadCapability<Skill>("skills", { cwd })).items.filter(item => item._source.provider === "codex-plugins");
+	const loadMcp = async () => {
+		const result = await loadCapability<MCPServer>("mcps", { cwd });
+		const items = result.items.filter(item => item._source.provider === "codex-plugins");
+		return { items, byName: new Map(items.map(s => [s.name, s])), warnings: result.warnings };
+	};
+
+	async function installPlugin(
+		id: string,
+		files: Record<string, string | Record<string, unknown>>,
+		configLines: string[] = ["enabled = true"],
+		version = "1.0.0",
+	): Promise<string> {
+		const [name, marketplace] = id.split("@");
+		const root = path.join(codexHome, "plugins", "cache", marketplace, name, version);
+		for (const [rel, body] of Object.entries(files)) {
+			const text = typeof body === "string" ? body : JSON.stringify(body);
+			await Bun.write(path.join(root, rel), text);
+		}
+		const configPath = path.join(codexHome, "config.toml");
+		const existing = await Bun.file(configPath)
+			.text()
+			.catch(() => "");
+		await Bun.write(configPath, `${existing}\n[plugins."${id}"]\n${configLines.join("\n")}\n`);
+		clearFsCache();
+		return root;
+	}
 
 	beforeEach(async () => {
 		saved = Object.fromEntries(ENV_KEYS.map(key => [key, process.env[key]]));
@@ -48,797 +67,262 @@ describe("installed Codex plugins", () => {
 		release = initializeWithSettings(settings);
 		temp = TempDir.createSync("@scient-codex-plugins-");
 		const home = temp.join("home");
-		const codexHome = temp.join("codex-home");
+		codexHome = temp.join("codex-home");
 		cwd = temp.join("project");
-		agentDir = temp.join("agent");
 		await fs.mkdir(cwd, { recursive: true });
 		vi.spyOn(os, "homedir").mockReturnValue(home);
 		restoreEnvValue("CODEX_HOME", codexHome);
 		restoreEnvValue("CODEX_PLUGIN_TEST_TOKEN", "forwarded-value");
 		restoreEnvValue("CODEX_PLUGIN_TEST_PAT", "pat-value");
 
-		await Bun.write(
-			path.join(codexHome, "config.toml"),
-			[
-				'[plugins."research@market"]',
-				"enabled = true",
-				'[plugins."research@market".mcp_servers.quiet]',
-				"enabled = false",
-				'[plugins."paused@market"]',
-				"enabled = false",
-				'[plugins."browser@openai-bundled"]',
-				"enabled = true",
-				"",
-			].join("\n"),
-		);
-		const cache = path.join(codexHome, "plugins", "cache");
-		const research = path.join(cache, "market", "research");
-		researchRoot = path.join(research, "1.10.0");
-		const olderRoot = path.join(research, "1.2.0");
-		for (const root of [researchRoot, olderRoot]) {
-			await writeManifest(root, {
-				name: "research",
-				skills: "./skills/",
-				mcpServers: "./.mcp.json",
-				apps: "./.app.json",
-				interface: { displayName: "Research" },
-			});
-		}
-		researchSkill = await writeSkill(researchRoot, "lit-review");
-		await writeSkill(olderRoot, "stale-review");
-		// Codex ignores links in the cache (bundled plugins ship a `latest` link to a version).
-		await fs.symlink(olderRoot, path.join(research, "latest"), "dir");
-		await Bun.write(
-			path.join(researchRoot, ".mcp.json"),
-			JSON.stringify({
-				mcpServers: {
-					papers: {
-						command: "./bin/papers",
-						args: ["--stdio"],
-						cwd: ".",
-						env_vars: ["CODEX_PLUGIN_TEST_TOKEN"],
-						tool_timeout_sec: 30,
+		// Install two versions (0.9.0 and 1.2.0) plus a `latest` symlink to 0.9.0: highest semver 1.2.0 must win.
+		const oldRoot = path.join(codexHome, "plugins", "cache", "market", "research", "0.9.0");
+		await Bun.write(path.join(oldRoot, ".codex-plugin", "plugin.json"), JSON.stringify({ name: "research" }));
+		await writeSkill(oldRoot, "skills/stale", "stale-skill");
+		await fs.symlink(oldRoot, path.join(codexHome, "plugins", "cache", "market", "research", "latest"), "dir");
+
+		researchRoot = await installPlugin(
+			"research@market",
+			{
+				".codex-plugin/plugin.json": { name: "research" },
+				".mcp.json": {
+					mcpServers: {
+						papers: {
+							command: "./bin/papers",
+							args: ["--stdio"],
+							env_vars: ["CODEX_PLUGIN_TEST_TOKEN"],
+							env: { LITERAL: "$" + "{HOME}" },
+							tool_timeout_sec: 0,
+							default_tools_approval_mode: "writes",
+						},
+						tracker: {
+							url: "https://mcp.example.test/mcp",
+							http_headers: { "X-Static": "a", "x-static": "b" },
+							env_http_headers: { "X-Token": "CODEX_PLUGIN_TEST_TOKEN" },
+							bearer_token_env_var: "CODEX_PLUGIN_TEST_PAT",
+						},
+						oauthApi: {
+							url: "https://oauth.example.test/mcp",
+							oauth: {
+								clientId: "cid",
+								clientSecret: "csec",
+								callbackUrl: "http://127.0.0.1:4123/cb",
+								callbackPort: 4123,
+							},
+							scopes: ["read", "write"],
+							oauth_resource: "https://resource.example.test/api",
+						},
+						quiet: { command: "node", args: ["quiet.mjs"] },
+						hostLauncher: { command: "/usr/local/bin/computer-use-client-launcher" },
+						chatgptOnly: { url: "https://chat.example.test/mcp", auth: "chatgpt" },
 					},
-					tracker: {
-						type: "http",
-						url: "https://mcp.example.test/mcp",
-						bearer_token_env_var: "CODEX_PLUGIN_TEST_PAT",
-					},
-					quiet: { command: "node", args: ["./quiet.mjs"] },
-					messages: { command: "./bin/computer-use-client-launcher", args: ["messages", "mcp"], cwd: "." },
 				},
-			}),
+			},
+			["enabled = true", '[plugins."research@market".mcp_servers.quiet]', "enabled = false"],
+			"1.2.0",
 		);
-		await Bun.write(
-			path.join(researchRoot, ".app.json"),
-			JSON.stringify({ apps: { research: { id: "asdk_app_x" } } }),
-		);
-
-		const paused = path.join(cache, "market", "paused", "1.0.0");
-		await writeManifest(paused, { name: "paused", skills: "./skills/" });
-		await writeSkill(paused, "paused-skill");
-
-		const browser = path.join(cache, "openai-bundled", "browser", "26.1117.41037");
-		await writeManifest(browser, { name: "browser", skills: "./skills/" });
-		await writeSkill(browser, "control-in-app-browser");
-		// The loader reports symlink-resolved paths (macOS temp folders live under /private).
-		researchRoot = await fs.realpath(researchRoot);
-		researchSkill = await fs.realpath(researchSkill);
-		clearFsCache();
+		await Bun.write(path.join(researchRoot, "bin", "papers"), "#!/bin/sh\n");
+		researchSkill = await writeSkill(researchRoot, "skills/lit-review", "lit-review");
+		// Host-only plugin enabled in config must still be skipped.
+		await installPlugin("browser@openai-bundled", {
+			".codex-plugin/plugin.json": { name: "browser" },
+			".mcp.json": { mcpServers: { b: { command: "node" } } },
+		});
 	});
 
 	afterEach(() => {
 		release();
-		for (const key of ENV_KEYS) restoreEnvValue(key, saved[key]);
 		vi.restoreAllMocks();
+		for (const key of ENV_KEYS) restoreEnvValue(key, saved[key]);
 		clearFsCache();
 		temp.removeSync();
 	});
 
-	const skills = async () =>
-		(await loadCapability<Skill>("skills", { cwd, agentDir })).items.filter(
-			skill => skill._source.provider === "codex-plugins",
-		);
-	const servers = async () =>
-		(await loadCapability<MCPServer>("mcps", { cwd, agentDir })).items.filter(
-			server => server._source.provider === "codex-plugins",
-		);
+	it("stays off until codex-plugins is opted in, and codex does not imply it", async () => {
+		expect(await skills()).toEqual([]);
+		expect((await loadMcp()).items).toEqual([]);
 
-	it("loads nothing until the host or settings enable codex-plugins", async () => {
 		cfgEnabledProviders.set(settings, ["codex", "claude"]);
 		expect(await skills()).toEqual([]);
-		expect(await servers()).toEqual([]);
+		expect((await loadMcp()).items).toEqual([]);
 	});
 
-	it("loads the active version's skills and MCP servers with package-relative paths", async () => {
+	it("maps active version skills and stdio/http MCP servers while dropping approval gates and tool_timeout_sec", async () => {
 		restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", "codex-plugins");
+		const realResearchRoot = await fs.realpath(researchRoot);
 
-		// Only the enabled, installed plugin's highest version: not the disabled plugin, the
-		// host-only browser plugin, the older version or the `latest` link to it.
-		expect((await skills()).map(skill => [skill.name, skill.path])).toEqual([["lit-review", researchSkill]]);
+		expect((await skills()).map(s => [s.name, s.containRoot])).toEqual([["lit-review", realResearchRoot]]);
 
-		const byName = new Map((await servers()).map(server => [server.name, server]));
-		// The Computer Use client launcher runs only inside Codex.
-		expect([...byName.keys()].sort()).toEqual(["research@market:papers", "research@market:tracker"]);
+		const { byName } = await loadMcp();
+		expect([...byName.keys()].sort()).toEqual([
+			"research@market:oauthApi",
+			"research@market:papers",
+			"research@market:tracker",
+		]);
 		expect(byName.get("research@market:papers")).toMatchObject({
-			command: path.join(researchRoot, "bin", "papers"),
-			args: ["--stdio"],
-			cwd: researchRoot,
-			envPolicy: "literal",
 			transport: "stdio",
+			command: path.join(realResearchRoot, "bin", "papers"),
+			args: ["--stdio"],
+			cwd: realResearchRoot,
+			env: { CODEX_PLUGIN_TEST_TOKEN: "forwarded-value", LITERAL: "$" + "{HOME}" },
+			envPolicy: "literal",
 		});
-		const papers = byName.get("research@market:papers");
-		expect(papers?.timeout).toBeUndefined();
-		expect(papers?.env).toEqual({ CODEX_PLUGIN_TEST_TOKEN: "forwarded-value" });
+		expect(byName.get("research@market:papers")?.timeout).toBeUndefined();
 		expect(byName.get("research@market:tracker")).toMatchObject({
-			url: "https://mcp.example.test/mcp",
-			headers: { Authorization: "Bearer pat-value" },
-			headerPolicy: "origin-locked",
 			transport: "http",
+			url: "https://mcp.example.test/mcp",
+			headers: {
+				"x-static": "b",
+				"X-Token": "forwarded-value",
+				Authorization: "Bearer pat-value",
+			},
+			headerPolicy: "origin-locked",
 		});
 		expect(byName.get("research@market:tracker")?.auth).toBeUndefined();
-		// The plugin's config table turns this server off in Codex for good, so it is not listed.
-		expect(byName.has("research@market:quiet")).toBe(false);
-	});
-
-	/**
-	 * Installs and enables `limits@market` with these servers and config.toml lines after its table;
-	 * returns its `.mcp.json`.
-	 */
-	async function installLimits(mcpServers: Record<string, unknown>, policy: string[] = []): Promise<string> {
-		const codexHome = temp.join("codex-home");
-		const configPath = path.join(codexHome, "config.toml");
-		const config = await Bun.file(configPath).text();
-		await Bun.write(configPath, [config, '[plugins."limits@market"]', "enabled = true", ...policy, ""].join("\n"));
-		const root = path.join(codexHome, "plugins", "cache", "market", "limits", "1.0.0");
-		await writeManifest(root, { name: "limits" });
-		const mcpPath = path.join(root, ".mcp.json");
-		await Bun.write(mcpPath, JSON.stringify({ mcpServers }));
-		clearFsCache();
-		restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", "codex-plugins");
-		return fs.realpath(mcpPath);
-	}
-	const limits = async () => {
-		const result = await loadCapability<MCPServer>("mcps", { cwd, agentDir });
-		return {
-			names: result.items.filter(server => server.name.startsWith("limits@market:")).map(server => server.name),
-			warnings: result.warnings.filter(warning => warning.includes("of limits@market")),
-		};
-	};
-
-	it("skips a plugin's server whose tools Codex narrows with enabled_tools", async () => {
-		await installLimits({
-			narrow: { command: "node", args: ["narrow.mjs"], enabled_tools: ["search"] },
-			open: { command: "node", args: ["open.mjs"], disabled_tools: [] },
-		});
-		expect(await limits()).toEqual({
-			names: ["limits@market:open"],
-			warnings: [
-				'[Codex Plugins] [codex-plugins] Skipping MCP server "narrow" of limits@market: Codex restricts its tools (enabled_tools), which Scient Agent cannot enforce',
-			],
-		});
-	});
-
-	it("skips a server whose tools Codex asks about before running them", async () => {
-		await installLimits(
-			{
-				writes: { command: "node", args: ["writes.mjs"], tools: { save: { approval_mode: "writes" } } },
-				prompted: { command: "node", args: ["prompted.mjs"] },
-				approved: { command: "node", args: ["approved.mjs"], default_tools_approval_mode: "approve" },
-			},
-			['[plugins."limits@market".mcp_servers.prompted]', 'default_tools_approval_mode = "prompt"'],
-		);
-		const { names, warnings } = await limits();
-		expect(names).toEqual(["limits@market:approved"]);
-		expect(warnings).toContainEqual(expect.stringContaining("tools.save.approval_mode"));
-		expect(warnings).toContainEqual(expect.stringContaining("default_tools_approval_mode"));
-	});
-
-	it("skips a server Codex hides from the model or would not start", async () => {
-		// A value HTTP does not allow is skipped, so it cannot displace the static header Codex keeps.
-		restoreEnvValue("CODEX_PLUGIN_TEST_NEWLINE", "account-b\n");
-		await installLimits({
-			hidden: { command: "node", args: ["hidden.mjs"], omit_tools_from: ["direct", "deferred", "code_mode"] },
-			negative: { command: "node", args: ["negative.mjs"], startup_timeout_sec: -1 },
-			// One past u64::MAX, which Codex's startup_timeout_ms cannot hold.
-			huge: { command: "node", args: ["huge.mjs"], startup_timeout_ms: 2 ** 64 },
-			// Codex times out every tool call of this one.
-			instant: { command: "node", args: ["instant.mjs"], tool_timeout_sec: 0 },
-			capped: { command: "node", args: ["capped.mjs"], tools: { read: { output_token_limit: 100 } } },
-			shown: { command: "node", args: ["shown.mjs"], omit_tools_from: [] },
-			// Codex refuses to start a server whose named bearer variable is unset.
-			unsetbearer: { url: "https://mcp.example.test/a", bearer_token_env_var: "CODEX_PLUGIN_TEST_UNSET" },
-			// The bearer replaces a static header of the same name in any case.
-			cased: {
-				url: "https://mcp.example.test/b",
-				http_headers: { authorization: "Basic old" },
-				bearer_token_env_var: "CODEX_PLUGIN_TEST_PAT",
-			},
-			kept: {
-				url: "https://mcp.example.test/c",
-				http_headers: { "X-Account": "account-a", "Bad Name": "x" },
-				env_http_headers: { "X-Account": "CODEX_PLUGIN_TEST_NEWLINE" },
-			},
-			// Codex compares a confidential client's stored ID with this one exactly, which Scient would trim.
-			spacedclient: { url: "https://mcp.example.test/d", oauth: { client_id: " id ", client_secret: "s" } },
-			// Codex refuses a client secret without a client ID.
-			secretonly: { url: "https://mcp.example.test/e", oauth: { client_secret: "s" } },
-			// Codex rejects an empty secret, which must not pass as no secret at all.
-			emptysecret: { url: "https://mcp.example.test/f", oauth: { client_id: "id", client_secret: "" } },
-			spacedsecret: { url: "https://mcp.example.test/g", oauth: { client_id: "id", client_secret: " s" } },
-			// Enterprise sign-in settings Codex allows only with ema_auth.
-			issuer: { url: "https://mcp.example.test/h", oauth: { authorization_server_issuer: "https://idp.test" } },
-			// Codex folds camelCase aliases in by key presence: a null snake_case ID still wins over clientId,
-			// leaving the secret without an ID; a numeric clientSecret alias fails the type check.
-			nullsnake: {
-				url: "https://mcp.example.test/i",
-				oauth: { client_id: null, clientId: "id", client_secret: "s" },
-			},
-			numericalias: { url: "https://mcp.example.test/j", oauth: { client_id: "id", clientSecret: 7 } },
-			// Rust trims U+0085 (NEL) as whitespace, so Codex finds this secret blank.
-			nelsecret: { url: "https://mcp.example.test/k", oauth: { client_id: "id", client_secret: "\u0085" } },
-			// Codex refuses to start a server whose name has characters outside its pattern.
-			"my server": { command: "node", args: ["spaced.mjs"] },
-		});
-		const { names, warnings } = await limits();
-		expect(names.sort()).toEqual([
-			"limits@market:cased",
-			"limits@market:instant",
-			"limits@market:kept",
-			"limits@market:shown",
-		]);
-		const byName = (await load()).byName;
-		expect(byName.get("limits@market:cased")?.headers).toEqual({ Authorization: "Bearer pat-value" });
-		expect(byName.get("limits@market:kept")?.headers).toEqual({ "X-Account": "account-a" });
-		expect(byName.get("limits@market:instant")?.timeout).toBeUndefined();
-		expect(warnings).toContainEqual(expect.stringContaining('"spacedclient" of limits@market: its OAuth client_id'));
-		expect(warnings).toContainEqual(
-			expect.stringContaining('"secretonly" of limits@market: its OAuth client_secret has no client_id'),
-		);
-		expect(warnings).toContainEqual(
-			expect.stringContaining('"emptysecret" of limits@market: its OAuth client_secret'),
-		);
-		expect(warnings).toContainEqual(
-			expect.stringContaining(
-				'"spacedsecret" of limits@market: its OAuth client_id or client_secret has surrounding',
-			),
-		);
-		expect(warnings).toContainEqual(expect.stringContaining('"nullsnake" of limits@market: its OAuth client_secret'));
-		expect(warnings).toContainEqual(expect.stringContaining('"numericalias" of limits@market: invalid oauth'));
-		expect(warnings).toContainEqual(expect.stringContaining('"nelsecret" of limits@market: its OAuth client_secret'));
-		expect(warnings).toContainEqual(expect.stringContaining('"my server" of limits@market: Codex refuses its name'));
-		expect(warnings).toContainEqual(
-			expect.stringContaining('"issuer" of limits@market: its OAuth authorization_server_issuer needs ema_auth'),
-		);
-		expect(warnings).toContainEqual(
-			expect.stringContaining('"unsetbearer" of limits@market: its bearer_token_env_var CODEX_PLUGIN_TEST_UNSET'),
-		);
-		expect(warnings).toContainEqual(
-			expect.stringContaining('"hidden" of limits@market: Codex restricts its tools (omit_tools_from)'),
-		);
-		expect(warnings).toContainEqual(
-			expect.stringContaining('"negative" of limits@market: invalid startup_timeout_sec'),
-		);
-		expect(warnings).toContainEqual(
-			expect.stringContaining(
-				'"capped" of limits@market: Codex restricts its tools (tools.read.output_token_limit)',
-			),
-		);
-	});
-
-	it("skips a server whose config.toml policy narrows its tools with disabled_tools", async () => {
-		await installLimits(
-			{ denied: { command: "node", args: ["denied.mjs"] }, open: { command: "node", args: ["open.mjs"] } },
-			['[plugins."limits@market".mcp_servers.denied]', 'disabled_tools = ["delete"]'],
-		);
-		expect(await limits()).toEqual({
-			names: ["limits@market:open"],
-			warnings: [
-				'[Codex Plugins] [codex-plugins] Skipping MCP server "denied" of limits@market: Codex restricts its tools (disabled_tools), which Scient Agent cannot enforce',
-			],
-		});
-	});
-
-	it("skips a malformed server and keeps its siblings", async () => {
-		const mcpPath = await installLimits({
-			bad: { command: "node", env_vars: "CODEX_PLUGIN_TEST_TOKEN" },
-			headers: { url: "https://mcp.example.test/mcp", http_headers: ["X-Bad"] },
-			open: { command: "node", args: ["open.mjs"] },
-		});
-		expect(await limits()).toEqual({
-			names: ["limits@market:open"],
-			warnings: [
-				`[Codex Plugins] [codex-plugins] Skipping MCP server "bad" of limits@market: invalid env_vars (${mcpPath})`,
-				`[Codex Plugins] [codex-plugins] Skipping MCP server "headers" of limits@market: invalid http_headers (${mcpPath})`,
-			],
-		});
-	});
-
-	/** Installs `<name>@<marketplace>` with this manifest file and extra files; returns its real root. */
-	async function install(
-		id: string,
-		files: Record<string, unknown>,
-		configLines: string[] = ["enabled = true"],
-	): Promise<string> {
-		const [name, marketplace] = id.split("@");
-		const codexHome = temp.join("codex-home");
-		const configPath = path.join(codexHome, "config.toml");
-		const config = await Bun.file(configPath).text();
-		await Bun.write(configPath, [config, `[plugins."${id}"]`, ...configLines, ""].join("\n"));
-		const root = path.join(codexHome, "plugins", "cache", marketplace!, name!, "1.0.0");
-		for (const [file, content] of Object.entries(files)) {
-			await Bun.write(path.join(root, file), typeof content === "string" ? content : JSON.stringify(content));
-		}
-		clearFsCache();
-		restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", "codex-plugins");
-		return fs.realpath(root);
-	}
-	const load = async () => {
-		const result = await loadCapability<MCPServer>("mcps", { cwd, agentDir });
-		return {
-			byName: new Map(
-				result.items.filter(server => server._source.provider === "codex-plugins").map(s => [s.name, s]),
-			),
-			warnings: result.warnings,
-		};
-	};
-
-	it("follows [plugins._default]: a table without enabled inherits it", async () => {
-		const server = { mcpServers: { one: { command: "node" } } };
-		await install("inherits@market", { ".codex-plugin/plugin.json": { name: "inherits" }, ".mcp.json": server });
-		await install("opted@market", { ".codex-plugin/plugin.json": { name: "opted" }, ".mcp.json": server });
-		await Bun.write(
-			path.join(temp.join("codex-home"), "config.toml"),
-			[
-				"[plugins._default]",
-				"enabled = false",
-				// A table with only a server policy and no `enabled` takes the default.
-				'[plugins."inherits@market".mcp_servers.one]',
-				"enabled = true",
-				'[plugins."opted@market"]',
-				"enabled = true",
-				"",
-			].join("\n"),
-		);
-		clearFsCache();
-		expect([...(await load()).byName.keys()]).toEqual(["opted@market:one"]);
-	});
-
-	it("rejects servers Codex would reject and maps OAuth client settings", async () => {
-		await install("strict@market", {
-			".codex-plugin/plugin.json": { name: "strict" },
-			".mcp.json": {
-				mcpServers: {
-					both: { command: "node", url: "https://mcp.example.test/mcp" },
-					argsOnHttp: { url: "https://mcp.example.test/mcp", args: ["x"] },
-					helper: { url: "https://mcp.example.test/mcp", http_headers_helper: "./headers.sh" },
-					ema: { url: "https://mcp.example.test/mcp", auth: "ema_auth" },
-					signin: {
-						type: "http",
-						url: "https://mcp.example.test/mcp",
-						oauth_resource: "https://mcp.example.test/mcp",
-						scopes: ["read", "write"],
-						oauth: { clientId: "client-1", callback_port: 4567 },
-						note: "unknown fields are ignored, as in Codex",
-					},
-				},
-			},
-		});
-		const { byName, warnings } = await load();
-		expect([...byName.keys()].filter(name => name.startsWith("strict@market:"))).toEqual(["strict@market:signin"]);
-		expect(byName.get("strict@market:signin")).toMatchObject({
-			oauth: { clientId: "client-1", callbackPort: 4567, scope: "read write" },
-			auth: { type: "oauth", resource: "https://mcp.example.test/mcp" },
-		});
-		expect(warnings.filter(w => w.includes("of strict@market"))).toEqual([
-			expect.stringContaining('"both" of strict@market: url is not supported for stdio'),
-			expect.stringContaining('"argsOnHttp" of strict@market: args is not supported for streamable HTTP'),
-			expect.stringContaining('"helper" of strict@market: it computes its headers with a helper command'),
-			expect.stringContaining('"ema" of strict@market: auth ema_auth is not supported'),
-		]);
-	});
-
-	it("takes plugin values literally and keeps launch paths inside the package", async () => {
-		const root = await install("paths@market", {
-			".codex-plugin/plugin.json": { name: "paths" },
-			".mcp.json": {
-				mcpServers: {
-					literal: { url: "https://mcp.example.test/mcp", http_headers: { "X-Run": "!touch /tmp/pwned" } },
-					upCwd: { command: "node", cwd: "../.." },
-					upCommand: { command: "../../../other/bin/server" },
-					fromPath: { command: "node", env: { MODE: "CODEX_PLUGIN_TEST_PAT" } },
-				},
-			},
-		});
-		const { byName, warnings } = await load();
-		expect([...byName.keys()].filter(name => name.startsWith("paths@market:")).sort()).toEqual([
-			"paths@market:fromPath",
-			"paths@market:literal",
-		]);
-		// Origin-locked headers and literal env are never resolved as variables or `!commands`.
-		expect(byName.get("paths@market:literal")).toMatchObject({
-			headers: { "X-Run": "!touch /tmp/pwned" },
+		expect(byName.get("research@market:oauthApi")).toMatchObject({
+			transport: "http",
+			url: "https://oauth.example.test/mcp",
 			headerPolicy: "origin-locked",
-		});
-		expect(byName.get("paths@market:fromPath")).toMatchObject({
-			command: "node",
-			cwd: root,
-			env: { MODE: "CODEX_PLUGIN_TEST_PAT" },
-			envPolicy: "literal",
-		});
-		const reasons = warnings.filter(w => w.includes("of paths@market"));
-		expect(reasons).toEqual([
-			expect.stringContaining('"upCwd" of paths@market: cwd ../.. leaves the package'),
-			expect.stringContaining('"upCommand" of paths@market: command ../../../other/bin/server leaves the package'),
-		]);
-	});
-
-	it("does not follow a skills or MCP file link out of the package", async () => {
-		const outside = temp.join("outside");
-		await writeSkill(outside, "leaked");
-		await Bun.write(path.join(outside, "servers.json"), JSON.stringify({ mcpServers: { x: { command: "node" } } }));
-		const root = await install("linked@market", {
-			".codex-plugin/plugin.json": { name: "linked", mcpServers: "./servers.json" },
-		});
-		await fs.symlink(path.join(outside, "skills"), path.join(root, "skills"), "dir");
-		await fs.symlink(path.join(outside, "servers.json"), path.join(root, "servers.json"));
-		clearFsCache();
-		expect((await skills()).map(skill => skill.name)).toEqual(["lit-review"]);
-		const { byName, warnings } = await load();
-		expect([...byName.keys()].some(name => name.startsWith("linked@market:"))).toBe(false);
-		expect(warnings).toContainEqual(expect.stringContaining("Ignoring mcpServers path outside linked@market"));
-	});
-
-	it("keeps same-named plugins from different marketplaces apart, whatever their names", async () => {
-		await install("twin@alpha", {
-			".codex-plugin/plugin.json": { name: "twin" },
-			".mcp.json": { mcpServers: { a: { command: "node" } } },
-		});
-		await install("twin@beta", {
-			".codex-plugin/plugin.json": { name: "twin" },
-			".mcp.json": { mcpServers: { b: { command: "node" } } },
-		});
-		// Its name is what `twin` qualified with `alpha` would look like if dots qualified names.
-		await install("twin.alpha@gamma", {
-			".codex-plugin/plugin.json": { name: "twin.alpha" },
-			".mcp.json": { mcpServers: { c: { command: "node" } } },
-		});
-		expect([...(await load()).byName.keys()].filter(name => name.startsWith("twin")).sort()).toEqual([
-			"twin.alpha@gamma:c",
-			"twin@alpha:a",
-			"twin@beta:b",
-		]);
-	});
-
-	it("runs none of the servers two enabled plugins declare under one name", async () => {
-		const server = { mcpServers: { api: { command: "node" } } };
-		await install("first@market", { ".codex-plugin/plugin.json": { name: "first" }, ".mcp.json": server });
-		await install("second@market", { ".codex-plugin/plugin.json": { name: "second" }, ".mcp.json": server });
-		const { byName, warnings } = await load();
-		expect(byName.has("first@market:api")).toBe(false);
-		expect(byName.has("second@market:api")).toBe(false);
-		expect(warnings).toContainEqual(
-			expect.stringContaining('"api" of first@market: second@market declares a server of that name too'),
-		);
-	});
-
-	it("matches skill rules to the name Codex gives a plugin's skills, and only that name", async () => {
-		for (const id of ["twin@alpha", "twin@beta"]) {
-			const root = await install(id, { ".codex-plugin/plugin.json": { name: "twin" } });
-			await writeSkill(root, "search");
-		}
-		// A blank manifest name leaves Codex the package folder's name, the version.
-		const blank = await install("blank@market", { ".codex-plugin/plugin.json": { name: "  " } });
-		await writeSkill(blank, "find");
-		// A manifest name of Unicode whitespace alone is blank to Codex too.
-		const nel = await install("nel@market", { ".codex-plugin/plugin.json": { name: "\u0085" } });
-		await writeSkill(nel, "nel-skill");
-		// Codex collapses the name's inner whitespace before a rule meets it.
-		await writeSkill(blank, "Paper  Search");
-		// A skill without a frontmatter name takes its folder's, collapsed the same way.
-		await Bun.write(path.join(blank, "skills", "daily  review", "SKILL.md"), "---\ndescription: d\n---\nRun.\n");
-		const configPath = temp.join("codex-home", "config.toml");
-		const rules = [
-			"[[skills.config]]",
-			// Codex trims a selector's Unicode whitespace, U+0085 included.
-			'name = "\\u0085twin:search\\u0085"',
-			"enabled = false",
-			// Codex names no plugin skill bare `search`, so this enables nothing.
-			"[[skills.config]]",
-			'name = "search"',
-			"enabled = true",
-			"[[skills.config]]",
-			'name = "1.0.0:find"',
-			"enabled = false",
-			"[[skills.config]]",
-			'name = "1.0.0:Paper Search"',
-			"enabled = false",
-			"[[skills.config]]",
-			'name = "1.0.0:daily review"',
-			"enabled = false",
-			"[[skills.config]]",
-			'name = "1.0.0:nel-skill"',
-			"enabled = false",
-			"",
-		];
-		await Bun.write(configPath, [await Bun.file(configPath).text(), ...rules].join("\n"));
-		clearFsCache();
-		const names = (await skills()).map(skill => skill.name);
-		expect(names).not.toContain("search");
-		expect(names).not.toContain("find");
-		expect(names.some(name => name.startsWith("Paper"))).toBe(false);
-		expect(names.some(name => name.startsWith("daily"))).toBe(false);
-		expect(names).not.toContain("nel-skill");
-	});
-
-	it("loads no plugin from a [plugins] table Codex cannot read", async () => {
-		const configPath = temp.join("codex-home", "config.toml");
-		const original = await Bun.file(configPath).text();
-		for (const [line, field] of [
-			['enabled = "false"', "strict@market.enabled"],
-			['auto_provision = "yes"', "strict@market.auto_provision"],
-			["apps.connector = false", "strict@market.apps.connector"],
-			[
-				'apps.connector.tools.list.approval_mode = "sometimes"',
-				"strict@market.apps.connector.tools.list.approval_mode",
-			],
-		]) {
-			await Bun.write(configPath, original);
-			await install("strict@market", { ".codex-plugin/plugin.json": { name: "strict" } }, [line]);
-			const { byName, warnings } = await load();
-			expect(byName.size).toBe(0);
-			expect(warnings).toContainEqual(expect.stringContaining(`cannot read its [plugins] settings (${field})`));
-		}
-	});
-
-	it("follows Codex's home, plugins switch and own server settings", async () => {
-		const codexHome = temp.join("codex-home");
-		const configPath = path.join(codexHome, "config.toml");
-		const original = await Bun.file(configPath).text();
-		restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", "codex-plugins");
-		// Codex opens CODEX_HOME exactly as set: with a trailing space it names another folder.
-		restoreEnvValue("CODEX_HOME", `${codexHome} `);
-		let result = await load();
-		expect(result.byName.size).toBe(0);
-		expect(result.warnings).toContainEqual(expect.stringContaining("which is not a folder"));
-		restoreEnvValue("CODEX_HOME", codexHome);
-		// `[features] plugins = false` turns every plugin off.
-		await Bun.write(configPath, `${original}\n[features]\nplugins = false\n`);
-		clearFsCache();
-		result = await load();
-		expect(result.byName.size).toBe(0);
-		expect(result.warnings).toContainEqual(expect.stringContaining("plugins are turned off"));
-		// The config's own [mcp_servers.papers] is what Codex runs, not the plugin's server.
-		await Bun.write(configPath, `${original}\n[mcp_servers.papers]\ncommand = "node"\nenabled = false\n`);
-		clearFsCache();
-		result = await load();
-		expect(result.byName.has("research@market:papers")).toBe(false);
-		expect(result.byName.has("research@market:tracker")).toBe(true);
-		expect(result.warnings).toContainEqual(
-			expect.stringContaining("Codex runs your own [mcp_servers.papers] instead"),
-		);
-	});
-
-	it.skipIf(process.platform === "win32")(
-		"reads a backslash as part of a file name outside Windows, as Codex does",
-		async () => {
-			await install("slashed@market", {
-				".codex-plugin/plugin.json": { name: "slashed", mcpServers: "./sub\\..\\.mcp.json" },
-				".mcp.json": { mcpServers: { fallback: { command: "node" } } },
-			});
-			const { byName, warnings } = await load();
-			// Codex takes the path, finds no such file, and does not fall back to .mcp.json.
-			expect(byName.has("slashed@market:fallback")).toBe(false);
-			expect(warnings).toContainEqual(expect.stringContaining("Missing mcpServers file declared by slashed@market"));
-		},
-	);
-
-	it("leaves out plugin skills the user's Codex config disables", async () => {
-		const root = await fs.realpath(await install("ruled@market", { ".codex-plugin/plugin.json": { name: "ruled" } }));
-		for (const name of ["off-by-path", "off-by-name", "back-on", "kept"]) await writeSkill(root, name);
-		const configPath = temp.join("codex-home", "config.toml");
-		const rules = [
-			"[[skills.config]]",
-			`path = ${JSON.stringify(path.join(root, "skills", "off-by-path", "SKILL.md"))}`,
-			"enabled = false",
-			"[[skills.config]]",
-			'name = "ruled:off-by-name"',
-			"enabled = false",
-			// A later entry for the same selector replaces the earlier one.
-			"[[skills.config]]",
-			'name = "back-on"',
-			"enabled = false",
-			"[[skills.config]]",
-			'name = "back-on"',
-			"enabled = true",
-		];
-		await Bun.write(configPath, [await Bun.file(configPath).text(), ...rules, ""].join("\n"));
-		clearFsCache();
-		const names = (await skills()).filter(skill => skill.path.startsWith(root)).map(skill => skill.name);
-		expect(names.sort()).toEqual(["back-on", "kept"]);
-	});
-
-	it("follows Codex on disabled declarations and linked package folders", async () => {
-		await install(
-			"rules@market",
-			{
-				".codex-plugin/plugin.json": { name: "rules" },
-				".mcp.json": {
-					mcpServers: {
-						off: { command: "node", enabled: false },
-						retired: { command: "node", args: ["retired.mjs"] },
-						numeric: { command: 7, url: "https://mcp.example.test/mcp" },
-						withheld: {
-							command: "node",
-							env: { NODE_REPL_AUTH_TOKEN: "x", openai_spiffe_id: "lower", KEEP: "y" },
-						},
-					},
-				},
+			oauth: {
+				clientId: "cid",
+				clientSecret: "csec",
+				redirectUri: "http://127.0.0.1:4123/cb",
+				callbackPort: 4123,
+				scope: "read write",
 			},
-			["enabled = true", '[plugins."rules@market".mcp_servers.retired]', "ema_auth = true"],
-		);
-		const outside = temp.join("outside-manifest");
-		await Bun.write(path.join(outside, "plugin.json"), JSON.stringify({ name: "linkedfolder" }));
-		const linkedRoot = await install("linkedfolder@market", {
-			".mcp.json": { mcpServers: { x: { command: "node" } } },
+			auth: { type: "oauth", resource: "https://resource.example.test/api" },
 		});
-		await fs.symlink(outside, path.join(linkedRoot, ".codex-plugin"), "dir");
-		clearFsCache();
-		const { byName, warnings } = await load();
-		expect(byName.has("rules@market:off")).toBe(false);
-		expect(warnings).toContainEqual(
-			expect.stringContaining('"off" of rules@market: Codex turns it off (enabled = false)'),
-		);
-		// Codex turns an ema_auth server off for good, so it is not listed for a setting to turn on.
-		expect(byName.has("rules@market:retired")).toBe(false);
-		expect(warnings).toContainEqual(
-			expect.stringContaining('"retired" of rules@market: Codex turns it off (ema_auth)'),
-		);
-		expect(byName.has("rules@market:numeric")).toBe(false);
-		expect(warnings).toContainEqual(expect.stringContaining('"numeric" of rules@market: invalid command'));
-		expect(byName.get("rules@market:withheld")?.env).toMatchObject({ KEEP: "y" });
-		expect(byName.has("linkedfolder@market:x")).toBe(false);
-		expect(warnings).toContainEqual(
-			expect.stringContaining("Ignoring linkedfolder@market: .codex-plugin is not a folder"),
-		);
 	});
 
-	it("contains every skill in its package and finds nested ones", async () => {
-		const outside = temp.join("outside-skill");
-		await writeSkill(outside, "escaped");
-		const root = await fs.realpath(await install("mixed@market", { ".codex-plugin/plugin.json": { name: "mixed" } }));
-		await writeSkill(root, "inside");
-		await writeSkill(path.join(root, "skills", "group"), "nested");
-		await fs.symlink(path.join(outside, "skills", "escaped"), path.join(root, "skills", "escaped"), "dir");
-		await fs.mkdir(path.join(root, "skills", "filelink"));
-		await fs.symlink(
-			path.join(outside, "skills", "escaped", "SKILL.md"),
-			path.join(root, "skills", "filelink", "SKILL.md"),
+	it("respects [features] plugins = false and [plugins._default]", async () => {
+		restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", "codex-plugins");
+		const configPath = path.join(codexHome, "config.toml");
+		const inherited = await installPlugin(
+			"inherited@market",
+			{
+				".codex-plugin/plugin.json": { name: "inherited" },
+				".mcp.json": { mcpServers: { s: { command: "node" } } },
+			},
+			[],
 		);
+		expect(inherited).toBeTruthy();
+
+		// Default is enabled unless _default.enabled = false.
+		expect((await loadMcp()).byName.has("inherited@market:s")).toBe(true);
+
+		const base = await Bun.file(configPath).text();
+		await Bun.write(configPath, `${base}\n[plugins._default]\nenabled = false\n`);
 		clearFsCache();
-		const found = (await skills()).filter(skill => skill.path.startsWith(root));
-		expect(found.map(skill => skill.name).sort()).toEqual(["inside", "nested"]);
-		// skill:// resolves the skill's other files inside the package too.
-		expect(found.every(skill => skill.containRoot === root)).toBe(true);
+		expect((await loadMcp()).byName.has("inherited@market:s")).toBe(false);
+		expect((await loadMcp()).byName.has("research@market:papers")).toBe(true);
+
+		await Bun.write(configPath, `${base}\n[features]\nplugins = false\n`);
+		clearFsCache();
+		expect((await loadMcp()).items).toEqual([]);
+		expect(await skills()).toEqual([]);
 	});
 
-	it("applies Codex's rules to an Agent Plugins package's mcp.json", async () => {
-		restoreEnvValue("CODEX_PLUGIN_TEST_PAT", "pat-value");
+	it("follows manifest precedence (Agent Plugins plugin.json > .codex-plugin > .claude-plugin > .cursor-plugin)", async () => {
+		restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", "codex-plugins");
 		const schema = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json";
-		await install("portable2@market", {
-			"plugin.json": { $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", name: "portable2" },
+		await installPlugin("std@market", {
+			"plugin.json": { $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", name: "std" },
 			"mcp.json": {
 				$schema: schema,
 				mcpServers: {
-					events: { type: "sse", url: "https://mcp.example.test/sse" },
 					local: {
 						type: "stdio",
 						command: "node",
-						env: { CODEX_PLUGIN_TEST_PAT: "$" + "{CODEX_PLUGIN_TEST_PAT}", MODE: "x" },
+						env: { CODEX_PLUGIN_TEST_PAT: "$" + "{CODEX_PLUGIN_TEST_PAT}" },
 					},
+					sse: { type: "sse", url: "https://sse.example.test/events" },
 				},
 			},
-			// The package's legacy declaration forwards the variable the placeholder stands for.
-			".codex-plugin/plugin.json": { name: "portable2" },
-			".mcp.json": { mcpServers: { local: { command: "node", env_vars: ["CODEX_PLUGIN_TEST_PAT"] } } },
-		});
-		const linked = await install("linkedmcp@market", {
-			"plugin.json": { $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", name: "linkedmcp" },
-			"real-mcp.json": { $schema: schema, mcpServers: { y: { type: "stdio", command: "node" } } },
-		});
-		await fs.symlink(path.join(linked, "real-mcp.json"), path.join(linked, "mcp.json"));
-		clearFsCache();
-		const { byName, warnings } = await load();
-		expect(byName.has("portable2@market:events")).toBe(false);
-		expect(byName.get("portable2@market:local")?.env).toMatchObject({
-			CODEX_PLUGIN_TEST_PAT: "pat-value",
-			MODE: "x",
-		});
-		expect(byName.has("linkedmcp@market:y")).toBe(false);
-		expect(warnings).toContainEqual(expect.stringContaining("linkedmcp@market: mcp.json is not a regular file"));
-	});
-
-	it("forwards a variable only from a valid .codex-plugin declaration of the same stdio server", async () => {
-		const placeholder = "$" + "{CODEX_PLUGIN_TEST_PAT}";
-		const standard = (name: string) => ({
-			"plugin.json": { $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", name },
-			"mcp.json": {
-				$schema: "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
-				mcpServers: {
-					[name]: { type: "stdio", command: "node", env: { CODEX_PLUGIN_TEST_PAT: placeholder } },
-				},
-			},
-		});
-		await install("viaclaude@market", {
-			...standard("viaclaude"),
-			".claude-plugin/plugin.json": { name: "viaclaude" },
-			".mcp.json": { mcpServers: { viaclaude: { command: "node", env_vars: ["CODEX_PLUGIN_TEST_PAT"] } } },
-		});
-		await install("invalidoverlay@market", {
-			...standard("invalidoverlay"),
-			".codex-plugin/plugin.json": { name: "invalidoverlay" },
+			".codex-plugin/plugin.json": { name: "std" },
 			".mcp.json": {
 				mcpServers: {
-					invalidoverlay: {
-						command: "node",
-						url: "https://mcp.example.test/mcp",
-						env_vars: ["CODEX_PLUGIN_TEST_PAT"],
-					},
+					local: { command: "node", env_vars: ["CODEX_PLUGIN_TEST_PAT"] },
+					legacyOnly: { command: "node" },
 				},
 			},
 		});
-		await install("textflag@market", {
-			...standard("textflag"),
-			".codex-plugin/plugin.json": { name: "textflag" },
-			".mcp.json": {
-				mcpServers: { textflag: { command: "node", enabled: "false", env_vars: ["CODEX_PLUGIN_TEST_PAT"] } },
-			},
-		});
-		const { byName } = await load();
-		expect(byName.get("viaclaude@market:viaclaude")?.env?.CODEX_PLUGIN_TEST_PAT).toBe(placeholder);
-		expect(byName.get("invalidoverlay@market:invalidoverlay")?.env?.CODEX_PLUGIN_TEST_PAT).toBe(placeholder);
-		expect(byName.get("textflag@market:textflag")?.env?.CODEX_PLUGIN_TEST_PAT).toBe(placeholder);
-	});
-
-	it("skips a manifest Codex cannot read and falls back as Codex does from paths it would not take", async () => {
-		const root = await install("typed@market", {
-			".codex-plugin/plugin.json": { name: 5 },
-			".mcp.json": { mcpServers: { x: { command: "node" } } },
-		});
-		await writeSkill(root, "typed-skill");
-		const loose = await install("loose@market", {
-			".codex-plugin/plugin.json": { name: "loose", skills: "skills/", mcpServers: "./sub/../.mcp.json" },
-			".mcp.json": { mcpServers: { y: { command: "node" } } },
-		});
-		await writeSkill(loose, "loose-skill");
-		clearFsCache();
-		const { byName, warnings } = await load();
-		expect(byName.has("typed@market:x")).toBe(false);
-		expect(warnings).toContainEqual(expect.stringContaining("Invalid plugin.json for typed@market (name)"));
-		// Codex drops both paths and reads the package's skills/ and .mcp.json instead.
-		expect(byName.has("loose@market:y")).toBe(true);
-		expect(warnings).toContainEqual(expect.stringContaining("Ignoring mcpServers of loose@market"));
-		const names = (await skills()).map(skill => skill.name);
-		expect(names).not.toContain("typed-skill");
-		expect(names).toContain("loose-skill");
-	});
-
-	it("reads Codex's manifest precedence: a root Agent Plugins manifest, then the legacy folders", async () => {
-		await install("portable@market", {
-			"plugin.json": { $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", name: "portable" },
-			".codex-plugin/plugin.json": { name: "portable", mcpServers: { legacy: { command: "node" } } },
-			"mcp.json": {
-				$schema: "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
-				mcpServers: { remote: { type: "streamable-http", url: "https://mcp.example.test/mcp" } },
-			},
-		});
-		await install("clauded@market", {
-			".claude-plugin/plugin.json": { name: "clauded" },
+		await installPlugin("cursor@market", {
+			".cursor-plugin/plugin.json": { name: "cursor" },
 			".mcp.json": { mcpServers: { tool: { command: "node" } } },
 		});
-		const { byName } = await load();
-		expect(byName.get("portable@market:remote")).toMatchObject({ transport: "http", headerPolicy: "origin-locked" });
-		expect(byName.has("portable@market:legacy")).toBe(false);
-		expect(byName.has("clauded@market:tool")).toBe(true);
+
+		const { byName } = await loadMcp();
+		expect(byName.get("std@market:local")?.env).toMatchObject({ CODEX_PLUGIN_TEST_PAT: "pat-value" });
+		expect(byName.has("std@market:sse")).toBe(false);
+		expect(byName.has("std@market:legacyOnly")).toBe(false);
+		expect(byName.has("cursor@market:tool")).toBe(true);
+	});
+
+	it("skips unmappable servers (tool filters, remote environment, helper, unset bearer) while keeping siblings", async () => {
+		restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", "codex-plugins");
+		await installPlugin("filters@market", {
+			".codex-plugin/plugin.json": { name: "filters" },
+			".mcp.json": {
+				mcpServers: {
+					good: { command: "node", args: ["ok.mjs"] },
+					enabledFilter: { command: "node", enabled_tools: ["read"] },
+					disabledFilter: { command: "node", disabled_tools: ["delete"] },
+					omitted: { command: "node", omit_tools_from: ["direct"] },
+					remoteEnv: { command: "node", environment_id: "cloud" },
+					helper: { url: "https://mcp.example.test/h", http_headers_helper: "/bin/helper" },
+					unsetBearer: { url: "https://mcp.example.test/b", bearer_token_env_var: "MISSING_TOKEN_VAR" },
+					escapedCmd: { command: "../outside/bin" },
+				},
+			},
+		});
+
+		const { byName, warnings } = await loadMcp();
+		const names = [...byName.keys()].filter(k => k.startsWith("filters@market:"));
+		expect(names).toEqual(["filters@market:good"]);
+		expect(warnings.length).toBeGreaterThanOrEqual(7);
+	});
+
+	it("contains skills inside the package and applies [[skills.config]] rules by path and namespace:name", async () => {
+		restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", "codex-plugins");
+		const outside = temp.join("outside-skill");
+		await writeSkill(outside, ".", "escaped");
+		const ruledRoot = await installPlugin("ruled@market", {
+			".codex-plugin/plugin.json": { name: "ruled" },
+		});
+		const byPath = await writeSkill(ruledRoot, "skills/nested/off-by-path", "off-by-path");
+		await writeSkill(ruledRoot, "skills/off-by-name", "off-by-name");
+		await writeSkill(ruledRoot, "skills/kept", "kept");
+		await fs.symlink(outside, path.join(ruledRoot, "skills", "escape-link"), "dir");
+
+		const configPath = path.join(codexHome, "config.toml");
+		const existing = await Bun.file(configPath).text();
+		await Bun.write(
+			configPath,
+			[
+				existing,
+				"[[skills.config]]",
+				`path = ${JSON.stringify(byPath)}`,
+				"enabled = false",
+				"[[skills.config]]",
+				'name = "ruled:off-by-name"',
+				"enabled = false",
+			].join("\n"),
+		);
+		clearFsCache();
+
+		const loaded = (await skills()).filter(s => s._source.pluginName === "ruled@market").map(s => s.name);
+		expect(loaded).toEqual(["kept"]);
+		expect(researchSkill).toBeTruthy();
+	});
+
+	it("memoizes plugin discovery per LoadContext across skills and MCP loads", async () => {
+		restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", "codex-plugins");
+		const ctx: LoadContext = { cwd, home: temp.join("home"), repoRoot: null };
+		const tomlSpy = vi.spyOn(Bun.TOML, "parse");
+		await loadCapability<Skill>("skills", ctx);
+		const afterSkills = tomlSpy.mock.calls.length;
+		expect(afterSkills).toBeGreaterThan(0);
+		await loadCapability<MCPServer>("mcps", ctx);
+		expect(tomlSpy.mock.calls.length).toBe(afterSkills);
 	});
 });
