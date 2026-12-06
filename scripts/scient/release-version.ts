@@ -12,7 +12,10 @@
  *   GITHUB_REPOSITORY=ScientFactory/scient-agent RELEASE_VERSION=0.2.0 bun scripts/scient/release-version.ts
  *
  * Prints the version and writes `version=<version>` to `$GITHUB_OUTPUT` when it
- * is set; exits 1 with the reason when the version may not be released.
+ * is set; exits 1 with the reason when the version may not be released. It also
+ * refuses while the push run for the same commit is still building native
+ * addons: that run saves them for this one to restore, and a release started
+ * first would build them again (about an hour), unless `SKIP_PUSH_WAIT=true`.
  *
  *   bun scripts/scient/release-version.ts --stamp 0.2.0
  *
@@ -67,6 +70,25 @@ export function releaseRefusal(version: string, state: ReleaseState): string | u
 	return `The latest published release is v${latest}, so the next release is ${next.join(", ")} (patch, minor or major), not ${version}.`;
 }
 
+/** A job of the push run for the commit being released. */
+export interface RunJob {
+	name: string;
+	status: string;
+}
+
+/**
+ * Why a release must wait for `run`, the push run for its commit, or undefined when no native build of it is
+ * still going. The native jobs are the callee job `Native addon` of each platform. A run with none listed has not
+ * started them yet.
+ */
+export function nativeBuildRefusal(run: { status: string; url: string }, jobs: RunJob[]): string | undefined {
+	if (run.status === "completed") return undefined;
+	const native = jobs.filter(job => job.name.endsWith("Native addon"));
+	const building = native.filter(job => job.status !== "completed");
+	if (native.length > 0 && building.length === 0) return undefined;
+	return `The push run for this commit is still building native addons (${run.url}). A release started now builds them again, about an hour. Run it again once the native jobs finish, or set skip-push-wait.`;
+}
+
 /** `scient.json`'s text with `version` as the product version, its layout unchanged. */
 export function stampedManifest(manifest: string, version: string): string {
 	const scient = JSON.parse(manifest) as { version: string };
@@ -81,6 +103,36 @@ async function ghOrNotFound(args: string[]): Promise<string | null> {
 	const stderr = result.stderr.toString();
 	if (stderr.includes("HTTP 404")) return null;
 	throw new Error(`gh ${args.join(" ")} failed: ${stderr.trim()}`);
+}
+
+/** The push run's refusal, if the push run for `sha` is still building native addons. */
+async function pushRunRefusal(repo: string, sha: string): Promise<string | undefined> {
+	const runs = await ghOrNotFound([
+		"api",
+		`repos/${repo}/actions/runs?head_sha=${sha}&event=push`,
+		"--jq",
+		'.workflow_runs[] | select(.path == ".github/workflows/scient.yml") | {id, status, url: .html_url}',
+	]);
+	for (const line of (runs ?? "").split("\n").filter(Boolean)) {
+		const run = JSON.parse(line) as { id: number; status: string; url: string };
+		if (run.status === "completed") continue;
+		const jobs = await ghOrNotFound([
+			"api",
+			"--paginate",
+			`repos/${repo}/actions/runs/${run.id}/jobs?per_page=100`,
+			"--jq",
+			".jobs[] | {name, status}",
+		]);
+		const refusal = nativeBuildRefusal(
+			run,
+			(jobs ?? "")
+				.split("\n")
+				.filter(Boolean)
+				.map(job => JSON.parse(job) as RunJob),
+		);
+		if (refusal) return refusal;
+	}
+	return undefined;
 }
 
 async function stamp(version: string | undefined): Promise<void> {
@@ -112,6 +164,15 @@ async function check(): Promise<void> {
 		console.log(`::error::${refusal}`);
 		process.exitCode = 1;
 		return;
+	}
+	const sha = process.env.GITHUB_SHA;
+	if (sha && process.env.SKIP_PUSH_WAIT !== "true") {
+		const wait = await pushRunRefusal(repo, sha);
+		if (wait) {
+			console.log(`::error::${wait}`);
+			process.exitCode = 1;
+			return;
+		}
 	}
 	console.log(`Releasing ${version}; the latest published release is ${latestPublished ?? "none"}.`);
 	const output = process.env.GITHUB_OUTPUT;
