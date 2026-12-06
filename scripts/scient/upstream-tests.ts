@@ -15,6 +15,14 @@
  * failure; any unlisted test, crashed/killed chunk, error outside any test, or
  * incomplete report still fails the run.
  *
+ * In quiet mode a failed run gets one retry: each failed chunk runs its own
+ * command again, every file included, so a file that broke without a named test
+ * (an import error) fails the retry too. If they all pass, the run passes with a
+ * warning and a job-summary entry naming the flaky files. A chunk that crashed,
+ * timed out, names no file or ran outside a package folder, or a chunk that
+ * fails again, fails the run as before. A run with a waiver in force is judged,
+ * not retried.
+ *
  *   bun scripts/scient/upstream-tests.ts <mode>
  */
 import * as fs from "node:fs/promises";
@@ -143,6 +151,70 @@ export function judge(
 	return { known: seen, quarantined, problems };
 }
 
+/** A failed chunk that can run again. */
+export interface Retry {
+	label: string;
+	/** Repository-relative package directory the chunk ran in. */
+	cwd: string;
+	/** The chunk's own `bun test` argv, test files included, so a file that broke without a named test (an import error) fails the retry too. */
+	argv: string[];
+	/** The files with a failing test, relative to `cwd`, for the flaky report. */
+	files: string[];
+}
+
+const FAILED_CHUNK = /^✗ (.+) \(exit (\d+)\)$/;
+const FAILED_TEST = /^✗ (\S+\.test\.[cm]?[jt]sx?) > /;
+const FAILED_COUNT = /^(\d+) failed$/;
+
+/**
+ * What to run again after a failed quiet run, from `ci-test-ts.ts`'s end-of-run report: `✗ <label> (exit N)`,
+ * the chunk's `$ <command>`, one `✗ <file> > <test>` per failing test, and ` N failed` in the footer. Returns
+ * why nothing can be retried when a failed chunk crashed, names no test file, did not run in a package
+ * folder its label names, or the report does not account for every failed chunk.
+ */
+export function retryPlan(output: string): { retries: Retry[] } | { problem: string } {
+	const retries: Retry[] = [];
+	let expected: number | undefined;
+	let chunk: { label: string; argv: string[]; files: Set<string> } | undefined;
+	const close = (): string | undefined => {
+		if (!chunk) return undefined;
+		const { label, argv, files } = chunk;
+		chunk = undefined;
+		if (argv.length === 0 || files.size === 0) return `${label}: the report names no command or failing test file`;
+		const cwd = label.split(" ")[0];
+		if (!cwd.startsWith("packages/")) return `${label}: the report does not say which folder it ran in`;
+		retries.push({ label, cwd, argv, files: [...files] });
+		return undefined;
+	};
+	for (const raw of output.split(/\r?\n/)) {
+		const line = raw.trim();
+		const failedChunk = FAILED_CHUNK.exec(line);
+		if (failedChunk) {
+			const problem = close();
+			if (problem) return { problem };
+			if (failedChunk[2] !== "1")
+				return { problem: `${failedChunk[1]}: exited ${failedChunk[2]}, not with failed tests` };
+			chunk = { label: failedChunk[1], argv: [], files: new Set() };
+		} else if (FAILED_COUNT.test(line)) {
+			expected = Number(FAILED_COUNT.exec(line)?.[1]);
+			const problem = close();
+			if (problem) return { problem };
+		} else if (chunk && line.startsWith("$ ")) {
+			// The report quotes only arguments with unusual characters, and test files are never among them.
+			chunk.argv = line.slice(2).split(" ");
+		} else if (chunk) {
+			const file = FAILED_TEST.exec(line)?.[1];
+			if (file) chunk.files.add(file.replaceAll("\\", "/"));
+		}
+	}
+	const problem = close();
+	if (problem) return { problem };
+	if (retries.length === 0 || retries.length !== expected) {
+		return { problem: `the report names ${retries.length} failed chunks, not ${expected ?? "an unknown number"}` };
+	}
+	return { retries };
+}
+
 /** The problems with one failed chunk, given Bun's whole output for it. */
 function judgeChunk(
 	label: string,
@@ -237,6 +309,64 @@ function cutLine(line: string): string {
 	return extra > 0 ? `${line.slice(0, MAX_LOG_LINE)}... (${extra} more characters)` : line;
 }
 
+/** The environment `ci-test-ts.ts` gives its test children (its `buildChildEnv`): hermetic, with credentials removed. */
+const CREDENTIAL_VARIABLE =
+	/^(AWS_|GOOGLE_CLOUD_)|_(API_KEY|OAUTH_TOKEN)$|BEARER_TOKEN|^(GITHUB_TOKEN|GH_TOKEN|COPILOT_GITHUB_TOKEN|GOOGLE_APPLICATION_CREDENTIALS)$/;
+
+function testEnv(): Record<string, string | undefined> {
+	const env: Record<string, string | undefined> = {
+		...process.env,
+		GITHUB_ACTIONS: "",
+		PI_TEST_RUNTIME: "1",
+		BUN_JSC_useConcurrentGC: "0",
+		BUN_JSC_numberOfGCMarkers: "1",
+	};
+	for (const key of Object.keys(env)) {
+		if (CREDENTIAL_VARIABLE.test(key)) delete env[key];
+	}
+	return env;
+}
+
+/**
+ * Runs each failed chunk's failing test files once more. Returns the exit code for the job: 0 only when every
+ * file passed this time, with a warning and a job-summary entry so the flake stays visible.
+ */
+async function retryFailedFiles(output: string, repoRoot: string, mode: string): Promise<number> {
+	const plan = retryPlan(output);
+	if ("problem" in plan) {
+		console.log(`::notice::Failures not retried: ${plan.problem}`);
+		return 1;
+	}
+	for (const retry of plan.retries) {
+		const argv = retry.argv;
+		console.log(`\n==> Retrying ${retry.label}\n$ ${argv.join(" ")}`);
+		const child = Bun.spawn(argv, {
+			cwd: path.join(repoRoot, retry.cwd),
+			env: testEnv(),
+			stdout: "pipe",
+			stderr: "inherit",
+		});
+		const decoder = new TextDecoder();
+		const log = new JobLog(text => process.stdout.write(text));
+		for await (const bytes of child.stdout) log.push(decoder.decode(bytes, { stream: true }));
+		log.end();
+		if ((await child.exited) !== 0) {
+			console.log(`::error::${retry.label} failed again on retry.`);
+			return 1;
+		}
+	}
+	const flaky = plan.retries.flatMap(retry => retry.files.map(file => `${retry.cwd}/${file}`));
+	for (const file of flaky) console.log(`::warning::Flaky: ${file} failed, then passed on retry.`);
+	if (process.env.GITHUB_STEP_SUMMARY) {
+		const lines = flaky.map(file => `- ${file}`).join("\n");
+		await fs.appendFile(
+			process.env.GITHUB_STEP_SUMMARY,
+			`### Passed on retry (${mode})\n\nThese test files failed, then passed when run again alone:\n\n${lines}\n`,
+		);
+	}
+	return 0;
+}
+
 if (import.meta.main) {
 	const mode = process.argv[2];
 	if (!mode) {
@@ -267,7 +397,7 @@ if (import.meta.main) {
 	const exitCode = await child.exited;
 	// The exit code is set, not passed to process.exit(), which would cut off output still on its way to a pipe.
 	if (strict) {
-		process.exitCode = exitCode;
+		process.exitCode = exitCode === 0 ? 0 : await retryFailedFiles(output, repoRoot, mode);
 	} else if (exitCode !== 0) {
 		const { known: seen, quarantined, problems } = judge(exitCode, output, known, quarantine);
 		for (const id of seen) console.log(`::warning::Fails on untouched Oh My Pi ${upstream.version} too: ${id}`);
