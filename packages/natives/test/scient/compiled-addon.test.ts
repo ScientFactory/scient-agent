@@ -13,9 +13,11 @@ const { filename } = resolveLocalHostAddon({ platform, arch });
 const sourceDir = path.resolve(import.meta.dir, "../../native");
 const hostAddon = path.join(sourceDir, filename);
 
-it.skipIf(!existsSync(hostAddon))(
+// CI installs the addon before this runs, so a missing one there is a broken job, not a reason to skip.
+it.skipIf(!existsSync(hostAddon) && !process.env.CI)(
 	"a compiled binary rejects a same-version sibling when its embedded addon fails",
 	async () => {
+		if (!existsSync(hostAddon)) throw new Error(`CI did not install the host addon at ${hostAddon}`);
 		const root = await fs.mkdtemp(path.join(os.tmpdir(), "scient-compiled-addon-"));
 		try {
 			const nativeDir = path.join(root, "native");
