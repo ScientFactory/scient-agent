@@ -27,6 +27,7 @@
 			"contract": "Only Scient's own workflow builds, signs and drafts releases, and only of the version right after the latest published release, whose tag publishing the draft creates; Oh My Pi's publishing and repository automation is removed, and so is its Nix packaging, which installs and configures a stock omp. A pull request merges into main only when Scient's workflow passed on it. Dependabot updates only the actions Scient's workflow uses; Oh My Pi's dependencies change through an alignment.",
 			"owned": [
 				"SCIENT.md",
+				"scient/alignments/*.md",
 				".github/README.md",
 				".github/dependabot.yml",
 				".github/workflows/scient.yml",
@@ -673,7 +674,7 @@
 		},
 		"SA-RELAY-SAVE-CARD-TEST": {
 			"status": "active",
-			"contract": "Backport Oh My Pi 78610b49482b6bf9cc720de79981718d8f5fda33 to the synthetic relay save-card test. Verify submission and cleared frames before leaving the page, polling the frame list because Puppeteer waitForFrame does not observe detachment. Chrome can keep refusing to reattach over a blocked decoy's error document. The same tab must report the save card exactly once after an ordinary local navigation and redact decoy details.",
+			"contract": "Backport Oh My Pi 8398711e64 (not in a release yet) to the synthetic relay save-card test: poll the frame list instead of waiting on frame events, because Puppeteer waitForFrame re-checks only on an attach or navigation, and name the frame URLs on timeout. Remove when Oh My Pi ships it. The earlier fixture correction, 78610b4948, is in 19.4.4 already.",
 			"upstream": ["packages/coding-agent/test/tools/browser-relay-tab-isolation.test.ts"],
 			"verification": ["bun --cwd=packages/coding-agent test test/tools/browser-relay-tab-isolation.test.ts"]
 		},
