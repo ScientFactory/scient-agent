@@ -2269,7 +2269,7 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			// scient(SA-CODEX-PLUGINS): begin - a server signed in from the host since the last prompt joins this one, skills included.
 			if (mcpSignInPickup) {
 				await mcpSignInPickup.beforePrompt();
-				if (!isCurrent()) return "cancelled";
+				if (!(await isCurrent())) return "cancelled";
 			}
 			// scient(SA-CODEX-PLUGINS): end
 			if (command.type === "prompt") {
