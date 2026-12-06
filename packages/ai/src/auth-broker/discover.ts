@@ -20,9 +20,6 @@ import {
 	MAIN_CONFIG_FILENAMES,
 	parseFlag,
 } from "@oh-my-pi/pi-utils";
-// scient(SA-AUTH-BROKER-UNIX): begin - dotenv must not choose the shared broker.
-import { getLaunchEnvValue } from "@oh-my-pi/pi-utils";
-// scient(SA-AUTH-BROKER-UNIX): end
 import { YAML } from "bun";
 import {
 	type AuthAccountPolicies,
@@ -534,7 +531,7 @@ async function resolveBrokerConfig(
 	const explicitUnix = await unixBrokerCredentials(url);
 	if (explicitUnix) return explicitUnix;
 	if (!url) {
-		const hostUrl = devChatGptBrokerUrl ?? getLaunchEnvValue("SCIENT_AGENT_DEV_CHATGPT_BROKER_URL");
+		const hostUrl = devChatGptBrokerUrl ?? process.env.SCIENT_AGENT_DEV_CHATGPT_BROKER_URL;
 		const devBroker = await unixBrokerCredentials(hostUrl).catch((error: unknown) => {
 			logger.warn("Shared dev ChatGPT broker is unavailable; using local sign-ins", { error: String(error) });
 			return null;

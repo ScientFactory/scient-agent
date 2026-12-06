@@ -11,10 +11,6 @@ import * as path from "node:path";
 import * as url from "node:url";
 import { type } from "@oh-my-pi/omptype";
 import { getProjectDir, isRecord, logger, untilAborted, withTimeout } from "@oh-my-pi/pi-utils";
-// scient(SA-CODEX-PLUGINS): begin - host and launch environment for imported servers.
-import { codexPluginServer, codexStdioSpawnEnv } from "../scient/codex-plugin-host";
-import { localMcpHost } from "./host/local";
-// scient(SA-CODEX-PLUGINS): end
 import { workerEnvFromParent } from "../subprocess/worker-client";
 import { MCPTransportError } from "./errors";
 import {
@@ -81,14 +77,6 @@ export function projectRoots(cwd: string): MCPRoot[] {
  * @throws on a server type omp does not know.
  */
 export function buildServerSpec(config: MCPServerConfig, cwd?: string): McpServerSpec {
-	// scient(SA-CODEX-PLUGINS): begin - Keep imported unit and probe identities local to their launch and sign-in.
-	const spec = resolvedServerSpec(config, cwd);
-	if (codexPluginServer in config) spec[codexPluginServer] = config.auth?.credentialId ?? null;
-	return spec;
-}
-
-function resolvedServerSpec(config: MCPServerConfig, cwd?: string): McpServerSpec {
-	// scient(SA-CODEX-PLUGINS): end
 	const timeoutMs = resolveMCPTimeoutMs(config.timeout);
 	const { requestIdFormat } = config;
 	switch (config.type) {
@@ -101,9 +89,7 @@ function resolvedServerSpec(config: MCPServerConfig, cwd?: string): McpServerSpe
 				args: config.args ?? [],
 				cwd: path.resolve(cwd ?? getProjectDir(), config.cwd ?? ""),
 				env,
-				// scient(SA-CODEX-PLUGINS): begin - restrict the child to its selected launch environment.
-				spawnEnv: codexStdioSpawnEnv(config.envInherit, env) ?? workerEnvFromParent(env),
-				// scient(SA-CODEX-PLUGINS): end
+				spawnEnv: workerEnvFromParent(env),
 				requestIdFormat,
 				timeoutMs,
 			};
@@ -482,9 +468,7 @@ export async function connectToServer(
 		roots,
 		idleMs: options?.idleMs ?? MCP_DEFAULT_IDLE_MS,
 		timeout: config.timeout,
-		// scient(SA-CODEX-PLUGINS): begin - keep imported servers in the session process for the lifetime of the link.
-		access: codexPluginServer in config ? localMcpHost() : options?.access,
-		// scient(SA-CODEX-PLUGINS): end
+		access: options?.access,
 	});
 	const listens = new ConnectionListens(name, link);
 	const connection: HostedMCPConnection & ListeningConnection = {
