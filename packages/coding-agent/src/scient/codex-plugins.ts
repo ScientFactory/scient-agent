@@ -14,7 +14,6 @@
  */
 import type { Dirent, Stats } from "node:fs";
 import * as fs from "node:fs/promises";
-import * as os from "node:os";
 import * as path from "node:path";
 import { filterProcessEnv, getPluginsDir, isRecord, logger, parseFrontmatter } from "@oh-my-pi/pi-utils";
 import { isUserSourceEnabled, registerProvider } from "../capability";
@@ -290,160 +289,11 @@ function mergeLayers(lower: Record<string, unknown>, higher: Record<string, unkn
 	return merged;
 }
 
-interface WindowsPolicyProbe {
-	/** The ProgramData known folder. */
-	programData: string;
-	/** The Group Policy `RequirementsPath` value, when set. */
-	requirementsPath: string | null;
-}
-
-let windowsProbe: Promise<WindowsPolicyProbe | null> | undefined;
-
-/** A PowerShell that has not answered by then is killed. */
-const WINDOWS_POLICY_PROBE_TIMEOUT_MS = 60_000;
-/**
- * How long one discovery waits for the probe. Skill discovery runs before the agent reports
- * ready, and PowerShell can take half a minute to start on a cold machine.
- */
-const WINDOWS_POLICY_WAIT_MS = 3_000;
-
-/**
- * What Codex reads from Windows itself to find its policy: the ProgramData known folder (not the
- * `ProgramData` variable anyone can set) and the 64-bit `HKLM\SOFTWARE\Policies\OpenAI\Codex`
- * `RequirementsPath`, through .NET's calls to the same system APIs; null when they cannot be read.
- * One query runs at a time and never blocks the event loop; a failed one is asked again next time.
- */
-function probeWindowsPolicy(): Promise<WindowsPolicyProbe | null> {
-	windowsProbe ??= (async (): Promise<WindowsPolicyProbe | null> => {
-		// Any error stops the script with no output, so only a lookup that succeeded reports no policy.
-		const script = [
-			"$ErrorActionPreference = 'Stop'",
-			"try { $key = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry64').OpenSubKey('SOFTWARE\\Policies\\OpenAI\\Codex')",
-			"$path = if ($key) { $key.GetValue('RequirementsPath') } else { $null }",
-			"$data = [Environment]::GetFolderPath('CommonApplicationData')",
-			"$json = @{ ok = $true; programData = $data; requirementsPath = $path } | ConvertTo-Json -Compress",
-			// UTF-8 bytes, not the console's code page, which would garble a non-ASCII folder name.
-			"$bytes = [System.Text.Encoding]::UTF8.GetBytes($json); $out = [Console]::OpenStandardOutput(); $out.Write($bytes, 0, $bytes.Length); $out.Flush() } catch { exit 1 }",
-		].join("; ");
-		let probe: unknown = null;
-		// Why no answer came, for the startup marker.
-		let failure = "an unusable answer";
-		try {
-			const query = Bun.spawn(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script], {
-				stdin: "ignore",
-				stdout: "pipe",
-				stderr: "ignore",
-			});
-			logger.startupMarker("codex-plugins:windows-policy:spawned");
-			const kill = () => {
-				try {
-					query.kill("SIGKILL");
-				} catch {}
-			};
-			// The deadline may not keep the agent alive at exit.
-			const deadline = setTimeout(kill, WINDOWS_POLICY_PROBE_TIMEOUT_MS);
-			deadline.unref();
-			try {
-				const [bytes, exitCode] = await Promise.all([new Response(query.stdout).arrayBuffer(), query.exited]);
-				if (exitCode === 0) probe = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-				else failure = `exit code ${exitCode}`;
-			} catch (error) {
-				failure = `a failed read (${String(error).slice(0, 80)})`;
-				// One lookup at a time: a retry starts only once this PowerShell is gone.
-				kill();
-				await query.exited.catch(() => undefined);
-			} finally {
-				clearTimeout(deadline);
-			}
-		} catch (error) {
-			failure = `no PowerShell (${String(error).slice(0, 80)})`;
-		}
-		const answer =
-			isRecord(probe) &&
-			probe.ok === true &&
-			typeof probe.programData === "string" &&
-			path.win32.isAbsolute(probe.programData) &&
-			(probe.requirementsPath == null || typeof probe.requirementsPath === "string")
-				? { programData: probe.programData, requirementsPath: (probe.requirementsPath as string | null) ?? null }
-				: null;
-		logger.startupMarker(
-			answer ? "codex-plugins:windows-policy:answered" : `codex-plugins:windows-policy:unanswered after ${failure}`,
-		);
-		return answer;
-	})().then(
-		result => {
-			if (result === null) windowsProbe = undefined;
-			return result;
-		},
-		() => {
-			windowsProbe = undefined;
-			return null;
-		},
-	);
-	return windowsProbe;
-}
-
-/** The probe's answer for one discovery, or "pending" while it has not answered within the wait. */
-async function windowsPolicyForDiscovery(): Promise<WindowsPolicyProbe | null | "pending"> {
-	let timer: NodeJS.Timeout | undefined;
-	const waited = new Promise<"pending">(resolve => {
-		timer = setTimeout(() => resolve("pending"), WINDOWS_POLICY_WAIT_MS);
-	});
-	try {
-		return await Promise.race([probeWindowsPolicy(), waited]);
-	} finally {
-		clearTimeout(timer);
-	}
-}
-
-type CodexSystem = { readonly dir: string; readonly windows?: WindowsPolicyProbe } | { readonly unknown: string };
-
-/**
- * Codex's system folder for one discovery: `/etc/codex`, or `OpenAI\Codex` in the ProgramData
- * known folder on Windows, from a single bounded probe answer used for every system file.
- */
-async function codexSystem(): Promise<CodexSystem> {
-	if (!IS_WINDOWS) return { dir: "/etc/codex" };
-	const probe = await windowsPolicyForDiscovery();
-	if (probe === "pending") return { unknown: "Windows has not yet said where Codex's organization policy is" };
-	if (probe === null) return { unknown: "Windows cannot say where Codex's organization policy is" };
-	return { dir: path.join(probe.programData, "OpenAI", "Codex"), windows: probe };
-}
-
-/**
- * Why Codex may be under an organization policy Scient Agent cannot apply (requirements, a
- * managed config, macOS managed preferences, or a Windows Group Policy requirements path), or
- * undefined when none is present. A policy location that cannot be checked counts as present,
- * as Codex refuses to assume it absent.
- */
-async function managedPolicy(system: CodexSystem): Promise<string | undefined> {
-	if ("unknown" in system) return system.unknown;
-	const files = [path.join(system.dir, "requirements.toml")];
-	if (system.windows) {
-		if (system.windows.requirementsPath !== null) {
-			return `Codex is managed by an organization policy (Group Policy RequirementsPath ${system.windows.requirementsPath})`;
-		}
-	} else {
-		// Codex ignores a leftover managed_config.toml on Windows.
-		files.push("/etc/codex/managed_config.toml");
-	}
-	if (process.platform === "darwin") {
-		const managed = "/Library/Managed Preferences";
-		files.push(
-			path.join(managed, "com.openai.codex.plist"),
-			path.join(managed, os.userInfo().username, "com.openai.codex.plist"),
-		);
-	}
-	for (const file of files) {
-		try {
-			await fs.stat(file);
-			return `Codex is managed by an organization policy (${file})`;
-		} catch (error) {
-			const code = (error as NodeJS.ErrnoException).code;
-			if (code !== "ENOENT") return `Codex's organization policy at ${file} cannot be checked (${code})`;
-		}
-	}
-	return undefined;
+/** Codex's system config.toml path: `/etc/codex/config.toml` on POSIX, `%ProgramData%\OpenAI\Codex\config.toml` on Windows. */
+function codexSystemConfigPath(): string {
+	return IS_WINDOWS
+		? path.join(process.env.ProgramData || "C:\\ProgramData", "OpenAI", "Codex", "config.toml")
+		: "/etc/codex/config.toml";
 }
 
 /**
@@ -583,16 +433,9 @@ async function listCodexPlugins(ctx: LoadContext): Promise<PluginList> {
 		}
 		home = await fs.realpath(env.CODEX_HOME);
 	}
-	// Without a user config there is nothing to load, and the policy lookup can stay unrun.
 	const user = await readToml(path.join(home, "config.toml"), warnings);
 	if (user === null) return none(env);
-	const codex = await codexSystem();
-	const policy = await managedPolicy(codex);
-	if (policy !== undefined || "unknown" in codex) {
-		warnings.push(`[codex-plugins] ${policy}, which Scient Agent cannot apply; no Codex plugins load`);
-		return none(env);
-	}
-	const system = await readToml(path.join(codex.dir, "config.toml"), warnings);
+	const system = await readToml(codexSystemConfigPath(), warnings);
 	const merged = mergeLayers(system ?? {}, user);
 	// `[features] plugins = false` turns every plugin off in Codex.
 	if (isRecord(merged.features) && "plugins" in merged.features && merged.features.plugins !== true) {
