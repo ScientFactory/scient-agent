@@ -108,6 +108,9 @@ function toolOf(
 	const appId = text(meta?.connector_id);
 	const inputSchema = record(tool?.inputSchema);
 	if (!name || !appId || !inputSchema) return undefined;
+	// A tool an MCP App keeps for its own UI (`ui.visibility` without "model") is not the model's.
+	const visibility = record(meta?.ui)?.visibility;
+	if (Array.isArray(visibility) && !visibility.includes("model")) return undefined;
 	return {
 		app: {
 			id: appId,
