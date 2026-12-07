@@ -217,15 +217,12 @@ export async function nativeSourceKey(repo: string, tree = "HEAD"): Promise<stri
 	const relevantPatches: Record<string, string | null> = {};
 	if (rootPkg?.patchedDependencies) {
 		const closureNames = new Set(lockSlice && "names" in lockSlice ? lockSlice.names : ["@napi-rs/cli"]);
-		const matchedPatches: Record<string, string> = {};
-		for (const [spec, patchPath] of Object.entries(rootPkg.patchedDependencies)) {
+		const patches = Object.entries(rootPkg.patchedDependencies).sort(([a], [b]) => a.localeCompare(b));
+		for (const [spec, patchPath] of patches) {
 			const pkgName = spec.startsWith("@")
 				? spec.slice(0, spec.indexOf("@", 1) > 0 ? spec.indexOf("@", 1) : spec.length)
 				: spec.split("@")[0];
-			if (closureNames.has(pkgName)) matchedPatches[spec] = patchPath;
-		}
-		for (const [spec, patchPath] of Object.entries(matchedPatches).sort(([a], [b]) => a.localeCompare(b))) {
-			relevantPatches[spec] = await gitShowText(repo, tree, patchPath);
+			if (closureNames.has(pkgName)) relevantPatches[spec] = await gitShowText(repo, tree, patchPath);
 		}
 	}
 
