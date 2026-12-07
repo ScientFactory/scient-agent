@@ -175,6 +175,8 @@ async function check(launch: Launch, home: string): Promise<string | undefined> 
 			return fail("Codex plugin discovery ran in the restricted qualification session.");
 		child.stdin.end();
 		const code = await within(child.exited, 15_000, "running" as const);
+		// It already had its 15 s; `finally` need not wait as long again before killing it.
+		if (code === "running") child.kill("SIGKILL");
 		if (code !== 0)
 			return fail(
 				code === "running" ? "the agent did not exit after stdin closed." : `the agent exited with code ${code}.`,
