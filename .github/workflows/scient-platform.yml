@@ -105,54 +105,22 @@ jobs:
          # (identity, wording, check:ts, scripts/scient) run earlier on Linux in
          # `fast-checks`. Each group runs independently so one failure never
          # hides failures in the other packages.
-         - name: Test packages/utils on macOS
-           id: test-utils
+         - name: Test Scient's suites and the platform-sensitive packages on macOS
            if: inputs.target == 'darwin-arm64'
-           continue-on-error: true
-           run: bun --cwd=packages/utils test --parallel --only-failures
-
-         - name: Test packages/natives on macOS
-           id: test-natives
-           if: inputs.target == 'darwin-arm64'
-           continue-on-error: true
-           run: bun --cwd=packages/natives test --parallel --only-failures --preload "$GITHUB_WORKSPACE/scripts/scient/macos-spelling-ready.ts"
-
-         - name: Test packages/agent Scient suite on macOS
-           id: test-agent-scient
-           if: inputs.target == 'darwin-arm64'
-           continue-on-error: true
-           run: bun --cwd=packages/agent test --only-failures test/scient
-
-         - name: Test packages/ai Scient suite on macOS
-           id: test-ai-scient
-           if: inputs.target == 'darwin-arm64'
-           continue-on-error: true
-           run: bun --cwd=packages/ai test --only-failures test/scient
-
-         - name: Test packages/coding-agent Scient suite on macOS
-           id: test-coding-agent-scient
-           if: inputs.target == 'darwin-arm64'
-           continue-on-error: true
-           run: bun --cwd=packages/coding-agent test --only-failures test/scient
-
-         - name: Check macOS test results
-           if: inputs.target == 'darwin-arm64'
-           env:
-              UTILS: ${{ steps.test-utils.outcome }}
-              NATIVES: ${{ steps.test-natives.outcome }}
-              AGENT: ${{ steps.test-agent-scient.outcome }}
-              AI: ${{ steps.test-ai-scient.outcome }}
-              CODING_AGENT: ${{ steps.test-coding-agent-scient.outcome }}
            run: |
               failed=0
-              for pair in "utils:$UTILS" "natives:$NATIVES" "agent:$AGENT" "ai:$AI" "coding-agent:$CODING_AGENT"; do
-                 name="${pair%%:*}"
-                 outcome="${pair#*:}"
-                 if [ "$outcome" != "success" ]; then
-                    echo "::error::macOS test group '$name' ended with outcome '$outcome'."
-                    failed=1
-                 fi
-              done
+              group() {
+                 local name=$1
+                 shift
+                 echo "::group::$name"
+                 "$@" || { echo "::error::macOS test group '$name' failed."; failed=1; }
+                 echo "::endgroup::"
+              }
+              group utils bun --cwd=packages/utils test --parallel --only-failures
+              group natives bun --cwd=packages/natives test --parallel --only-failures --preload "$GITHUB_WORKSPACE/scripts/scient/macos-spelling-ready.ts"
+              group agent bun --cwd=packages/agent test --only-failures test/scient
+              group ai bun --cwd=packages/ai test --only-failures test/scient
+              group coding-agent bun --cwd=packages/coding-agent test --only-failures test/scient
               exit "$failed"
 
          - name: Build the binary
