@@ -32,6 +32,9 @@ import type {
 	MCPToolDefinition,
 } from "./types";
 import type { MCPContent } from "../tools/details/mcp";
+// scient(SA-MCP-APP-ONLY-TOOLS): begin - Tools an MCP App keeps for its own UI never reach the model.
+import { isModelVisibleMcpTool } from "../scient/mcp-app-only-tools";
+// scient(SA-MCP-APP-ONLY-TOOLS): end
 
 /** Options of an {@link MCPReconnect}. */
 export interface MCPReconnectOptions {
@@ -909,6 +912,9 @@ export class MCPTool implements CustomTool<TSchema, MCPToolDetails> {
 		reconnect?: MCPReconnect,
 		observeCall?: MCPToolCallObserver,
 	): MCPTool[] {
+		// scient(SA-MCP-APP-ONLY-TOOLS): begin - Tools an MCP App keeps for its own UI never reach the model.
+		tools = tools.filter(isModelVisibleMcpTool);
+		// scient(SA-MCP-APP-ONLY-TOOLS): end
 		return tools.map(tool => new MCPTool(connection, tool, reconnect, observeCall));
 	}
 
