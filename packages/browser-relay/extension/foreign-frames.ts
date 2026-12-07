@@ -186,6 +186,26 @@ async function neutralizeForeignFrames(tabId: number): Promise<number> {
 								// `srcdoc` outranks `src`; a `<frame>` has no `srcdoc`. Setting `srcdoc` again would
 								// reload the frame and delay the blank document the retry waits for.
 								const frame = tag === "FRAME";
+								// scient(SA-RELAY-BLANK-FRAME): begin - Retry once a blank navigation Chrome never committed.
+								// A navigation that never commits fires no load for the listener below. Only a readable blank
+								// document shows whether it committed; a different empty value navigates again, without a notice.
+								// The mark lives on the element in this isolated world, so a late commit the listener empties
+								// again does not earn the frame a second retry.
+								const retried = "scientBlankFrameRetried";
+								const frameSandbox = element.getAttribute("sandbox");
+								const blankDocument = element.contentDocument as { readonly URL?: string } | null | undefined;
+								if (
+									!frame &&
+									!opaquePage &&
+									element.getAttribute("srcdoc") === "" &&
+									(frameSandbox === null || /(^|\s)allow-same-origin(\s|$)/i.test(frameSandbox)) &&
+									blankDocument?.URL !== "about:srcdoc" &&
+									!Reflect.get(element, retried)
+								) {
+									Reflect.set(element, retried, true);
+									element.setAttribute("srcdoc", " ");
+								}
+								// scient(SA-RELAY-BLANK-FRAME): end
 								if (frame || element.getAttribute("srcdoc") === null) {
 									const [attribute, blank] = frame ? (["src", "about:blank"] as const) : (["srcdoc", ""] as const);
 									element.setAttribute(attribute, blank);
