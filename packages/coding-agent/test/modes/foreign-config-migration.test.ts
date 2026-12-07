@@ -57,7 +57,7 @@ describe("findInheritedConfig", () => {
 		expect(codex.items.map(item => `${item.kind}:${item.name}`)).toEqual(["skill:lint"]);
 	});
 
-	it("lists every kept format of an opted-in tool, skips formats omp dropped, and names MCP it cannot copy", async () => {
+	it("lists every kept format of an opted-in tool, skips formats Scient Agent dropped, and names MCP it cannot copy", async () => {
 		await put(".claude/CLAUDE.md", "be terse");
 		await put(".claude/skills/review/SKILL.md", "---\ndescription: review\n---\n");
 		await put(".claude/commands/git/commit.md", "commit");

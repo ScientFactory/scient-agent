@@ -54,8 +54,8 @@ const failIf = (condition: string, code: number, message: string) =>
 	`if (${condition}) { console.error(${JSON.stringify(message)}); process.exit(${code}); }`;
 // Teardown can save a session and then unregister its hint, so the hint is read from a snapshot taken before cleanup.
 const SAVED_HINT = `let saved = false;
-const cancelHint = postmortem.registerFatalRecoveryHint(() => (saved ? { label: "Main", command: "omp --resume 019cafe0-dead-beef" } : undefined));`;
-const RECOVERY = "[Recovery]\n  Main: omp --resume 019cafe0-dead-beef";
+const cancelHint = postmortem.registerFatalRecoveryHint(() => (saved ? { label: "Main", command: "scient-agent --resume 019cafe0-dead-beef" } : undefined));`;
+const RECOVERY = "[Recovery]\n  Main: scient-agent --resume 019cafe0-dead-beef";
 // Keep-alive only: a real child must stay open until its signal handler exits it; a fake clock cannot hold the loop.
 const KEEP_ALIVE = "setInterval(() => {}, 60_000);";
 
@@ -135,7 +135,7 @@ describe("postmortem expected cleanup errors", () => {
 		],
 		[
 			"writes no fatal report or recovery hint to a terminal declared dead",
-			`postmortem.registerFatalRecoveryHint(() => ({ label: "Main", command: "omp --resume" }));
+			`postmortem.registerFatalRecoveryHint(() => ({ label: "Main", command: "scient-agent --resume" }));
 			postmortem.declareTerminalDead();
 			Promise.reject(new Error("fatal on stalled terminal"));
 			await Promise.withResolvers<void>().promise;`,
@@ -210,7 +210,7 @@ describe("postmortem expected cleanup errors", () => {
 		// What the TUI does before raising its own SIGHUP: stdout stalled, so fd 2 is a full, blocking pty and a
 		// report write would hang instead of exiting.
 		const result = await runProbe(`
-			postmortem.registerFatalRecoveryHint(() => ({ label: "Main", command: "omp --resume 019cafe0-dead-beef" }));
+			postmortem.registerFatalRecoveryHint(() => ({ label: "Main", command: "scient-agent --resume 019cafe0-dead-beef" }));
 			postmortem.declareTerminalDead();
 			${KEEP_ALIVE}
 			process.kill(process.pid, "SIGHUP");

@@ -91,7 +91,7 @@ describe("one-shot CLI command settlement", () => {
 		using tempDir = TempDir.createSync("@omp-cli-unsettled-");
 		const run = await runConfigSet(tempDir, "stall");
 		expect(run.exitCode, run.stderr).toBe(1);
-		expect(run.stderr).toContain(`\`omp config\` ${DIAGNOSTIC}`);
+		expect(run.stderr).toContain(`\`scient-agent config\` ${DIAGNOSTIC}`);
 		expect(run.stderr).not.toContain("collab.autoStart");
 		expect(run.stdout).toBe("");
 		expect(fs.existsSync(run.configPath)).toBe(false);

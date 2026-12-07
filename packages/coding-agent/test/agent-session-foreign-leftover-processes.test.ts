@@ -20,7 +20,7 @@ function alive(pid: number): boolean {
  * `omp render` opens a copy of a live session: same session id, another omp process. Its
  * teardown must leave the live process's bash leftovers alone.
  */
-describe.skipIf(process.platform === "win32")("AgentSession leftovers of another omp process", () => {
+describe.skipIf(process.platform === "win32")("AgentSession leftovers of another Scient Agent process", () => {
 	const h = useSessionHarness({});
 	let worker: Subprocess | undefined;
 	let leftoverPid = 0;
@@ -89,7 +89,7 @@ await Bun.sleep(300_000);
 		return { pid: leftoverPid, disposeSession };
 	}
 
-	it("does not reap a process another live omp's bash call left running under the same session id", async () => {
+	it("does not reap a process another live Scient Agent's bash call left running under the same session id", async () => {
 		const { pid, disposeSession } = await startForeignLeftover();
 		await disposeSession();
 		// Proving a kill did not happen needs a real window: the SIGKILL would have landed in it.
@@ -97,7 +97,7 @@ await Bun.sleep(300_000);
 		expect(alive(pid)).toBe(true);
 	}, 60_000);
 
-	it("reaps the `&` leftover of an omp that died without its session-end reap", async () => {
+	it("reaps the `&` leftover of a Scient Agent that died without its session-end reap", async () => {
 		const { pid, disposeSession } = await startForeignLeftover();
 		worker?.kill("SIGKILL");
 		await worker?.exited;

@@ -287,7 +287,7 @@ describe("Gemini Interactions request", () => {
 		expect(captured.headers[0]!.get("user-agent")).toMatch(/^scient-agent\//);
 	});
 
-	it("keeps omp's User-Agent when caller headers try to replace it", async () => {
+	it("keeps Scient Agent's User-Agent when caller headers try to replace it", async () => {
 		const { fetch, captured } = scripted([() => sse(SUMMARY_TURN)]);
 
 		await streamGoogleInteractions(hydrogen, userTurn, {

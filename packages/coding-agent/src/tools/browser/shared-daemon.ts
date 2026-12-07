@@ -168,7 +168,7 @@ export async function ensureSharedBrowser(opts: {
 		// Without the claim the profile cannot be prepared (an unprepared start restores the stale session).
 		if (!claim) {
 			throw new ToolError(
-				`Shared browser daemon unavailable: ${reason ? `${reason}, and ` : ""}another omp process held the shared browser profile while starting Chrome. \`omp ps\` lists the ${name} unit.`,
+				`Shared browser daemon unavailable: ${reason ? `${reason}, and ` : ""}another Scient Agent process held the shared browser profile while starting Chrome. \`scient-agent ps\` lists the ${name} unit.`,
 			);
 		}
 		await seedOwnedProfilePreferences(userDataDir);
@@ -181,11 +181,11 @@ export async function ensureSharedBrowser(opts: {
 		const holder = started.exited ? await findProfileLockOwner(userDataDir) : null;
 		if (holder) {
 			throw new ToolError(
-				`Shared browser daemon unavailable: ${reason ? `${reason}, and ` : ""}its profile ${userDataDir} is held by ${holder.executable} (pid ${holder.owner.pid}), which the omp daemon does not manage: the shared browser of an older omp version, or another process. Close it, or end the older omp sessions in this project, then retry.`,
+				`Shared browser daemon unavailable: ${reason ? `${reason}, and ` : ""}its profile ${userDataDir} is held by ${holder.executable} (pid ${holder.owner.pid}), which the Scient Agent daemon does not manage: the shared browser of an older Scient Agent version, or another process. Close it, or end the older Scient Agent sessions in this project, then retry.`,
 			);
 		}
 		throw new ToolError(
-			`Shared browser daemon unavailable: ${reason ? `${reason}; its replacement failed: ` : ""}${started.reason}. \`omp ps\` lists the ${name} unit.`,
+			`Shared browser daemon unavailable: ${reason ? `${reason}; its replacement failed: ` : ""}${started.reason}. \`scient-agent ps\` lists the ${name} unit.`,
 		);
 	} finally {
 		claim?.release();
@@ -302,7 +302,7 @@ export async function restartSharedBrowser(unit: UnitSnapshot, signal?: AbortSig
 	const userDataDir = sharedBrowserProfileDir(unit.scope.dir, unit.key);
 	const client = await daemonClient();
 	const claim = await claimProfile(userDataDir, signal);
-	if (!claim) throw new Error(`${unit.key} is being started by another omp process; try again shortly`);
+	if (!claim) throw new Error(`${unit.key} is being started by another Scient Agent process; try again shortly`);
 	try {
 		const stopped = (await client.request({ op: "stop", unit: unit.id, timeoutMs: STOP_TIMEOUT_MS }, signal)).unit;
 		if (isLiveUnit(stopped)) {

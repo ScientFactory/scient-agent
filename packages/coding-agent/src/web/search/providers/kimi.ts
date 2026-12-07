@@ -158,7 +158,7 @@ export async function searchKimi(params: KimiSearchParams): Promise<SearchRespon
 	const credential = await resolveKey(params.authStorage, params.sessionId, params.signal);
 	if (!credential) {
 		throw new Error(
-			"Kimi search credentials not found. Kimi web search uses the Kimi Code service (api.kimi.ai / api.kimi.com); set MOONSHOT_SEARCH_API_KEY / KIMI_SEARCH_API_KEY to a Kimi Code Console key, or login with 'omp /login kimi-code-global' (or 'kimi-code' for mainland China). A Moonshot Open Platform key (MOONSHOT_API_KEY) is not accepted here.",
+			"Kimi search credentials not found. Kimi web search uses the Kimi Code service (api.kimi.ai / api.kimi.com); set MOONSHOT_SEARCH_API_KEY / KIMI_SEARCH_API_KEY to a Kimi Code Console key, or login with 'scient-agent /login kimi-code-global' (or 'kimi-code' for mainland China). A Moonshot Open Platform key (MOONSHOT_API_KEY) is not accepted here.",
 		);
 	}
 

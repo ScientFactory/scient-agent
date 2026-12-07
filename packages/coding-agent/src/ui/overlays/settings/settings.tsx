@@ -1303,7 +1303,7 @@ export function SettingsWindow(props: {
 
 	return (
 		<prefs
-			title="omp settings"
+			title="scient-agent settings"
 			pages={pages}
 			page={() => (searching() ? preSearchTab() : tab())}
 			lead={() => {
