@@ -909,6 +909,12 @@ export class MCPTool implements CustomTool<TSchema, MCPToolDetails> {
 		reconnect?: MCPReconnect,
 		observeCall?: MCPToolCallObserver,
 	): MCPTool[] {
+		// scient(SA-MCP-APP-ONLY-TOOLS): begin - Tools an MCP App keeps for its own UI never reach the model.
+		tools = tools.filter(tool => {
+			const visibility = (tool._meta?.ui as { visibility?: unknown } | undefined)?.visibility;
+			return !Array.isArray(visibility) || visibility.includes("model");
+		});
+		// scient(SA-MCP-APP-ONLY-TOOLS): end
 		return tools.map(tool => new MCPTool(connection, tool, reconnect, observeCall));
 	}
 
