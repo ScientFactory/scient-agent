@@ -9,7 +9,6 @@
  * hold a marker without changing what it does (a prompt sent to a model) is
  * listed as unmarked, with the reason.
  */
-import * as fs from "node:fs";
 
 export type EntryStatus = "active" | "upstreamed" | "retired";
 
@@ -111,10 +110,6 @@ export function parseLedger(text: string, source = "divergences.json"): Ledger {
 	}
 	if (problems.length > 0) throw new Error(problems.join("\n"));
 	return value as unknown as Ledger;
-}
-
-export function readLedger(file: string): Ledger {
-	return parseLedger(fs.readFileSync(file, "utf8"), file);
 }
 
 /** Whether a repository path matches an exact path or a glob. */
