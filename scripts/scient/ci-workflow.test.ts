@@ -13,7 +13,6 @@ interface Step {
 	run: string;
 	if?: string;
 	uses?: string;
-	"continue-on-error"?: boolean;
 	with: Record<string, string>;
 }
 interface Job {
@@ -224,46 +223,36 @@ describe("fast checks and macOS test isolation", () => {
 		expect(fastRuns).toContain("bun run check:ts");
 		expect(fastRuns).toContain("packages/browser-relay");
 
-		// Every packages/<pkg>/test/scient directory must be covered by an independent darwin-arm64 step.
+		// Every packages/<pkg>/test/scient directory must be covered by its own darwin-arm64 test group.
 		const tracked = (await $`git -C ${repo} ls-files -z -- 'packages/*/test/scient/*.test.ts'`.quiet().text())
 			.split("\0")
 			.filter(Boolean);
 		const scientPackages = [...new Set(tracked.map(file => file.split("/")[1]))].sort();
 		expect(scientPackages.length).toBeGreaterThan(0);
 
-		const macTestSteps = platform.build.steps.filter(step => step.id?.startsWith("test-"));
-		for (const step of macTestSteps) {
-			expect(step["continue-on-error"]).toBe(true);
-		}
-		const macRuns = macTestSteps.map(step => step.run).join("\n");
-		for (const pkg of scientPackages) {
-			expect(macRuns, `packages/${pkg}/test/scient must run on darwin-arm64`).toContain(`--cwd=packages/${pkg}`);
+		const macStep = platform.build.steps.find(
+			step => step.name === "Test Scient's suites and the platform-sensitive packages on macOS",
+		)!;
+		expect(macStep.if).toBe("inputs.target == 'darwin-arm64'");
+		const everyGroup = scientPackages.map(pkg => `--cwd=packages/${pkg}`);
+		for (const group of everyGroup) {
+			expect(macStep.run, `${group} test/scient must run on darwin-arm64`).toContain(group);
 		}
 
-		// The macOS results check must fail if any test group did not succeed.
-		const checkStep = platform.build.steps.find(step => step.name === "Check macOS test results")!;
-		expect(
-			(
-				await shell(checkStep.run, temp, {
-					UTILS: "success",
-					NATIVES: "success",
-					AGENT: "success",
-					AI: "success",
-					CODING_AGENT: "success",
-				}).nothrow()
-			).exitCode,
-		).toBe(0);
-		expect(
-			(
-				await shell(checkStep.run, temp, {
-					UTILS: "failure",
-					NATIVES: "success",
-					AGENT: "success",
-					AI: "success",
-					CODING_AGENT: "success",
-				}).nothrow()
-			).exitCode,
-		).not.toBe(0);
+		// Every group runs even after another fails, and any failure fails the step.
+		const bin = path.join(temp, "bin");
+		await Bun.write(path.join(bin, "bun"), '#!/bin/sh\necho "$1" >> "$BUN_CALLS"\n[ "$1" != "$FAIL_CWD" ]\n');
+		await fs.chmod(path.join(bin, "bun"), 0o755);
+		const runGroups = async (failCwd: string) => {
+			const calls = path.join(temp, `calls${failCwd.replaceAll("/", "-")}`);
+			const env = { PATH: `${bin}${path.delimiter}${process.env.PATH}`, BUN_CALLS: calls, FAIL_CWD: failCwd };
+			const { exitCode } = await shell(macStep.run, temp, env).nothrow();
+			return { failed: exitCode !== 0, ran: (await Bun.file(calls).text()).trim().split("\n").sort() };
+		};
+		expect(await runGroups("")).toEqual({ failed: false, ran: everyGroup });
+		for (const group of everyGroup) {
+			expect(await runGroups(group)).toEqual({ failed: true, ran: everyGroup });
+		}
 
 		// Unsigned macOS build skips duplicate probes; verify-macos runs both on the signed binary.
 		for (const probe of ["isolation-check.ts", "responsiveness-check.ts"]) {
