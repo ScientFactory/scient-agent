@@ -118,6 +118,35 @@ class Git {
 	show(rev: string, file: string): string | undefined {
 		return this.exists(`${rev}:${file}`) ? this.run(["show", `${rev}:${file}`]) : undefined;
 	}
+	/** Like `show` for many files of one commit, in two processes however many files there are. */
+	showAll(rev: string, files: readonly string[]): (string | undefined)[] {
+		const blobs = new Map<string, string>();
+		for (const entry of this.fields(["ls-tree", "-r", "-z", rev])) {
+			const tab = entry.indexOf("\t");
+			const [, type, id] = entry.slice(0, tab).split(" ");
+			if (type === "blob") blobs.set(entry.slice(tab + 1), id);
+		}
+		// Object ids rather than paths on stdin, so any file name survives.
+		const ids = files.flatMap(file => blobs.get(file) ?? []);
+		const result = Bun.spawnSync(["git", "-C", this.repo, "cat-file", "--batch"], {
+			stdin: new TextEncoder().encode(ids.map(id => `${id}\n`).join("")),
+			stdout: "pipe",
+			stderr: "pipe",
+		});
+		if (result.exitCode !== 0) throw new Error(`git cat-file --batch: ${result.stderr.toString().trim()}`);
+		const out = result.stdout;
+		const texts = new Map<string, string>();
+		let at = 0;
+		for (const id of ids) {
+			// Each object is "<id> blob <size>\n<content>\n".
+			const header = out.indexOf(10, at);
+			const size = Number(out.toString("latin1", at, header).split(" ")[2]);
+			at = header + 1;
+			texts.set(id, out.toString("utf8", at, at + size));
+			at += size + 1;
+		}
+		return files.map(file => texts.get(blobs.get(file) ?? ""));
+	}
 	/** Stores text as a blob, so it can be compared like a committed file, and returns its id. */
 	blob(text: string): string {
 		const result = Bun.spawnSync(["git", "-C", this.repo, "hash-object", "-w", "--stdin"], {
@@ -681,10 +710,10 @@ function checkInventory(
 	let lineCount = 0;
 	const changed = git
 		.fields(["diff", "-z", "--name-only", "--no-renames", upstream, head])
-		.filter(file => upstreamFiles.has(file) && headFiles.has(file));
-	for (const file of changed) {
-		if (!markerSyntaxes(file)) continue;
-		const { blocks, errors } = scanMarkers(file, git.show(head, file) ?? "");
+		.filter(file => upstreamFiles.has(file) && headFiles.has(file) && markerSyntaxes(file));
+	const texts = git.showAll(head, changed);
+	for (const [index, file] of changed.entries()) {
+		const { blocks, errors } = scanMarkers(file, texts[index] ?? "");
 		problems.push(...errors);
 		for (const block of blocks) {
 			if (!isActive(ledger, block.id))
