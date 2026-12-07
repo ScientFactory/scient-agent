@@ -13,6 +13,7 @@ import {
 	getCodexAccountId,
 	OPENAI_HEADERS,
 } from "@oh-my-pi/pi-catalog/wire/codex";
+import { readBoundedBody } from "@oh-my-pi/pi-utils";
 import { isModelVisibleMcpTool } from "./mcp-app-only-tools";
 
 const PROVIDER = "openai-codex";
@@ -227,8 +228,11 @@ export class ChatGptAppsClient {
 		const length = Number(response.headers.get("content-length") ?? 0);
 		if (length > MAX_RESPONSE_BYTES)
 			throw new ChatGptAppsError("unavailable", "ChatGPT's apps sent too large a response.");
-		const body = await response.text();
-		if (body.length > MAX_RESPONSE_BYTES)
+		// The cap counts the text's UTF-16 units. A unit takes at most 3 UTF-8 bytes (plus a 3-byte BOM the
+		// decoder drops), so a body past 3 bytes a unit is too large already; reading stops there.
+		const read = await readBoundedBody(response, 3 * MAX_RESPONSE_BYTES + 3);
+		const body = read ? new TextDecoder().decode(read.bytes) : "";
+		if (read?.truncated || body.length > MAX_RESPONSE_BYTES)
 			throw new ChatGptAppsError("unavailable", "ChatGPT's apps sent too large a response.");
 		const eventStream = response.headers.get("content-type")?.includes("text/event-stream") === true;
 		const envelope = rpcResponse(body, eventStream, id);
