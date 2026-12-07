@@ -57,7 +57,7 @@ it.each([
 ])("shows the per-call allowlist editor = $shown when the $layer layer supplies it", async ({ layer, shown }) => {
 	if (layer === "project") {
 		await Bun.write(
-			path.join(box.cwd, ".omp", "settings.json"),
+			path.join(box.cwd, ".scient-agent", "settings.json"),
 			JSON.stringify({ task: { perCallModelAllow: ["mock/target"] } }),
 		);
 	}

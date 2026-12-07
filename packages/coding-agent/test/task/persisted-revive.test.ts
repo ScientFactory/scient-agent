@@ -930,7 +930,7 @@ describe("persisted subagent revival", () => {
 		const cwd = makeTempDir();
 		for (const name of ["revive-alpha", "revive-beta", "revive-gamma"]) {
 			await Bun.write(
-				path.join(cwd, ".omp", "skills", name, "SKILL.md"),
+				path.join(cwd, ".scient-agent", "skills", name, "SKILL.md"),
 				`---\nname: ${name}\ndescription: ${name} skill\n---\n${name} body\n`,
 			);
 		}

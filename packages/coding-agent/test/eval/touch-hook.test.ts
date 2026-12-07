@@ -50,7 +50,8 @@ async function runHook(
 	const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "th-")));
 	const target = path.join(root, targetName);
 	const cwd = options?.crossDirectory ? path.join(root, "start") : root;
-	const sock = process.platform === "win32" ? `\\\\.\\pipe\\omp-touch-${crypto.randomUUID()}` : path.join(root, "s");
+	const sock =
+		process.platform === "win32" ? `\\\\.\\pipe\\scient-agent-touch-${crypto.randomUUID()}` : path.join(root, "s");
 	const frames: { body: Buffer; connection: number; before: string }[] = [];
 	let connections = 0;
 	let pid: number;

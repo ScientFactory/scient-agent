@@ -35,9 +35,9 @@ Programmatic API options use separate contracts, not CLI flags; see [Programmati
 
 That empty literal suppresses discovered `SYSTEM.md` and `SYSTEM_TEMPLATE.md`, but does not disable OMP-generated instructions; only the programmatic `CreateAgentSessionOptions.systemPrompt` full-replacement option does that.
 
-Without an explicit custom source, discovery is project-first, then user-level. Within each scope a literal beats a template: project `SYSTEM.md` beats project `SYSTEM_TEMPLATE.md`, which beats user `SYSTEM.md`, which beats user `SYSTEM_TEMPLATE.md`. `SYSTEM.md` is the long-established override, so an existing literal keeps working until its author deliberately removes it in favor of a template. Both filenames resolve through the same capability providers, so ancestor walk-up (repo-root `.omp` from a nested cwd) and `.agent` / `.agents` directories apply to templates exactly as they do to literals.
+Without an explicit custom source, discovery is project-first, then user-level. Within each scope a literal beats a template: project `SYSTEM.md` beats project `SYSTEM_TEMPLATE.md`, which beats user `SYSTEM.md`, which beats user `SYSTEM_TEMPLATE.md`. `SYSTEM.md` is the long-established override, so an existing literal keeps working until its author deliberately removes it in favor of a template. Both filenames resolve through the same capability providers, so ancestor walk-up (repo-root `.scient-agent` from a nested cwd) and `.agent` / `.agents` directories apply to templates exactly as they do to literals.
 
-The native user path follows the active profile: with `omp --profile work`, `~/.omp/agent` becomes `~/.omp/profiles/work/agent`. `PI_CONFIG_DIR` changes the native config-directory name. Both capability discovery (`SYSTEM.md`, `SYSTEM_TEMPLATE.md`) and the shared config-base lookup (`APPEND_SYSTEM.md`, `TITLE_SYSTEM.md`, which searches only `<cwd>/.omp/` and the agent directory) resolve the native user base through `getAgentDir()`, so in the default profile `PI_CODING_AGENT_DIR` relocates all four; named profiles ignore it. An explicit CLI flag or programmatic API option still wins over every discovered file. See [Configuration usage](./config-usage.md) for the shared config-directory contract.
+The native user path follows the active profile: with `omp --profile work`, `~/.scient-agent/agent` becomes `~/.scient-agent/profiles/work/agent`. `SCIENT_AGENT_CONFIG_DIR` changes the native config-directory name. Both capability discovery (`SYSTEM.md`, `SYSTEM_TEMPLATE.md`) and the shared config-base lookup (`APPEND_SYSTEM.md`, `TITLE_SYSTEM.md`, which searches only `<cwd>/.scient-agent/` and the agent directory) resolve the native user base through `getAgentDir()`, so in the default profile `SCIENT_AGENT_DIR` relocates all four; named profiles ignore it. An explicit CLI flag or programmatic API option still wins over every discovered file. See [Configuration usage](./config-usage.md) for the shared config-directory contract.
 
 `--system-prompt-template <path>` is a strict file path: a missing, unreadable, empty, or malformed template is an error, never a literal prompt. An empty discovered `SYSTEM_TEMPLATE.md` is skipped (the discovered literal, if any, already won discovery). Malformed templates discovered directly by `buildSystemPrompt()` warn and render the bundled prompt. CLI discovery forwards the loaded source as an explicit SDK template, so a malformed discovered template fails CLI startup. A same-scope literal always wins discovery, so a malformed template beside a literal is never rendered. Discovered templates are read once through capability discovery; later runtime rebuilds re-render that in-memory source.
 
@@ -91,7 +91,7 @@ Which automatic inputs reach each kind of session. An input applies only when it
 | Task subagent    | Not inherited | Inherited                 | No                                            | Inherited | Inherited               | No            | `none`      |
 | Advisor/watchdog | Inherited     | Inherited                 | No                                            | No        | No                      | Yes           | None        |
 
-1. Task subagents drop every context file whose basename is `agents.md` (case-insensitive), whether inherited from the parent or discovered for an additional workspace root, including the user-level `~/.omp/agent/AGENTS.md`. Text pulled in through `@` imports is not filtered.
+1. Task subagents drop every context file whose basename is `agents.md` (case-insensitive), whether inherited from the parent or discovered for an additional workspace root, including the user-level `~/.scient-agent/agent/AGENTS.md`. Text pulled in through `@` imports is not filtered.
 2. Context discovery selects one user file and one project file per directory depth, and higher-priority providers win. Other tools' home-directory files are never read. A standalone `CLAUDE.md` is supported.
 3. A task agent's `tools:` list does not remove MCP tools or server instructions: the tools stay available top-level or as bash tool commands. Plan-mode tasks and children of restricted sessions run with `restrictToolNames`, which drops both.
 
@@ -144,7 +144,7 @@ Only the opt-in `SYSTEM_TEMPLATE.md` / `--system-prompt-template` / `systemPromp
 Create `APPEND_SYSTEM.md` without a `SYSTEM.md` or `SYSTEM_TEMPLATE.md`:
 
 ```text
-# ~/.omp/agent/APPEND_SYSTEM.md
+# ~/.scient-agent/agent/APPEND_SYSTEM.md
 Prefer Bun APIs over Node APIs in this project.
 When you change a public function, run `bun check` before yielding.
 ```
@@ -152,7 +152,7 @@ When you change a public function, run `bun check` before yielding.
 ### Supply a custom base prompt
 
 ```text
-# <cwd>/.omp/SYSTEM.md
+# <cwd>/.scient-agent/SYSTEM.md
 You are a code reviewer. Read changes, surface concrete issues, and never edit files.
 Cite paths with backticks.
 ```
@@ -161,7 +161,7 @@ OMP still adds the generated context, skills, rules, and project/environment foo
 
 ### Migrate the bundled prompt
 
-1. Copy `packages/coding-agent/src/prompts/system/system-prompt.md` to `~/.omp/agent/SYSTEM_TEMPLATE.md` or `<cwd>/.omp/SYSTEM_TEMPLATE.md`.
+1. Copy `packages/coding-agent/src/prompts/system/system-prompt.md` to `~/.scient-agent/agent/SYSTEM_TEMPLATE.md` or `<cwd>/.scient-agent/SYSTEM_TEMPLATE.md`.
 2. Edit the prose while keeping the required template statements and live-data placeholders.
 3. NEVER copy a rendered `/dump` prompt: it freezes settings, tool catalogs, and mounted tool command data.
 4. Diff your template against the shipped source path when updating OMP.
@@ -169,7 +169,7 @@ OMP still adds the generated context, skills, rules, and project/environment foo
 
 ### Supply a template
 
-Create `<cwd>/.omp/SYSTEM_TEMPLATE.md` (or pass the same file to `--system-prompt-template`):
+Create `<cwd>/.scient-agent/SYSTEM_TEMPLATE.md` (or pass the same file to `--system-prompt-template`):
 
 ```jinja
 # Delegation
@@ -217,8 +217,8 @@ From a source checkout, run `bun scripts/migrate-prompt.ts path/to/SYSTEM_TEMPLA
 
 ```yaml
 systemPromptTemplates:
-  "openrouter/qwen": ~/.omp/agent/prompts/qwen-openrouter.md
-  "qwen": ~/.omp/agent/prompts/qwen.md
+  "openrouter/qwen": ~/.scient-agent/agent/prompts/qwen-openrouter.md
+  "qwen": ~/.scient-agent/agent/prompts/qwen.md
 ```
 
 #### Start from the bundled template
@@ -244,23 +244,23 @@ Base every per-model template on the bundled default instruction template. Refer
 The default template renders a personality block chosen by the `personality` setting (`default`, `friendly`, `pragmatic`, `none`). A user-level `PERSONALITY.md` replaces the selected preset's text:
 
 ```text
-# ~/.omp/agent/PERSONALITY.md
+# ~/.scient-agent/agent/PERSONALITY.md
 Follow ASD-STE100 Simplified Technical English for all responses.
 ```
 
-Only the agent directory is checked (`~/.omp/agent` by default; profile- and XDG-aware) — there is no project-level or other-config-base lookup. `personality: none` still omits the block entirely (subagents always run with `none`), and an empty or unreadable file falls back to the configured preset with a logged warning.
+Only the agent directory is checked (`~/.scient-agent/agent` by default; profile- and XDG-aware) — there is no project-level or other-config-base lookup. `personality: none` still omits the block entirely (subagents always run with `none`), and an empty or unreadable file falls back to the configured preset with a logged warning.
 
 ### Customize automatic session titles
 
 `SYSTEM.md` and `APPEND_SYSTEM.md` do not affect title-generation calls. Use `TITLE_SYSTEM.md`:
 
 ```text
-# ~/.omp/agent/TITLE_SYSTEM.md
+# ~/.scient-agent/agent/TITLE_SYSTEM.md
 Generate a session name using lowercase `<type>:<primary-objective>`.
 If the message has no concrete task, output exactly `none`.
 ```
 
-`TITLE_SYSTEM.md` is looked up in `<cwd>/.omp/` first, then `~/.omp/agent/`, with no ancestor walk; `.claude/` and `.codex/` directories are not searched. When absent, OMP titles a new session from a fork of its first reply (the session's own model, on the cached prompt) with the bundled tiny-model title prompt as the fallback. The override is used for both initial automatic titles and replan-driven title refreshes, and turns the reply fork off: titles come from the tiny title model.
+`TITLE_SYSTEM.md` is looked up in `<cwd>/.scient-agent/` first, then `~/.scient-agent/agent/`, with no ancestor walk; `.claude/` and `.codex/` directories are not searched. When absent, OMP titles a new session from a fork of its first reply (the session's own model, on the cached prompt) with the bundled tiny-model title prompt as the fallback. The override is used for both initial automatic titles and replan-driven title refreshes, and turns the reply fork off: titles come from the tiny title model.
 
 Generated title output has an enforced normalization contract even with a custom prompt. OMP considers only the first trimmed line, strips surrounding quotes, `<title>...</title>` markers, and terminal punctuation, and treats `none` or `<title/>` as “no title yet.” A result longer than 80 characters or 12 words is rejected rather than truncated. Empty, deferred, or rejected output leaves the session unnamed, so a later eligible title attempt can name it.
 
@@ -293,5 +293,5 @@ The CLI flags and files do **not** set `systemPrompt`: they select the plain/tem
 | Use `{{cwd}}` or other internal variables in a plain user file             | Not supported; plain user content is inserted verbatim                                                                 |
 | Include live settings, tool inventory, or mounted tool command docs in a template          | Reference the corresponding fields, such as `{{eagerTasks}}`, `{{toolInventory}}`, and `{{toolCommandDocs}}`       |
 | Inherit selected default-template sections automatically                   | Not supported; a template must reference the data it needs                                                             |
-| Per-directory override                                                     | A supported project config base; native `.omp` and `.agent` / `.agents` custom prompts also support ancestor discovery |
+| Per-directory override                                                     | A supported project config base; native `.scient-agent` and `.agent` / `.agents` custom prompts also support ancestor discovery |
 | Global override                                                            | The active native agent directory, or another supported user config base                                               |

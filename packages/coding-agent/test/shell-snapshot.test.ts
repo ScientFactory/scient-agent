@@ -19,7 +19,10 @@ const HELPER_BASH = process.platform === "win32" ? procmgr.resolveWindowsShell()
 /** Mirrors the per-uid snapshot dir name computed in `getOrCreateSnapshot`. */
 function snapshotDirIn(tmpRoot: string): string {
 	const uid = process.getuid?.();
-	return path.join(tmpRoot, uid === undefined ? "omp-shell-snapshots" : `omp-shell-snapshots-${uid}`);
+	return path.join(
+		tmpRoot,
+		uid === undefined ? "scient-agent-shell-snapshots" : `scient-agent-shell-snapshots-${uid}`,
+	);
 }
 
 // `__omp_emit_referenced_exports` (shell-snapshot-fn-env.sh) re-exports env vars that

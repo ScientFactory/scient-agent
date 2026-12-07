@@ -50,7 +50,7 @@ function sessionFile(cwd: string, id: string): string {
 async function cli(...args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
 	const child = Bun.spawn([process.execPath, path.join(import.meta.dir, "../src/cli.ts"), "mv", ...args], {
 		cwd: root,
-		env: { ...process.env, NO_COLOR: "1", PI_CODING_AGENT_DIR: agentDir },
+		env: { ...process.env, NO_COLOR: "1", SCIENT_AGENT_DIR: agentDir },
 		stdout: "pipe",
 		stderr: "pipe",
 		timeout: 20_000,

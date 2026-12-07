@@ -30,17 +30,17 @@ test.each([
 	["settings unrelated to the first frame", "tui:\n  maxFps: 60\nlsp:\n  diagnosticsOnWrite: false\n", false, true],
 	["nested prepaint settings", "tui:\n  screen: fullscreen\n", false, false],
 	["legacy scalar", "theme: my-custom-theme\n", false, false],
-	["settings via PI_CONFIG_FILES", "startup:\n  quiet: true\n", true, false],
+	["settings via SCIENT_AGENT_CONFIG_FILES", "startup:\n  quiet: true\n", true, false],
 	["missing overlay", undefined, false, false],
 ])("honors overlay policy before painting: %s", async (_case, yaml, fromEnv, safe) => {
 	using dir = TempDir.createSync("@omp-prepaint-");
 	const overlay = dir.join("overlay.yml");
 	if (yaml !== undefined) await Bun.write(overlay, yaml);
-	const previous = process.env.PI_CONFIG_FILES;
-	restoreEnvValue("PI_CONFIG_FILES", fromEnv ? overlay : undefined);
+	const previous = process.env.SCIENT_AGENT_CONFIG_FILES;
+	restoreEnvValue("SCIENT_AGENT_CONFIG_FILES", fromEnv ? overlay : undefined);
 	try {
 		expect(await overlaysKeepPrepaint(fromEnv ? [] : [overlay])).toBe(safe);
 	} finally {
-		restoreEnvValue("PI_CONFIG_FILES", previous);
+		restoreEnvValue("SCIENT_AGENT_CONFIG_FILES", previous);
 	}
 });

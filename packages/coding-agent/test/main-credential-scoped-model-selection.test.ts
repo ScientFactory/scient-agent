@@ -19,7 +19,7 @@ import { headlessArgs } from "./helpers/Ucodingagen29";
 let root: TempDir;
 let savedAgentDir: string | undefined;
 beforeEach(async () => {
-	savedAgentDir = process.env.PI_CODING_AGENT_DIR;
+	savedAgentDir = process.env.SCIENT_AGENT_DIR;
 	root = await TempDir.create("@omp-14075-agent-dir-");
 	const agentDir = root.join("agent");
 	await fsp.mkdir(agentDir);
@@ -28,8 +28,8 @@ beforeEach(async () => {
 
 afterEach(async () => {
 	clearOmpExtensionCliRoots();
-	if (savedAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
-	else process.env.PI_CODING_AGENT_DIR = savedAgentDir;
+	if (savedAgentDir === undefined) delete process.env.SCIENT_AGENT_DIR;
+	else process.env.SCIENT_AGENT_DIR = savedAgentDir;
 	__resetDirsFromEnvForTests();
 	closeModelCache();
 	await root.remove();

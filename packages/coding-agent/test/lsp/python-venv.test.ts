@@ -17,7 +17,7 @@ beforeEach(async () => {
 	dir = await TempDir.create("@omp-lsp-python-venv-");
 	cwd = await fs.realpath(dir.path());
 	await Bun.write(
-		path.join(cwd, ".omp", "lsp.json"),
+		path.join(cwd, ".scient-agent", "lsp.json"),
 		JSON.stringify({
 			servers: {
 				[SERVER]: {

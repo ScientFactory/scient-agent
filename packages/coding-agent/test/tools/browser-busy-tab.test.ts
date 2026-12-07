@@ -17,7 +17,7 @@ const TERN_TAB = "tern-redirected";
 let daemon: FakeDaemon | undefined;
 
 function sessionOf(owner: string): ToolSession {
-	return toolSession("/tmp/omp-busy-tab", { getEvalKernelOwnerId: () => owner });
+	return toolSession("/tmp/scient-agent-busy-tab", { getEvalKernelOwnerId: () => owner });
 }
 
 /** A live tab with one call of `owner` in flight. */

@@ -46,7 +46,7 @@ import {
 } from "../helpers/tcodingagen21";
 import { installInMemoryRelay, uninstallInMemoryRelay } from "./helpers/in-memory-relay";
 
-// The guest writes its replica under getConfigRootDir(): keep it out of the real ~/.omp.
+// The guest writes its replica under getConfigRootDir(): keep it out of the real ~/.scient-agent.
 const homeDir = TempDir.createSync("@pi-collab-transcript-rewrite-home-");
 const authStorage = createInMemoryAuthStorage();
 let modelRegistry: ModelRegistry;

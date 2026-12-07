@@ -21,18 +21,18 @@ afterEach(async () => {
 	vi.restoreAllMocks();
 });
 
-/** A temp dir holding `.omp/<file>` with `content`. */
+/** A temp dir holding `.scient-agent/<file>` with `content`. */
 async function projectWith(file: string, content: string): Promise<string> {
 	const dir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-main-input-"));
 	cleanupDirs.push(dir);
-	await fs.mkdir(path.join(dir, ".omp"));
-	await fs.writeFile(path.join(dir, ".omp", file), content);
+	await fs.mkdir(path.join(dir, ".scient-agent"));
+	await fs.writeFile(path.join(dir, ".scient-agent", file), content);
 	return dir;
 }
 
 it("discoverTitleSystemPromptFile finds TITLE_SYSTEM.md in the project omp config directory", async () => {
 	const dir = await projectWith("TITLE_SYSTEM.md", "custom title prompt");
-	expect(discoverTitleSystemPromptFile(dir)).toBe(path.join(dir, ".omp", "TITLE_SYSTEM.md"));
+	expect(discoverTitleSystemPromptFile(dir)).toBe(path.join(dir, ".scient-agent", "TITLE_SYSTEM.md"));
 });
 
 it("readPipedInput reads redirected stdin when Bun reports isTTY as undefined", async () => {
@@ -187,7 +187,7 @@ describe("submitInteractiveInput", () => {
 
 	it("routes a resubmitted /skill: prompt through promptCustomMessage instead of raw text (regression for #8137-style loop resubmit)", async () => {
 		const skillDir = await projectWith("recap.md", "---\nname: recap\n---\nSummarize recent changes.\n");
-		const filePath = path.join(skillDir, ".omp", "recap.md");
+		const filePath = path.join(skillDir, ".scient-agent", "recap.md");
 		const skill: Skill = { name: "recap", description: "", filePath, baseDir: skillDir, source: "test" };
 		const { mode, session } = await submit(
 			{ text: "/skill:recap what changed" },

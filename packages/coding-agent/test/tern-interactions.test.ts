@@ -143,7 +143,7 @@ async function withTern(
 				`PATH=${env.PATH}`,
 				`HOME=${home}`,
 				`LANG=${env.LANG}`,
-				`PI_CODING_AGENT_DIR=${agent}`,
+				`SCIENT_AGENT_DIR=${agent}`,
 				"TERM=xterm-256color",
 				"TERM_PROGRAM=tern",
 				"OMP_SKIP_SETUP=1",

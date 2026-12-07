@@ -22,14 +22,14 @@ describe("getInstallId", () => {
 
 	beforeEach(async () => {
 		originalAgentDir = getAgentDir();
-		restoreEnv = saveEnv("PI_CONFIG_DIR");
+		restoreEnv = saveEnv("SCIENT_AGENT_CONFIG_DIR");
 		const slug = `omp-install-id-${Snowflake.next()}`;
 		tempRoot = path.join(os.tmpdir(), slug);
 		await fs.mkdir(tempRoot, { recursive: true });
-		// Point the resolver's config root at the temp dir. Using PI_CONFIG_DIR
+		// Point the resolver's config root at the temp dir. Using SCIENT_AGENT_CONFIG_DIR
 		// keeps the parent equal to os.homedir() but flips the basename, so the
 		// install-id file lands inside our temp tree.
-		process.env.PI_CONFIG_DIR = path.relative(os.homedir(), tempRoot);
+		process.env.SCIENT_AGENT_CONFIG_DIR = path.relative(os.homedir(), tempRoot);
 		setAgentDir(path.join(tempRoot, "agent"));
 		__resetInstallIdCacheForTests();
 	});

@@ -52,9 +52,9 @@ describe.skipIf(process.platform === "win32")("AgentSession leftover background 
 			// binaries) -> tagged leaf the env scan sees but the tagged chain misses.
 			"service-tree.ts":
 				"const env: Record<string, string | undefined> = { ...process.env };\n" +
-				"const sid = env.OMP_BASH_SESSION;\n" +
-				"delete env.OMP_BASH_SESSION;\n" +
-				`Bun.spawn(["sh", "-c", \`OMP_BASH_SESSION='\${sid}' '${process.execPath}' \${import.meta.dir}/sleeper.ts svc-leaf >/dev/null 2>&1\`], { env, stdio: ["ignore", "ignore", "ignore"] });\n` +
+				"const sid = env.SCIENT_AGENT_BASH_SESSION;\n" +
+				"delete env.SCIENT_AGENT_BASH_SESSION;\n" +
+				`Bun.spawn(["sh", "-c", \`SCIENT_AGENT_BASH_SESSION='\${sid}' '${process.execPath}' \${import.meta.dir}/sleeper.ts svc-leaf >/dev/null 2>&1\`], { env, stdio: ["ignore", "ignore", "ignore"] });\n` +
 				"await Bun.sleep(300_000);\n",
 		};
 		for (const [name, body] of Object.entries(scripts)) await Bun.write(path.join(harness.cwd, name), body);

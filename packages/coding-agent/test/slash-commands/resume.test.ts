@@ -9,7 +9,7 @@ import { getConfigRootDir, refreshDirsFromEnv, setAgentDir } from "@oh-my-pi/pi-
 import { tuiSlash } from "../helpers/codingagen-29";
 
 let tempDir: string;
-const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+const originalAgentDir = process.env.SCIENT_AGENT_DIR;
 const storage = new FileSessionStorage();
 const sessionId = (prefix: string) => `${prefix}-02fb-7000-8dac-396e2f84d484`;
 const header = (id: string, cwd: string) =>
@@ -25,7 +25,7 @@ afterEach(async () => {
 		setAgentDir(originalAgentDir);
 	} else {
 		setAgentDir(path.join(getConfigRootDir(), "agent"));
-		delete process.env.PI_CODING_AGENT_DIR;
+		delete process.env.SCIENT_AGENT_DIR;
 	}
 	await fs.rm(tempDir, { recursive: true, force: true });
 });
@@ -145,17 +145,17 @@ describe("/resume slash command", () => {
 
 	it.skipIf(process.platform === "win32")("lists and resumes sessions stored in XDG_DATA_HOME", async () => {
 		const xdgDataDir = path.join(tempDir, "xdg-data");
-		await fs.mkdir(path.join(xdgDataDir, "omp"), { recursive: true });
+		await fs.mkdir(path.join(xdgDataDir, "scient-agent"), { recursive: true });
 		const originalXdgData = process.env.XDG_DATA_HOME;
-		const originalPiCodingAgentDir = process.env.PI_CODING_AGENT_DIR;
-		delete process.env.PI_CODING_AGENT_DIR;
+		const originalPiCodingAgentDir = process.env.SCIENT_AGENT_DIR;
+		delete process.env.SCIENT_AGENT_DIR;
 		process.env.XDG_DATA_HOME = xdgDataDir;
 		refreshDirsFromEnv();
 		try {
 			const [projA, projB] = await mkdirs("projA", "projB");
 			const id = sessionId("019ed999");
 			const sessionPath = await writeSession(id, projA);
-			expect(sessionPath.startsWith(path.join(xdgDataDir, "omp"))).toBe(true);
+			expect(sessionPath.startsWith(path.join(xdgDataDir, "scient-agent"))).toBe(true);
 			expect((await listAllSessions(storage)).some(s => s.id === id)).toBe(true);
 
 			const h = await resume(" 019ed999", projB);
@@ -164,7 +164,7 @@ describe("/resume slash command", () => {
 		} finally {
 			if (originalXdgData !== undefined) process.env.XDG_DATA_HOME = originalXdgData;
 			else delete process.env.XDG_DATA_HOME;
-			if (originalPiCodingAgentDir !== undefined) process.env.PI_CODING_AGENT_DIR = originalPiCodingAgentDir;
+			if (originalPiCodingAgentDir !== undefined) process.env.SCIENT_AGENT_DIR = originalPiCodingAgentDir;
 			refreshDirsFromEnv();
 		}
 	});

@@ -84,7 +84,7 @@ describe.skipIf(process.platform === "win32")("ssh:// edit hooks", () => {
 		await hooks.update(url, bom("three\n").toString(), fresh.checksum);
 		expect(await fs.readFile(file)).toEqual(bom("three\n"));
 		expect((await fs.stat(file)).mode & 0o777).toBe(0o640);
-		expect((await fs.readdir(home)).filter(name => name.includes(".omp-tmp."))).toEqual([]);
+		expect((await fs.readdir(home)).filter(name => name.includes(".scient-agent-tmp."))).toEqual([]);
 	});
 
 	it("reports a missing file as missing, so edit refuses to create it", async () => {

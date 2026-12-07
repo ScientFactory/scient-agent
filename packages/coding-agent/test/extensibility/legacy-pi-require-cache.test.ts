@@ -26,7 +26,7 @@ it("keeps host modules loaded when extension CommonJS clears and restores requir
 		],
 		{
 			cwd: path.resolve(import.meta.dir, "../.."),
-			env: { ...process.env, PI_CODING_AGENT_DIR: path.join(dir, "agent") },
+			env: { ...process.env, SCIENT_AGENT_DIR: path.join(dir, "agent") },
 			stdout: "pipe",
 			stderr: "pipe",
 		},

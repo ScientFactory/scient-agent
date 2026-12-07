@@ -16,7 +16,7 @@ export type ExtensionRootMode = "merge" | "explicit-only";
  * `--extension` roots (always active, user-level); `configured` is the live
  * `extensions:` setting (ambient, only in `merge` mode); `configuredLevel` is
  * its provenance as resolved by `Settings` (the authority, never re-derived
- * from `.omp` on disk); `mode` gates the ambient/installed sources.
+ * from `.scient-agent` on disk); `mode` gates the ambient/installed sources.
  */
 export interface EffectiveExtensionRoots {
 	explicit: readonly string[];
@@ -160,7 +160,7 @@ export interface SourceMeta {
 	 * the extension package directory name, `skillshare` the package name).
 	 * Preferred by `skillNamespace` in `extensibility/skills.ts` over parsing
 	 * the item's path, since installed plugin caches
-	 * (`~/.omp/plugins/cache/plugins/<marketplace>/<plugin>/<version>/skills/...`)
+	 * (`~/.scient-agent/plugins/cache/plugins/<marketplace>/<plugin>/<version>/skills/...`)
 	 * put the version, not the plugin name, in the path segment owning `skills/`.
 	 */
 	pluginName?: string;
