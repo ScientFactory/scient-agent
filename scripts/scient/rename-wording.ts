@@ -438,26 +438,26 @@ const LABELS: Record<string, WordingPair[]> = {
 	"sdk/python/omp-rpc/README.md": [["omp --mode rpc", `${COMMAND} --mode rpc`]],
 };
 
-/** Exact research-audience anchors; the role also accepts the previous generated wording. */
+/** Exact research-audience anchors. */
 const RESEARCH_WORDING = [
 	{
 		file: "packages/coding-agent/src/prompts/system/system-prompt.md",
-		from: [OPENER[0], "You are Scient's trusted coding assistant."],
+		from: OPENER[0],
 		to: OPENER[1],
 	},
 	{
 		file: "packages/coding-agent/src/prompts/system/personalities/default.md",
-		from: [DEFAULT_READER[0]],
+		from: DEFAULT_READER[0],
 		to: DEFAULT_READER[1],
 	},
 	{
 		file: "packages/coding-agent/src/prompts/system/personalities/friendly.md",
-		from: [FRIENDLY_READER[0]],
+		from: FRIENDLY_READER[0],
 		to: FRIENDLY_READER[1],
 	},
 	{
 		file: "packages/coding-agent/src/prompts/system/personalities/pragmatic.md",
-		from: ["- MUST assume reader technical."],
+		from: "- MUST assume reader technical.",
 		to: "- Match the reader's expertise.",
 	},
 ];
@@ -467,17 +467,15 @@ export function researchWording(read: (file: string) => string | undefined): Map
 	const results = new Map<string, string>();
 	for (const { file, from, to } of RESEARCH_WORDING) {
 		const source = read(file);
-		if (source === undefined) throw new Error(`${file} (no such file): ${from.join(" or ")}`);
+		if (source === undefined) throw new Error(`${file} (no such file): ${from}`);
 		const text = rewriteProse(file, source);
-		const count = [...from, to].reduce((total, sentence) => total + text.split(sentence).length - 1, 0);
+		const count = text.split(from).length - 1 + text.split(to).length - 1;
 		if (count !== 1) {
 			throw new Error(
-				`${file}: expected exactly one source or replaced sentence (${count} found): ${from.join(" or ")} => ${to}`,
+				`${file}: expected exactly one source or replaced sentence (${count} found): ${from} => ${to}`,
 			);
 		}
-		let next = text;
-		for (const sentence of from) next = next.replace(sentence, to);
-		results.set(file, next);
+		results.set(file, text.replace(from, to));
 	}
 	return results;
 }

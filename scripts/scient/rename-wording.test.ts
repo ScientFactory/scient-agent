@@ -86,13 +86,4 @@ describe("research-audience wording", () => {
 			}
 		});
 	}
-
-	it("accepts the previously generated role but rejects it alongside another source form", () => {
-		const files = fixture();
-		const file = base + "system-prompt.md";
-		files[file] = "You are Scient's trusted coding assistant.";
-		expect(researchWording(file => files[file]).get(file)).toBe(cases[0][2]);
-		files[file] += "\nYou are omp's trusted coding assistant.";
-		expect(() => researchWording(file => files[file])).toThrow("2 found");
-	});
 });
