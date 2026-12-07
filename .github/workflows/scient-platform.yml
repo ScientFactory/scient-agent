@@ -124,6 +124,8 @@ jobs:
               exit "$failed"
 
          - name: Build the binary
+           env:
+              VERSION: ${{ inputs.version }}
            run: |
               bun --cwd=packages/coding-agent run build
               binary=packages/coding-agent/dist/scient-agent
@@ -134,14 +136,8 @@ jobs:
               info="$("$binary" --runtime-info < /dev/null)"
               build_id="$(bun -e 'console.log(JSON.parse(process.argv[1]).buildId)' "$info")"
               test "$build_id" = "$(git rev-parse --short=12 HEAD)"
-
-         - name: Check the build reports the release version
-           if: env.RELEASE == 'true'
-           env:
-              VERSION: ${{ inputs.version }}
-           run: |
-              version="$("$BINARY" --version < /dev/null)"
-              test "$version" = "scient-agent/$VERSION"
+              # A release build reports the release's version.
+              [ "$RELEASE" != true ] || test "$("$binary" --version < /dev/null)" = "scient-agent/$VERSION"
 
          # On macOS, verify-macos runs full isolation and responsiveness checks
          # on the exact final signed bytes instead of duplicating them unsigned.
@@ -245,6 +241,8 @@ jobs:
               path: release
 
          - name: Check the signature
+           env:
+              VERSION: ${{ inputs.version }}
            run: |
               (cd release && shasum -a 256 -c "scient-agent-${{ inputs.target }}.sha256")
               binary="release/scient-agent-${{ inputs.target }}"
@@ -258,14 +256,8 @@ jobs:
                  exit 1
               fi
               "$binary" --version < /dev/null
-
-         - name: Check the build reports the release version
-           if: env.RELEASE == 'true'
-           env:
-              VERSION: ${{ inputs.version }}
-           run: |
-              version="$("$BINARY" --version < /dev/null)"
-              test "$version" = "scient-agent/$VERSION"
+              # A release build reports the release's version.
+              [ "$RELEASE" != true ] || test "$("$binary" --version < /dev/null)" = "scient-agent/$VERSION"
 
          - name: Check state isolation
            run: bun scripts/scient/isolation-check.ts "$BINARY"
