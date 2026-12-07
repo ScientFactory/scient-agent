@@ -41,6 +41,7 @@ import type { MCPServerConfig } from "../mcp/types";
 import type { AuthStorage } from "../session/auth-storage";
 import { discoverAuthStorage } from "../sdk";
 import { mcpHelp } from "./command-help";
+import { isModelVisibleMcpTool } from "./mcp-app-only-tools";
 import { canSignIn } from "./mcp-sign-in-pickup";
 
 /** How long `list` waits for servers to answer, matching a conversation's startup window. */
@@ -84,12 +85,6 @@ function connectionFailure(config: MCPServerConfig | undefined, failure: string)
 	return "The server could not be connected.";
 }
 
-/** Matches MCPTool.fromTools: tools an MCP App reserves for its own UI never reach the model. */
-function isModelVisibleTool(tool: { _meta?: Record<string, unknown> } | undefined): boolean {
-	const visibility = (tool?._meta?.ui as { visibility?: unknown } | undefined)?.visibility;
-	return !Array.isArray(visibility) || visibility.includes("model");
-}
-
 /** One server's status once the startup window closed, for `list`. */
 export function serverStatusLine(manager: MCPManager, name: string, loaded: MCPLoadResult): McpServerStatusLine {
 	const source = manager.getSource(name);
@@ -101,7 +96,7 @@ export function serverStatusLine(manager: MCPManager, name: string, loaded: MCPL
 		...(source?.pluginName && { pluginId: source.pluginName }),
 	};
 	if (loaded.connectedServers.includes(name)) {
-		const toolCount = manager.getConnection(name)?.tools?.filter(isModelVisibleTool).length ?? 0;
+		const toolCount = manager.getConnection(name)?.tools?.filter(isModelVisibleMcpTool).length ?? 0;
 		return { ...base, status: "connected", ...(toolCount > 0 && { toolCount }) };
 	}
 	const failure = loaded.errors.get(name);

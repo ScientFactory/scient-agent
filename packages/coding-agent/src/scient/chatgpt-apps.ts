@@ -13,6 +13,7 @@ import {
 	getCodexAccountId,
 	OPENAI_HEADERS,
 } from "@oh-my-pi/pi-catalog/wire/codex";
+import { isModelVisibleMcpTool } from "./mcp-app-only-tools";
 
 const PROVIDER = "openai-codex";
 export const CHATGPT_APPS_URL = `${CODEX_BASE_URL}/ps/mcp`;
@@ -107,10 +108,7 @@ function toolOf(
 	const name = text(tool?.name);
 	const appId = text(meta?.connector_id);
 	const inputSchema = record(tool?.inputSchema);
-	if (!name || !appId || !inputSchema) return undefined;
-	// A tool an MCP App keeps for its own UI (`ui.visibility` without "model") is not the model's.
-	const visibility = record(meta?.ui)?.visibility;
-	if (Array.isArray(visibility) && !visibility.includes("model")) return undefined;
+	if (!name || !appId || !inputSchema || !isModelVisibleMcpTool(tool)) return undefined;
 	return {
 		app: {
 			id: appId,

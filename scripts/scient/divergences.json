@@ -497,7 +497,10 @@
 		"SA-MCP-APP-ONLY-TOOLS": {
 			"status": "active",
 			"contract": "MCP tools whose _meta.ui.visibility is set and leaves out \"model\" are kept for an MCP App's own UI, so MCPTool.fromTools does not offer them to the model; the server's raw tool list is unchanged. A general fix to offer upstream.",
-			"owned": ["packages/coding-agent/test/scient/mcp-app-only-tools.test.ts"],
+			"owned": [
+				"packages/coding-agent/src/scient/mcp-app-only-tools.ts",
+				"packages/coding-agent/test/scient/mcp-app-only-tools.test.ts"
+			],
 			"upstream": ["packages/coding-agent/src/mcp/tool-bridge.ts"],
 			"verification": ["bun --cwd=packages/coding-agent test test/scient/mcp-app-only-tools.test.ts"]
 		},
