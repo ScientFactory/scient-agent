@@ -2,12 +2,12 @@
  * Claude Code's own plugin registry (`<claude-config>/plugins/installed_plugins.json`), read
  * into the shared plugin roots when the `claude-plugins` source is opted in.
  */
-import * as fs from "node:fs";
 import * as path from "node:path";
 import { tryParseJson } from "@oh-my-pi/pi-utils";
 import { readFile } from "../capability/fs";
 import type { LoadContext } from "../capability/types";
 import { resolveClaudePaths } from "../config/claude-paths";
+import { realpathIfExists } from "../discovery/contained-path";
 import {
 	type ClaudePluginEntry,
 	type ClaudePluginRoot,
@@ -31,14 +31,6 @@ type PushRegistryRoots = (
 	options: { dedupeInstallPaths: boolean },
 ) => void;
 
-async function canonicalPath(dir: string): Promise<string | null> {
-	try {
-		return await fs.promises.realpath(path.resolve(dir));
-	} catch {
-		return null;
-	}
-}
-
 /** The Claude Code registry and settings files to read, or undefined when the source is not opted in. */
 export async function resolveClaudeRegistry(
 	home: string,
@@ -51,8 +43,8 @@ export async function resolveClaudeRegistry(
 	// A project registry sits at <root>/.scient-agent/plugins/installed_plugins.json.
 	const projectRoot = projectRegistry ? path.dirname(path.dirname(path.dirname(projectRegistry))) : cwd;
 	const [project, canonicalCwd] = await Promise.all([
-		projectRoot ? canonicalPath(projectRoot) : null,
-		cwd ? canonicalPath(cwd) : null,
+		projectRoot ? realpathIfExists(path.resolve(projectRoot)) : null,
+		cwd ? realpathIfExists(path.resolve(cwd)) : null,
 	]);
 	const settingsPaths = [path.join(configDir, "settings.json")];
 	for (const dir of new Set([project, canonicalCwd])) {
@@ -108,7 +100,8 @@ export async function appendClaudeRegistryRoots(
 		if (override === true || (entry.scope !== "local" && entry.scope !== "project")) return true;
 		if (!entry.projectPath || !registry.project) return false;
 		let entryPath = projectPaths.get(entry.projectPath);
-		if (!entryPath) projectPaths.set(entry.projectPath, (entryPath = canonicalPath(entry.projectPath)));
+		if (!entryPath)
+			projectPaths.set(entry.projectPath, (entryPath = realpathIfExists(path.resolve(entry.projectPath))));
 		return (await entryPath) === registry.project;
 	};
 	const plugins: Record<string, ClaudePluginEntry[]> = {};
