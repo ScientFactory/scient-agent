@@ -33,6 +33,7 @@ export default class BrowserRelay extends Command {
 	static examples = [
 		"scient-agent browser-relay install    # install the Scient Agent extension, register it in Chrome and add its native host",
 		"scient-agent browser-relay sync       # sync every registered extension directory",
+		'scient-agent browser-relay chill      # restart Chrome without the "started debugging this browser" infobar',
 	];
 
 	async run(): Promise<void> {

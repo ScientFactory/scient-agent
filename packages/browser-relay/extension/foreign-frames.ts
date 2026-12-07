@@ -6,6 +6,8 @@
  * Chrome checks before running the request, so a refused one is retried once every such frame is pointed at an
  * empty document (`srcdoc` outranks `src`, so a vendor that re-points the same frame later loads nothing) and
  * hidden: an inline menu sits over the controls below its field, and emptied it would cover them as a blank box.
+ * A navigation Chrome had in flight when a frame was emptied can still commit after the blank document, so an emptied
+ * frame is emptied again whenever it loads a document other than its blank one.
  * The relay asks for this only in a tab omp drives, so the user's other tabs keep their menus.
  */
 
@@ -21,10 +23,10 @@ const sweeps = new Map<number, Promise<number>>();
 /** An element the injected sweep walks. */
 interface PageElement {
 	readonly tagName: string;
-	// scient(SA-RELAY-BLANK-FRAME): begin - Observe whether the blank document committed.
-	readonly contentDocument?: { readonly URL: string } | null;
-	// scient(SA-RELAY-BLANK-FRAME): end
+	/** A frame's: null while it shows a document of another origin; the blank document is the parent's. */
+	readonly contentDocument?: unknown;
 	getAttribute(name: string): string | null;
+	addEventListener(type: string, listener: () => void): void;
 	setAttribute(name: string, value: string): void;
 	readonly style: { setProperty(name: string, value: string, priority?: string): void };
 }
@@ -169,10 +171,10 @@ async function neutralizeForeignFrames(tabId: number): Promise<number> {
 				const documentKey: string = "document";
 				const page: PageDocument = Reflect.get(globalThis, documentKey);
 				const dom: PageDom = chrome.dom;
-				// scient(SA-RELAY-BLANK-FRAME): begin - An opaque parent cannot observe its blank child.
-				const origin: unknown = Reflect.get(globalThis, "origin");
-				const readableOrigin = typeof origin === "string" && origin !== "null";
-				// scient(SA-RELAY-BLANK-FRAME): end
+				// A document in a sandbox without `allow-same-origin` (its frame's, or one it inherits) has an opaque
+				// origin, and so does every blank document it gives a child frame.
+				const originKey: string = "origin";
+				const opaquePage = Reflect.get(globalThis, originKey) === "null";
 				const visit = (root: PageRoot) => {
 					// `NodeFilter.SHOW_ELEMENT`; the function is serialized, so it can't close over a module constant.
 					const walker = page.createTreeWalker(root, 1);
@@ -181,26 +183,51 @@ async function neutralizeForeignFrames(tabId: number): Promise<number> {
 						if (tag === "IFRAME" || tag === "FRAME") {
 							const src = element.getAttribute("src") ?? "";
 							if (src.startsWith("chrome-extension://") && !src.startsWith(`chrome-extension://${self}/`)) {
-								// scient(SA-RELAY-BLANK-FRAME): begin - Retry a blank navigation Chrome has not committed.
-								// `srcdoc` outranks `src`; a `<frame>` has no `srcdoc`.
-								const srcdoc = element.getAttribute("srcdoc");
-								const sandbox = element.getAttribute("sandbox");
-								if (tag === "FRAME") {
-									element.setAttribute("src", "about:blank");
-									swept.emptied.push(src);
-								} else if (srcdoc === null) {
-									element.setAttribute("srcdoc", "");
-									swept.emptied.push(src);
-								} else if (
-									srcdoc === "" &&
-									readableOrigin &&
-									(sandbox === null || /(?:^|[\t\n\f\r ])allow-same-origin(?:$|[\t\n\f\r ])/i.test(sandbox)) &&
-									element.contentDocument?.URL !== "about:srcdoc"
+								// `srcdoc` outranks `src`; a `<frame>` has no `srcdoc`. Setting `srcdoc` again would
+								// reload the frame and delay the blank document the retry waits for.
+								const frame = tag === "FRAME";
+								// scient(SA-RELAY-BLANK-FRAME): begin - Retry once a blank navigation Chrome never committed.
+								// A navigation that never commits fires no load for the listener below. Only a readable blank
+								// document shows whether it committed; a different empty value navigates again, without a notice.
+								// The mark lives on the element in this isolated world, so a late commit the listener empties
+								// again does not earn the frame a second retry.
+								const retried = "scientBlankFrameRetried";
+								const frameSandbox = element.getAttribute("sandbox");
+								const blankDocument = element.contentDocument as { readonly URL?: string } | null | undefined;
+								if (
+									!frame &&
+									!opaquePage &&
+									element.getAttribute("srcdoc") === "" &&
+									(frameSandbox === null || /(^|\s)allow-same-origin(\s|$)/i.test(frameSandbox)) &&
+									blankDocument?.URL !== "about:srcdoc" &&
+									!Reflect.get(element, retried)
 								) {
-									// A different empty value retries the navigation once. The retry does not send another notice.
+									Reflect.set(element, retried, true);
 									element.setAttribute("srcdoc", " ");
 								}
 								// scient(SA-RELAY-BLANK-FRAME): end
+								if (frame || element.getAttribute("srcdoc") === null) {
+									const [attribute, blank] = frame ? (["src", "about:blank"] as const) : (["srcdoc", ""] as const);
+									element.setAttribute(attribute, blank);
+									// Chrome may still commit the navigation it had in flight (the other extension's page, or
+									// its error page) after the blank document, and the frame then shows it again with no
+									// refusal left to sweep it. The blank document is the parent's origin, so a load the parent
+									// cannot read is that late commit. Where the blank document is opaque too, no load can be
+									// read: each emptying is owed one load, and a load beyond those is the late commit.
+									const sandbox = element.getAttribute("sandbox");
+									const opaque =
+										opaquePage || (sandbox !== null && !/(^|\s)allow-same-origin(\s|$)/i.test(sandbox));
+									let owed = 1;
+									element.addEventListener("load", () => {
+										if (opaque ? owed > 0 : element.contentDocument !== null) {
+											owed = Math.max(0, owed - 1);
+											return;
+										}
+										owed++;
+										element.setAttribute(attribute, blank);
+									});
+									swept.emptied.push(src);
+								}
 								element.style.setProperty("display", "none", "important");
 								swept.found++;
 							}

@@ -366,7 +366,6 @@
 			"upstream": [
 				"packages/coding-agent/src/modes/settings.ts",
 				"packages/coding-agent/test/bash-failure-result.test.ts",
-				"packages/coding-agent/test/bash-session-state.test.ts",
 				"packages/coding-agent/test/job-widgets/bash-widget.test.ts"
 			],
 			"verification": ["bun --cwd=packages/coding-agent test test/scient/shell-trace.test.ts"]
@@ -670,21 +669,20 @@
 			"status": "active",
 			"contract": "When Chrome still refuses to drive a tab, retry the blank srcdoc navigation once if the replacement document has not committed and the parent can observe a same-origin replacement. Skip the retry for opaque parents and frames sandboxed without allow-same-origin. Preserve nonblank srcdoc and report the iframe once.",
 			"owned": ["packages/coding-agent/test/scient/browser-relay-blank-frame.test.ts"],
-			"upstream": ["packages/browser-relay/extension/foreign-frames.ts"],
+			"upstream": ["packages/browser-relay/CHANGELOG.md", "packages/browser-relay/extension/foreign-frames.ts"],
 			"verification": [
 				"bun --cwd=packages/coding-agent test test/scient/browser-relay-blank-frame.test.ts",
 				"bun --cwd=packages/coding-agent test test/tools/browser-relay-tab-isolation.test.ts"
 			]
 		},
 		"SA-RELAY-SAVE-CARD-TEST": {
-			"status": "active",
+			"status": "upstreamed",
 			"contract": "Backport Oh My Pi 8398711e64 (not in a release yet) to the synthetic relay save-card test: poll the frame list instead of waiting on frame events, because Puppeteer waitForFrame re-checks only on an attach or navigation, and name the frame URLs on timeout. Remove when Oh My Pi ships it. The earlier fixture correction, 78610b4948, is in 19.4.4 already.",
-			"upstream": ["packages/coding-agent/test/tools/browser-relay-tab-isolation.test.ts"],
-			"verification": ["bun --cwd=packages/coding-agent test test/tools/browser-relay-tab-isolation.test.ts"]
+			"disposition": "Oh My Pi v19.4.5 carries 8398711e64, the frame-list polling and timeout URLs this backport carried. Retired with the 19.4.8 alignment."
 		},
 		"SA-CREDENTIAL-VAULT": {
 			"status": "active",
-			"contract": "Each persistent credential database has a separate key in Scient Agent’s OS-vault service, including when one process opens several roots. The vault scope is keyed by the canonical database path. CLI import/export, SQL unlock and rekey, named secrets, and synchronous legacy extension reads use the selected database. The same rooted database opened through a symlink retains its key. Moving that database requires explicit key transfer.",
+			"contract": "Each persistent credential database has a separate key in Scient Agent’s OS-vault service, including when one process opens several roots. The vault scope is keyed by the canonical database path. CLI import/export, SQL unlock and rekey, named secrets, and synchronous legacy extension reads use the selected database. The same rooted database opened through a symlink retains its key. Moving that database requires explicit key transfer. A database's first key is created under a file lock beside the canonical database, which every process opening it shares whatever its root, and no vault call waits while the database's write lock is held.",
 			"owned": [
 				"packages/ai/src/scient/credential-vault-scope.ts",
 				"packages/ai/test/scient/credential-vault-scope.test.ts"
@@ -702,14 +700,9 @@
 			]
 		},
 		"SA-NATIVE-CACHE-RECLAIM": {
-			"status": "active",
-			"contract": "On Linux, a process whose memory map the agent cannot read never counts as holding a native addon cache, whoever owns it, so idle caches are reclaimed on hosts running systemd --user (desktops, WSL, GitHub-hosted runners). Backported from Oh My Pi 843f973b6d for 19.4.4. Remove when Oh My Pi ships it.",
-			"upstream": [
-				"packages/natives/native/loader-state.js"
-			],
-			"verification": [
-				"bun --cwd=packages/natives test test/windows-staging.test.ts test/embed-native.test.ts test/scient/build-cache.test.ts"
-			]
+			"status": "upstreamed",
+			"contract": "On Linux, a process whose memory map the agent cannot read never counts as holding a native addon cache, whoever owns it, so idle caches are reclaimed on hosts running systemd --user (desktops, WSL, GitHub-hosted runners). Backported from Oh My Pi 843f973b6d for 19.4.4.",
+			"disposition": "Oh My Pi v19.4.5 carries 843f973b6d: an unreadable memory map no longer counts as holding a cache. Retired with the 19.4.8 alignment."
 		}
 	}
 }
