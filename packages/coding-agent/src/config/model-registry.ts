@@ -35,6 +35,7 @@ import {
 	hasRuntimeProviderRules,
 	setRuntimeProviderRule,
 } from "@oh-my-pi/pi-catalog/compat/cascade";
+import { setFallbackProviderImageBudget } from "@oh-my-pi/snapcompact";
 import { collapseBuiltVariants, reviewedCollapseTable } from "@oh-my-pi/pi-catalog/compat/collapse";
 import { readEndpointTypeDetection, writeEndpointTypeDetection } from "@oh-my-pi/pi-catalog/compat/endpoint-detection";
 import {
@@ -100,7 +101,7 @@ import { END_SLICE, runSlicedWork } from "../utils/sliced-work";
 import type { SearchParams } from "../web/search/providers/base";
 import type { SearchResponse } from "../web/search/types";
 import { type ApiKeyResolverModel, type ApiKeyResolverOptions, createApiKeyResolver } from "./api-key-resolver";
-import type { ConfigError, ConfigFile, LoadResult } from "./config-file";
+import { ConfigError, type ConfigFile, type LoadResult } from "./config-file";
 import {
 	buildCustomModelOverlay,
 	type CustomModelDefinitionLike,
@@ -178,6 +179,8 @@ import {
 	getUnknownCompatKeys,
 	ModelsConfigFile,
 	type ProviderValidationModel,
+	SKIPPED_MODELS_CONFIG_ENTRIES_STAGE,
+	skippedModelsConfigEntries,
 	validateProviderConfiguration,
 } from "./models-config";
 import { probeEndpointType } from "./endpoint-type-probe";
@@ -2620,7 +2623,11 @@ export class ModelRegistry {
 				startup.observed.set(providerId, `${cacheProviderId}:${member}:${hasKey}`);
 			}
 			const sharedCatalogProvider = MODELS_DEV_CATALOG_PROVIDER_ID_LOOKUP[providerId] === true;
-			const additiveSharedCatalogProvider = ADDITIVE_MODELS_DEV_CATALOG_PROVIDER_ID_LOOKUP[providerId] === true;
+			// A pi-native provider's cache holds its gateway's authoritative roster
+			// (`piNativeModelManagerOptions`), never an additive models.dev layer.
+			const piNativeGateway = this.#piNativeGateway(providerId) !== undefined;
+			const additiveSharedCatalogProvider =
+				!piNativeGateway && ADDITIVE_MODELS_DEV_CATALOG_PROVIDER_ID_LOOKUP[providerId] === true;
 			// An enabled, authenticated special provider runs its own discovery after startup.
 			const specialDiscovery =
 				SPECIAL_MODEL_MANAGER_PROVIDER_ID_LOOKUP[providerId] === true &&
@@ -2658,15 +2665,16 @@ export class ModelRegistry {
 			const unrestorableHeaderIds = new Set(cache.unrestorableHeaderModelIds);
 			const bundledModels =
 				omittedHeaderIds.size > 0 || sharedCatalogProvider ? getBundledModelSlice(providerId) : undefined;
-			// Every shared-catalog manager layers the catalog additively
-			// (`#collectBuiltInModelManagerOptions`), authoritative or not.
-			// Only compute the bundled fingerprint for shared-catalog providers (not
-			// header-only restoration, which never reads it).
+			// Mirror the writer's cache policy: a direct shared-catalog manager
+			// layers the catalog additively (`#collectBuiltInModelManagerOptions`),
+			// authoritative or not; a pi-native gateway manager is authoritative
+			// without a models.dev layer. Only compute the bundled fingerprint for
+			// shared-catalog providers (not header-only restoration, which never reads it).
 			const bundledFingerprint =
 				sharedCatalogProvider && bundledModels
 					? fingerprintStaticModels(bundledModels, {
 							authoritative: !additiveSharedCatalogProvider,
-							additive: true,
+							additive: !piNativeGateway,
 						})
 					: undefined;
 			// A matching cache may contain provider-endpoint overrides. Strip
@@ -3033,6 +3041,7 @@ export class ModelRegistry {
 			};
 		} else if (status === "not-found") {
 			setConfiguredProviderIcons(this.#modelsConfigFile.path(), {});
+			setFallbackProviderImageBudget(undefined);
 			return {
 				models: [],
 				overrides: new Map(),
@@ -3057,6 +3066,7 @@ export class ModelRegistry {
 		const keylessProviders = new Set<string>();
 		const discoverableProviders: DiscoveryProviderConfig[] = [];
 		setConfiguredProviderIcons(this.#modelsConfigFile.path(), value.providerIcons ?? {});
+		setFallbackProviderImageBudget(value.fallbackImageCountBudget);
 		const providerEntries = Object.entries(value.providers ?? {});
 		const configuredProviders = new Set(Object.keys(value.providers ?? {}));
 		for (const [providerName, providerConfig] of providerEntries) {
@@ -3171,6 +3181,15 @@ export class ModelRegistry {
 			if (commandConfigs.size > 0) this.#commandConfigsByProvider.set(providerName, commandConfigs);
 		}
 
+		// Skipped entries stay an error, so it reaches the user where a rejected file's does;
+		// the entries that passed still load.
+		const skipped = skippedModelsConfigEntries(value);
+		let skippedError: ConfigError | undefined;
+		if (skipped.length > 0) {
+			const err = new Error(skipped.join("\n"));
+			const stage = SKIPPED_MODELS_CONFIG_ENTRIES_STAGE;
+			skippedError = new ConfigError(this.#modelsConfigFile.id, undefined, { err, stage });
+		}
 		return {
 			models: this.#parseModels(value),
 			overrides,
@@ -3178,6 +3197,7 @@ export class ModelRegistry {
 			keylessProviders,
 			discoverableProviders,
 			configuredProviders,
+			error: skippedError,
 			found: true,
 		};
 	}

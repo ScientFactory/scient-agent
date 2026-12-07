@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { TempDir } from "@oh-my-pi/pi-utils";
 import * as vault from "../../src/auth/credential-cipher";
 import { SqliteAuthCredentialStore } from "../../src/auth/sqlite-credential-store";
-import { credentialVaultEntry } from "../../src/scient/credential-vault-scope";
+import { credentialVaultEntry, credentialVaultLockPath } from "../../src/scient/credential-vault-scope";
 
 test("keeps credential keys separate through simultaneous opens and a one-profile key change", async () => {
 	await using temp = await TempDir.create("@scient-vault-");
@@ -17,6 +17,11 @@ test("keeps credential keys separate through simultaneous opens and a one-profil
 		if (options?.create && !keys.has(id)) keys.set(id, crypto.getRandomValues(new Uint8Array(32)));
 		const key = keys.get(id);
 		return key && new vault.CredentialCipher(key);
+	});
+	const current = vi.spyOn(vault, "readCredentialMasterKey").mockImplementation(async database => {
+		const id = credentialVaultEntry(database)?.name;
+		const key = id ? keys.get(id) : undefined;
+		return key ? Buffer.from(key).toString("base64") : null;
 	});
 	const write = vi.spyOn(vault, "storeCredentialMasterKey").mockImplementation(async (database, key) => {
 		const id = credentialVaultEntry(database)?.name;
@@ -53,6 +58,7 @@ test("keeps credential keys separate through simultaneous opens and a one-profil
 	} finally {
 		for (const store of stores) store.close();
 		read.mockRestore();
+		current.mockRestore();
 		write.mockRestore();
 	}
 });
@@ -67,7 +73,11 @@ test("a path through a linked profile resolves to the same vault scope", async (
 	const linked = path.join(alias, "agent.db");
 	expect(credentialVaultEntry(direct)).toBeDefined();
 	expect(credentialVaultEntry(linked)).toEqual(credentialVaultEntry(direct));
+	expect(credentialVaultLockPath(linked)).toBe(credentialVaultLockPath(direct));
 	await Bun.write(direct, "");
 	expect(credentialVaultEntry(linked)).toEqual(credentialVaultEntry(direct));
+	// Processes with different roots still meet at the database's own lock.
+	expect(credentialVaultLockPath(linked)).toBe(credentialVaultLockPath(direct));
+	expect(path.dirname(credentialVaultLockPath(linked))).toBe(await fs.realpath(profile));
 	expect(credentialVaultEntry(":memory:")).toBeUndefined();
 });

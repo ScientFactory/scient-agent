@@ -51,18 +51,8 @@ async function resolveCipher(db: Database, explicit?: CredentialCipher): Promise
 	// scient(SA-CREDENTIAL-VAULT): begin - Named secrets share the master key of the database that holds them.
 	const encrypt = hasSealed || (await credentialVaultAvailable(db.filename));
 	if (!encrypt) return undefined;
-	let cipher = await loadCredentialCipher(db.filename);
-	if (!cipher) {
-		// Mirror SqliteAuthCredentialStore.unlock: hold the DB write lock while creating the OS vault key.
-		db.run("BEGIN IMMEDIATE");
-		try {
-			cipher = await loadCredentialCipher(db.filename, { create: true });
-		} finally {
-			db.run("COMMIT");
-		}
-	}
+	return loadCredentialCipher(db.filename, { create: true });
 	// scient(SA-CREDENTIAL-VAULT): end
-	return cipher;
 }
 
 /**

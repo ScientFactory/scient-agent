@@ -677,26 +677,24 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("relay tab ownership", () => {
 				);
 				// A blocked decoy can finish on Chrome's internal error document, which still refuses debugging.
 				// Check the submitted document from the fixture before navigating away, not by retrying a refused read.
-				// scient(SA-RELAY-SAVE-CARD-TEST): begin - Observe actual frame state after the sweep.
-				// Poll the settled frame state and report the observed URLs on timeout.
-				const framesDeadline = performance.now() + 10_000;
-				while (true) {
-					const frameUrls = page
+				// Poll: puppeteer's waitForFrame re-checks only on a frame attach or navigation, and the last frame to
+				// settle may bring neither.
+				const frameUrls = () =>
+					page
 						.mainFrame()
 						.childFrames()
 						.map(frame => frame.url());
-					if (
-						frameUrls.length === 4 &&
-						frameUrls.every(url => url === "about:srcdoc" || url === "chrome-error://chromewebdata/")
-					) {
-						break;
-					}
-					if (performance.now() >= framesDeadline) {
-						throw new Error(`Expected four cleared or blocked child frames, got ${JSON.stringify(frameUrls)}`);
-					}
+				const settledBy = Date.now() + 10_000;
+				while (
+					!(
+						frameUrls().length === 4 &&
+						frameUrls().every(url => url === "about:srcdoc" || url === "chrome-error://chromewebdata/")
+					)
+				) {
+					if (Date.now() > settledBy)
+						throw new Error(`the page's frames never settled: ${JSON.stringify(frameUrls())}`);
 					await Bun.sleep(50);
 				}
-				// scient(SA-RELAY-SAVE-CARD-TEST): end
 				expect(await page.title()).toBe("Signed in");
 				expect(page.frames().filter(frame => frame.url().startsWith("chrome-extension://"))).toEqual([]);
 				await page.goto(`${fixture.origin}/second`);
@@ -846,12 +844,28 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("relay tab ownership", () => {
 
 	it("saves a PDF a link opens in the tab as the tab's download", async () => {
 		await withRelay(async ({ fixture, open }) => {
-			const { name } = await open("pdf", { url: "/download" });
+			const { name, tab } = await open("pdf", { url: "/download" });
+			const pdfUrl = `${fixture.origin}/statement.pdf`;
 			// Chrome detaches omp as the tab opens its PDF viewer, which may fail this call.
 			const clicked = await run(name, "await tab.click('#pdf');", 20_000).then(shown, (error: unknown) =>
 				String(error),
 			);
-			expect(clicked).toContain(`${fixture.origin}/statement.pdf`);
+			expect(clicked).toContain(pdfUrl);
+			// The call can end on the PDF's response, before the viewer commits; leaving then would cancel it, and the
+			// tab would never have shown the PDF.
+			await fixture.inExtension(`(() => {
+	const { promise, resolve } = Promise.withResolvers();
+	const tabId = ${chromeTabId(tab.targetId)};
+	const settle = tab => {
+		if (tab.url !== ${JSON.stringify(pdfUrl)}) return;
+		chrome.tabs.onUpdated.removeListener(updated);
+		resolve(true);
+	};
+	const updated = (id, _change, tab) => id === tabId && settle(tab);
+	chrome.tabs.onUpdated.addListener(updated);
+	chrome.tabs.get(tabId).then(settle);
+	return promise;
+})()`);
 			await run(name, `await tab.goto(${JSON.stringify(`${fixture.origin}/download`)});`, 20_000);
 			const result = await run(name, "return await tab.waitForDownload({ timeout: 10000 });", 20_000);
 			const saved = result.returnValue as BrowserDownload;

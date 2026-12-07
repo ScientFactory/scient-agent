@@ -7,7 +7,7 @@
  */
 
 import { type } from "@oh-my-pi/omptype";
-import { isRecord, readSseEvents } from "@oh-my-pi/pi-utils";
+import { isRecord, logger, readSseEvents, VERSION } from "@oh-my-pi/pi-utils";
 import type { AuthCredential, DisabledCredentialSummary, OAuthRefreshReason } from "../auth-storage";
 import { AuthBrokerError, AuthBrokerStreamUnsupportedError } from "../error";
 // scient(SA-AUTH-BROKER-UNIX): begin - select the private transport for all broker requests.
@@ -35,7 +35,12 @@ import type {
 	UsageResponse,
 	UsageStaleResponse,
 } from "./types";
-import { AUTH_BROKER_CAPABILITIES_HEADER, AUTH_BROKER_CAPABILITY_CODEX_METER_BLOCK_SCOPES } from "./types";
+import {
+	AUTH_BROKER_CAPABILITIES_HEADER,
+	AUTH_BROKER_CAPABILITY_CODEX_METER_BLOCK_SCOPES,
+	AUTH_BROKER_CLIENT_VERSION_HEADER,
+	AUTH_BROKER_VERSION_HEADER,
+} from "./types";
 import { parseGenerationTag } from "./protocol";
 import {
 	clientUsageReportResponseSchema,
@@ -142,6 +147,8 @@ export class AuthBrokerClient {
 	 * after that connects anew (fresh DNS) and that connection is pooled until the next error.
 	 */
 	#dropConnection = false;
+	/** Last broker version seen in a response header; a change to a version unlike ours warns once. */
+	#brokerVersion: string | undefined;
 
 	constructor(opts: AuthBrokerClientOptions) {
 		// scient(SA-AUTH-BROKER-UNIX): begin - Unix requests never fall back to TCP.
@@ -213,6 +220,7 @@ export class AuthBrokerClient {
 	async *openSnapshotStream(opts: { signal?: AbortSignal } = {}): AsyncGenerator<SnapshotStreamEvent> {
 		const url = `${this.#baseUrl}/v1/snapshot/stream`;
 		const headers: Record<string, string> = {
+			[AUTH_BROKER_CLIENT_VERSION_HEADER]: VERSION,
 			Accept: "text/event-stream",
 			Authorization: `Bearer ${this.#token}`,
 			[AUTH_BROKER_CAPABILITIES_HEADER]: AUTH_BROKER_CAPABILITY_CODEX_METER_BLOCK_SCOPES,
@@ -255,6 +263,7 @@ export class AuthBrokerClient {
 				body: contentType ?? "",
 			});
 		}
+		this.#noteBrokerVersion(response.headers);
 
 		let sawFirstEvent = false;
 		for await (const sse of readSseEvents(response.body, opts.signal)) {
@@ -327,12 +336,22 @@ export class AuthBrokerClient {
 		return this.#request<UsageHistoryResponse>("GET", path, { schema: "usageHistoryResponseSchema", signal });
 	}
 
-	/** Report this client's batched observed request usage for per-install burn tracking. */
-	reportClientUsage(report: ClientUsageReportRequest, signal?: AbortSignal): Promise<ClientUsageReportResponse> {
+	/**
+	 * Report batched observed request usage for per-install burn tracking. A
+	 * `relayed` report (the auth-gateway's, for its callers) carries no
+	 * `x-omp-version`: that header names this process, and the broker records it
+	 * on the report's `clients` row.
+	 */
+	reportClientUsage(
+		report: ClientUsageReportRequest,
+		signal?: AbortSignal,
+		opts: { relayed?: boolean } = {},
+	): Promise<ClientUsageReportResponse> {
 		return this.#request<ClientUsageReportResponse>("POST", "/v1/usage/observed", {
 			body: report,
 			schema: "clientUsageReportResponseSchema",
 			signal,
+			relayed: opts.relayed,
 		});
 	}
 
@@ -482,6 +501,7 @@ export class AuthBrokerClient {
 			auth?: boolean;
 			body?: unknown;
 			signal?: AbortSignal;
+			relayed?: boolean;
 			timeoutMs?: number;
 		},
 	): Promise<t> {
@@ -524,6 +544,8 @@ export class AuthBrokerClient {
 			auth?: boolean;
 			body?: unknown;
 			signal?: AbortSignal;
+			/** Sent for another client: omit this process's version header. */
+			relayed?: boolean;
 			headers?: Record<string, string>;
 			timeoutMs?: number;
 		},
@@ -531,6 +553,7 @@ export class AuthBrokerClient {
 		const auth = opts.auth ?? true;
 		const url = `${this.#baseUrl}${path}`;
 		const headers: Record<string, string> = { Accept: "application/json", ...opts.headers };
+		if (!opts.relayed) headers[AUTH_BROKER_CLIENT_VERSION_HEADER] = VERSION;
 		if (auth) headers.Authorization = `Bearer ${this.#token}`;
 		let payload: string | undefined;
 		if (opts.body !== undefined) {
@@ -555,6 +578,7 @@ export class AuthBrokerClient {
 					body: payload,
 					signal,
 				});
+				this.#noteBrokerVersion(response.headers);
 				if (!response.ok && response.status !== 304) {
 					this.#dropConnection = true;
 					let text = "";
@@ -588,6 +612,18 @@ export class AuthBrokerClient {
 		}
 		throw new AuthBrokerError(`Auth broker request failed after ${this.#maxRetries + 1} attempt(s)`, {
 			cause: lastError,
+		});
+	}
+
+	#noteBrokerVersion(headers: Headers): void {
+		const brokerVersion = headers.get(AUTH_BROKER_VERSION_HEADER);
+		if (!brokerVersion || brokerVersion === this.#brokerVersion) return;
+		this.#brokerVersion = brokerVersion;
+		if (brokerVersion === VERSION) return;
+		logger.warn("auth-broker runs a different Scient Agent version than this client", {
+			url: this.#baseUrl,
+			brokerVersion,
+			clientVersion: VERSION,
 		});
 	}
 }

@@ -515,6 +515,8 @@ export interface SessionState {
 	steeringMode?: QueueMode;
 	followUpMode?: QueueMode;
 	interruptMode?: InterruptMode;
+	/** Texts that, submitted alone, are Scient Agent's continue shortcut: clients send `resume` instead of a prompt. Absent from hosts that predate it, where they are `.` and `c`. */
+	continueShortcuts?: string[];
 	sessionFile?: string;
 	sessionName?: string;
 	autoCompactionEnabled?: boolean;

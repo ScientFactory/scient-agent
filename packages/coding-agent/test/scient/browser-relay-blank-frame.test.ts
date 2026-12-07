@@ -11,6 +11,7 @@ function frame(srcdoc: string | null, documentUrl?: string, sandbox?: string) {
 		tagName: "IFRAME",
 		writes: [] as string[],
 		style: { setProperty() {} },
+		addEventListener() {},
 		get contentDocument() {
 			return documentUrl ? { URL: documentUrl } : null;
 		},
@@ -74,13 +75,13 @@ test("retries an uncommitted save-card navigation once and reports it once", asy
 			notices += frames.length;
 		});
 		await pastForeignFrames(1, async () => {
-			// Force another refusal after the retry so a permanently unreadable frame cannot reload indefinitely.
-			if (++attempts < 4 || saveCard.getAttribute("srcdoc") !== " ") {
-				throw new Error("Cannot access a chrome-extension:// URL of different extension");
-			}
+			// After the retry, a late commit that upstream's load listener empties again earns no second retry,
+			// and further refusals cannot reload a permanently unreadable frame indefinitely.
+			if (++attempts === 3) saveCard.setAttribute("srcdoc", "");
+			if (attempts < 5) throw new Error("Cannot access a chrome-extension:// URL of different extension");
 		});
 
-		expect(saveCard.writes).toEqual(["", " "]);
+		expect(saveCard.writes).toEqual(["", " ", ""]);
 		expect(saveCard.getAttribute("src")).toBe(CARD_URL);
 		expect([settled, sandboxed, inheritedSandbox, authored].map(owner => owner.writes)).toEqual([[], [], [], []]);
 		expect(authored.getAttribute("srcdoc")).toBe("<p>Keep this page content</p>");
