@@ -326,6 +326,21 @@ function cutLine(line: string): string {
 	return extra > 0 ? `${line.slice(0, MAX_LOG_LINE)}... (${extra} more characters)` : line;
 }
 
+/** Runs `argv`, writing its stdout to the job log as it comes; returns that output in full and the exit code. */
+async function runLogged(argv: string[], cwd: string, env?: Record<string, string | undefined>) {
+	const child = Bun.spawn(argv, { cwd, env, stdout: "pipe", stderr: "inherit" });
+	let output = "";
+	const decoder = new TextDecoder();
+	const log = new JobLog(text => process.stdout.write(text));
+	for await (const bytes of child.stdout) {
+		const text = decoder.decode(bytes, { stream: true });
+		output += text;
+		log.push(text);
+	}
+	log.end();
+	return { output, exitCode: await child.exited };
+}
+
 /** The environment `ci-test-ts.ts` gives its test children (its `buildChildEnv`): hermetic, with credentials removed. */
 const CREDENTIAL_VARIABLE =
 	/^(AWS_|GOOGLE_CLOUD_)|_(API_KEY|OAUTH_TOKEN)$|BEARER_TOKEN|^(GITHUB_TOKEN|GH_TOKEN|COPILOT_GITHUB_TOKEN|GOOGLE_APPLICATION_CREDENTIALS)$/;
@@ -357,17 +372,8 @@ async function retryFailedFiles(output: string, repoRoot: string, mode: string):
 	for (const retry of plan.retries) {
 		const argv = retry.argv;
 		console.log(`\n==> Retrying ${retry.label}\n$ ${argv.join(" ")}`);
-		const child = Bun.spawn(argv, {
-			cwd: path.join(repoRoot, retry.cwd),
-			env: testEnv(),
-			stdout: "pipe",
-			stderr: "inherit",
-		});
-		const decoder = new TextDecoder();
-		const log = new JobLog(text => process.stdout.write(text));
-		for await (const bytes of child.stdout) log.push(decoder.decode(bytes, { stream: true }));
-		log.end();
-		if ((await child.exited) !== 0) {
+		const { exitCode } = await runLogged(argv, path.join(repoRoot, retry.cwd), testEnv());
+		if (exitCode !== 0) {
 			console.log(`::error::${retry.label} failed again on retry.`);
 			return 1;
 		}
@@ -401,17 +407,7 @@ if (import.meta.main) {
 	// Without a waiver any failure fails the run, so upstream's quiet mode is enough.
 	const strict = !hasActiveWaivers(known, quarantine);
 	const runner = ["bun", "scripts/ci-test-ts.ts", mode, ...(strict ? [] : ["--full"])];
-	const child = Bun.spawn(runner, { cwd: repoRoot, stdout: "pipe", stderr: "inherit" });
-	let output = "";
-	const decoder = new TextDecoder();
-	const log = new JobLog(text => process.stdout.write(text));
-	for await (const bytes of child.stdout) {
-		const text = decoder.decode(bytes, { stream: true });
-		output += text;
-		log.push(text);
-	}
-	log.end();
-	const exitCode = await child.exited;
+	const { output, exitCode } = await runLogged(runner, repoRoot);
 	// The exit code is set, not passed to process.exit(), which would cut off output still on its way to a pipe.
 	if (strict) {
 		process.exitCode = exitCode === 0 ? 0 : await retryFailedFiles(output, repoRoot, mode);
