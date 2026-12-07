@@ -29,14 +29,6 @@ export function confirmedPromptCache(session: PromptCacheSession, nowMs = Date.n
 	return { tier: status.tier, touchedAt: status.touchedAt, ttlMs: status.ttlMs };
 }
 
-export type PromptCacheMessageEnd = Extract<AgentSessionEvent, { type: "message_end" }> & {
-	promptCache: RpcPromptCacheEntry;
-};
-
-export type PromptCacheWarmingStopped = Extract<AgentSessionEvent, { type: "cache_warming_stopped" }> & {
-	promptCache: RpcPromptCacheEntry;
-};
-
 /**
  * `event`, with the confirmed entry on an assistant reply's `message_end` and on `cache_warming_stopped`:
  * a host compacts an idle conversation at that stop, while nothing keeps the entry warm any longer.
@@ -44,7 +36,7 @@ export type PromptCacheWarmingStopped = Extract<AgentSessionEvent, { type: "cach
 export function withPromptCache(
 	event: AgentSessionEvent,
 	session: PromptCacheSession,
-): AgentSessionEvent | PromptCacheMessageEnd | PromptCacheWarmingStopped {
+): AgentSessionEvent & { promptCache?: RpcPromptCacheEntry } {
 	const carries =
 		(event.type === "message_end" && event.message.role === "assistant") || event.type === "cache_warming_stopped";
 	if (!carries) return event;
