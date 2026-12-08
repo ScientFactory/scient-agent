@@ -13,7 +13,13 @@ import * as dotenvPin from "@oh-my-pi/pi-utils/dotenv-pin";
 import { restoreEnvValue } from "../helpers/settings-test-state";
 import "@oh-my-pi/pi-coding-agent/discovery";
 
-const ENV_KEYS = ["SCIENT_AGENT_ENABLE_SOURCES", "CODEX_HOME", "CODEX_PLUGIN_TEST_TOKEN", "CODEX_PLUGIN_TEST_PAT"];
+const ENV_KEYS = [
+	"SCIENT_AGENT_ENABLE_SOURCES",
+	"SCIENT_AGENT_CODEX_REMOTE_PLUGINS",
+	"CODEX_HOME",
+	"CODEX_PLUGIN_TEST_TOKEN",
+	"CODEX_PLUGIN_TEST_PAT",
+];
 
 async function writeSkill(root: string, relDir: string, name: string): Promise<string> {
 	const skillPath = path.join(root, relDir, "SKILL.md");
@@ -345,5 +351,47 @@ describe("installed Codex plugins", () => {
 		await readCachedFile(researchSkill);
 		expect(await skills()).toEqual([]);
 		expect((await loadMcp()).items).toEqual([]);
+	});
+
+	it("loads the online-catalog plugins a host lists, which config.toml does not hold", async () => {
+		restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", "codex-plugins");
+		// Codex unpacks a catalog install into its cache without a config.toml entry.
+		const captureRoot = path.join(codexHome, "plugins", "cache", "openai-curated-remote", "capture", "0.2.2");
+		await Bun.write(path.join(captureRoot, ".codex-plugin", "plugin.json"), JSON.stringify({ name: "capture" }));
+		await writeSkill(captureRoot, "skills/capture-screenshot", "capture-screenshot");
+		const bundledRoot = path.join(codexHome, "plugins", "cache", "openai-bundled", "chrome", "1.0.0");
+		await Bun.write(path.join(bundledRoot, ".codex-plugin", "plugin.json"), JSON.stringify({ name: "chrome" }));
+		await writeSkill(bundledRoot, "skills/tabs", "chrome-tabs");
+		clearFsCache();
+		const names = async () => (await skills()).map(s => s.name).sort();
+
+		expect(await names()).toEqual(["lit-review"]);
+
+		// A host-only plugin stays out, and an id listed twice loads once.
+		restoreEnvValue(
+			"SCIENT_AGENT_CODEX_REMOTE_PLUGINS",
+			JSON.stringify(["capture@openai-curated-remote", "capture@openai-curated-remote", "chrome@openai-bundled"]),
+		);
+		expect(await names()).toEqual(["capture-screenshot", "lit-review"]);
+
+		// config.toml decides an id it lists, here turning it off.
+		await Bun.write(
+			path.join(codexHome, "config.toml"),
+			`${await Bun.file(path.join(codexHome, "config.toml")).text()}\n[plugins."capture@openai-curated-remote"]\nenabled = false\n`,
+		);
+		clearFsCache();
+		expect(await names()).toEqual(["lit-review"]);
+	});
+
+	it("ignores a host list that is not a JSON list of plugin ids", async () => {
+		restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", "codex-plugins");
+		restoreEnvValue("SCIENT_AGENT_CODEX_REMOTE_PLUGINS", "capture@openai-curated-remote");
+		const result = await loadCapability<Skill>("skills", { cwd });
+		expect(result.items.filter(item => item._source.provider === "codex-plugins").map(s => s.name)).toEqual([
+			"lit-review",
+		]);
+		expect(result.warnings).toContain(
+			"[Codex Plugins] [codex-plugins] Ignoring SCIENT_AGENT_CODEX_REMOTE_PLUGINS: it is not a JSON list of plugin ids",
+		);
 	});
 });

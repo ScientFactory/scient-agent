@@ -1,6 +1,6 @@
 /**
- * Discovery provider for installed, enabled Codex plugins (`$CODEX_HOME/config.toml` and
- * `$CODEX_HOME/plugins/cache/<marketplace>/<name>/<version>`).
+ * Discovery provider for installed, enabled Codex plugins (`$CODEX_HOME/config.toml`, the plugins a
+ * host lists from Codex's online catalogs, and `$CODEX_HOME/plugins/cache/<marketplace>/<name>/<version>`).
  *
  * Opt-in user source `codex-plugins` (`enabledProviders` or `SCIENT_AGENT_ENABLE_SOURCES`).
  * Maps what Codex runs onto Oh My Pi's standard skill and MCP server models, skipping only
@@ -43,6 +43,14 @@ const HOST_PLUGINS = new Set([
 	"computer-use@openai-bundled",
 	"unified-computer-use@openai-bundled",
 ]);
+
+/**
+ * Plugins Codex installed from OpenAI's online catalogs. Codex keeps them with the ChatGPT account,
+ * not in `config.toml`, so a host that reads Codex's own listing names the ones installed and turned
+ * on, as a JSON array of `<name>@<marketplace>` ids. They load from the plugin cache like the plugins
+ * `config.toml` lists; an id `config.toml` also lists follows `config.toml`.
+ */
+const HOST_LISTED_PLUGINS_ENV = "SCIENT_AGENT_CODEX_REMOTE_PLUGINS";
 
 /** OpenAI's launcher for its signed Computer Use client, which serves only Codex. */
 const HOST_LAUNCHER = "computer-use-client-launcher";
@@ -293,6 +301,21 @@ const launchDotenvNames: ReadonlySet<string> = (() => {
 	return new Set(Object.keys(process.env).filter(name => !Object.hasOwn(kept, name)));
 })();
 
+/** The ids in {@link HOST_LISTED_PLUGINS_ENV}, each once; a value that is not a JSON list of strings lists none. */
+function hostListedPlugins(env: Record<string, string>, warnings: string[]): string[] {
+	const raw = envValue(env, HOST_LISTED_PLUGINS_ENV);
+	if (!raw) return [];
+	let parsed: unknown = null;
+	try {
+		parsed = JSON.parse(raw);
+	} catch {}
+	if (!isStringList(parsed)) {
+		warnings.push(`[codex-plugins] Ignoring ${HOST_LISTED_PLUGINS_ENV}: it is not a JSON list of plugin ids`);
+		return [];
+	}
+	return [...new Set(parsed)];
+}
+
 async function discoverCodexPlugins(ctx: LoadContext): Promise<PluginList> {
 	const warnings: string[] = [];
 	const env = codexEnv();
@@ -317,14 +340,20 @@ async function discoverCodexPlugins(ctx: LoadContext): Promise<PluginList> {
 	const table = isRecord(merged.plugins) ? merged.plugins : {};
 	const defaults = isRecord(table._default) ? table._default : {};
 	const enabledByDefault = defaults.enabled !== false;
+	const configured = Object.entries(table).flatMap(([id, config]): [string, Record<string, unknown>][] => {
+		if (id === "_default" || !isRecord(config)) return [];
+		const enabled = typeof config.enabled === "boolean" ? config.enabled : enabledByDefault;
+		return enabled ? [[id, config]] : [];
+	});
+	const listed = hostListedPlugins(env, warnings)
+		.filter(id => !Object.hasOwn(table, id))
+		.map((id): [string, Record<string, unknown>] => [id, {}]);
 
 	const plugins = (
 		await Promise.all(
-			Object.entries(table).map(([id, config]) => {
-				if (id === "_default" || HOST_PLUGINS.has(id) || !isRecord(config)) return null;
-				const enabled = typeof config.enabled === "boolean" ? config.enabled : enabledByDefault;
-				return enabled ? readPlugin(home, id, config, warnings) : null;
-			}),
+			[...configured, ...listed].map(([id, config]) =>
+				HOST_PLUGINS.has(id) ? null : readPlugin(home, id, config, warnings),
+			),
 		)
 	).filter((plugin): plugin is CodexPlugin => plugin !== null);
 

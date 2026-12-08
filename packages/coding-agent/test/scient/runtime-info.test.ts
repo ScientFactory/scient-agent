@@ -19,5 +19,6 @@ describe("--runtime-info", () => {
 		expect(info.rpcProtocolVersions).toContain(2);
 		expect(info.hostCommands).toEqual(expect.arrayContaining(["apps", "dictate", "mcp"]));
 		expect(info.enableSources).toEqual(expect.arrayContaining(["claude-plugins", "codex-plugins"]));
+		expect(info.hostEnvironment).toContain("SCIENT_AGENT_CODEX_REMOTE_PLUGINS");
 	});
 });
