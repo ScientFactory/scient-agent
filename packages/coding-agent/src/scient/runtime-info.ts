@@ -29,6 +29,12 @@ export interface RuntimeInfo {
 	 * that does not list a source has no reader for it, so a host checks this list before it offers it.
 	 */
 	enableSources: string[];
+	/**
+	 * Environment variables a host may set that an older executable ignores, so a host checks this
+	 * list before it relies on one: `SCIENT_AGENT_CODEX_REMOTE_PLUGINS`, the Codex plugins from
+	 * OpenAI's online catalogs that `codex-plugins` loads.
+	 */
+	hostEnvironment: string[];
 	/** Broker transports this executable accepts in SCIENT_AGENT_AUTH_BROKER_URL. */
 	authBrokerTransports: string[];
 }
@@ -42,6 +48,7 @@ export function formatRuntimeInfo(): string {
 		buildId: BUILD_ID,
 		hostCommands: ["apps", "dictate", "mcp"],
 		enableSources: ["claude-plugins", "codex-plugins"],
+		hostEnvironment: ["SCIENT_AGENT_CODEX_REMOTE_PLUGINS"],
 		authBrokerTransports: process.platform === "win32" ? ["http"] : ["http", "unix"],
 	};
 	return `${JSON.stringify(info)}\n`;
