@@ -381,6 +381,11 @@ describe("installed Codex plugins", () => {
 		);
 		clearFsCache();
 		expect(await names()).toEqual(["lit-review"]);
+
+		// Without a config.toml, the listed ones still load: a catalog install needs no entry there.
+		await fs.rm(path.join(codexHome, "config.toml"));
+		clearFsCache();
+		expect(await names()).toEqual(["capture-screenshot"]);
 	});
 
 	it("ignores a host list that is not a JSON list of plugin ids", async () => {
