@@ -144,9 +144,10 @@ function mergeLayers(lower: Record<string, unknown>, higher: Record<string, unkn
 	return merged;
 }
 
+/** A missing file reads as empty, since online-catalog installs need no entry; invalid TOML reads as `null`. */
 async function readToml(file: string, warnings: string[]): Promise<Record<string, unknown> | null> {
 	const raw = await readFile(file);
-	if (raw === null) return null;
+	if (raw === null) return {};
 	try {
 		const parsed = Bun.TOML.parse(raw);
 		return isRecord(parsed) ? parsed : null;
