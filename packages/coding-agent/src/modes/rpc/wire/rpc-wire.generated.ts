@@ -406,6 +406,18 @@ export interface PlanResult {
 	planFilePath?: string;
 }
 
+/** A running background job whose result starts the session's next turn. */
+export interface AwaitedJob {
+	id: string;
+	type: "bash" | "task" | "eval";
+	/** The job's label; for `bash`, its command. */
+	label: string;
+	/** Epoch ms when the job started. */
+	startTime: number;
+	/** What the job is for, in the model's words, when the call that started it said. */
+	intent?: string;
+}
+
 export type GoalOp = "get" | "create" | "resume" | "pause" | "drop";
 
 export type GoalStatus = "active" | "paused" | "budget-limited" | "complete" | "dropped";
@@ -535,6 +547,8 @@ export interface SessionState {
 	queuedMessageCount?: number;
 	/** Background jobs, their deliveries, child agents or queued peer messages can still wake the session. */
 	hasPendingAsyncWork?: boolean;
+	/** The running background jobs whose results start the next turn. */
+	awaitedJobs?: AwaitedJob[];
 	/** Idle with nothing queued or pending; same predicate as `session_settled`. */
 	isSettled?: boolean;
 	queuedMessages?: QueuedMessagesState;

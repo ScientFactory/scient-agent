@@ -577,6 +577,19 @@ class PlanResult:
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
+class AwaitedJob:
+    """A running background job whose result starts the session's next turn."""
+    id: str
+    type: Literal["bash", "task", "eval"]
+    label: str
+    """The job's label; for `bash`, its command."""
+    start_time: float
+    """Epoch ms when the job started."""
+    intent: str | None = None
+    """What the job is for, in the model's words, when the call that started it said."""
+
+
+@dataclass(slots=True, frozen=True, kw_only=True)
 class TodoItem:
     content: str
     status: TodoStatus
@@ -697,6 +710,8 @@ class SessionState:
     queued_message_count: int = 0
     has_pending_async_work: bool = False
     """Background jobs, their deliveries, child agents or queued peer messages can still wake the session."""
+    awaited_jobs: tuple[AwaitedJob, ...] = ()
+    """The running background jobs whose results start the next turn."""
     is_settled: bool = False
     """Idle with nothing queued or pending; same predicate as `session_settled`."""
     queued_messages: QueuedMessagesState = field(default_factory=lambda: parse_queued_messages_state({"steering": [], "followUp": [], "liveSteered": 0}, "queuedMessages"))
@@ -2150,6 +2165,17 @@ def parse_plan_result(value: object, path: str = "PlanResult") -> PlanResult:
     )
 
 
+def parse_awaited_job(value: object, path: str = "AwaitedJob") -> AwaitedJob:
+    payload = expect_object(value, path)
+    return AwaitedJob(
+        id=required(payload, "id", decode_str, path),
+        type=required(payload, "type", cast('Decoder[Literal["bash", "task", "eval"]]', literal(frozenset({"bash", "task", "eval"}))), path),
+        label=required(payload, "label", decode_str, path),
+        start_time=required(payload, "startTime", decode_float, path),
+        intent=optional(payload, "intent", decode_str, path),
+    )
+
+
 def parse_todo_item(value: object, path: str = "TodoItem") -> TodoItem:
     payload = expect_object(value, path)
     return TodoItem(
@@ -2273,6 +2299,7 @@ def parse_session_state(value: object, path: str = "SessionState") -> SessionSta
         message_count=defaulted(payload, "messageCount", decode_int, path, 0),
         queued_message_count=defaulted(payload, "queuedMessageCount", decode_int, path, 0),
         has_pending_async_work=defaulted(payload, "hasPendingAsyncWork", decode_bool, path, False),
+        awaited_jobs=defaulted(payload, "awaitedJobs", array(parse_awaited_job), path, ()),
         is_settled=defaulted(payload, "isSettled", decode_bool, path, False),
         queued_messages=defaulted(payload, "queuedMessages", parse_queued_messages_state, path, parse_queued_messages_state({"steering": [], "followUp": [], "liveSteered": 0}, path)),
         todo_phases=defaulted(payload, "todoPhases", array(parse_todo_phase), path, ()),
@@ -4504,6 +4531,7 @@ __all__ = [
     "AutoRetryStartEvent",
     "AvailableCommandsUpdateEvent",
     "AvailableSlashCommand",
+    "AwaitedJob",
     "BashExecutionMessage",
     "BashResult",
     "BranchMessage",
@@ -4720,6 +4748,7 @@ __all__ = [
     "parse_auto_retry_start_event",
     "parse_available_commands_update_event",
     "parse_available_slash_command",
+    "parse_awaited_job",
     "parse_bash_execution_message",
     "parse_bash_result",
     "parse_branch_message",

@@ -2083,6 +2083,58 @@ func (v *PlanResult) decodeFrom(raw map[string]json.RawMessage) error {
 	return nil
 }
 
+// A running background job whose result starts the session's next turn.
+type AwaitedJob struct {
+	ID   string         `json:"id"`
+	Type AwaitedJobType `json:"type"`
+	// The job's label; for `bash`, its command.
+	Label string `json:"label"`
+	// Epoch ms when the job started.
+	StartTime float64 `json:"startTime"`
+	// What the job is for, in the model's words, when the call that started it said.
+	Intent *string `json:"intent,omitempty"`
+}
+
+func (v *AwaitedJob) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "AwaitedJob", v.decodeFrom)
+}
+
+func (v *AwaitedJob) decodeFrom(raw map[string]json.RawMessage) error {
+	var out AwaitedJob
+	d := fieldDecoder{raw: raw, owner: "AwaitedJob"}
+	d.required("id", &out.ID)
+	d.required("type", &out.Type)
+	d.required("label", &out.Label)
+	d.required("startTime", &out.StartTime)
+	d.optional("intent", &out.Intent)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
+type AwaitedJobType string
+
+const (
+	AwaitedJobTypeBash AwaitedJobType = "bash"
+	AwaitedJobTypeTask AwaitedJobType = "task"
+	AwaitedJobTypeEval AwaitedJobType = "eval"
+)
+
+func (v *AwaitedJobType) UnmarshalJSON(data []byte) error {
+	s, err := decodeString(data, "AwaitedJobType")
+	if err != nil {
+		return err
+	}
+	switch value := AwaitedJobType(s); value {
+	case AwaitedJobTypeBash, AwaitedJobTypeTask, AwaitedJobTypeEval:
+		*v = value
+		return nil
+	}
+	return unknownValue("AwaitedJobType", s)
+}
+
 type GoalOp string
 
 const (
@@ -2616,6 +2668,8 @@ type SessionState struct {
 	QueuedMessageCount int64            `json:"queuedMessageCount"`
 	// Background jobs, their deliveries, child agents or queued peer messages can still wake the session.
 	HasPendingAsyncWork bool `json:"hasPendingAsyncWork"`
+	// The running background jobs whose results start the next turn.
+	AwaitedJobs []AwaitedJob `json:"awaitedJobs"`
 	// Idle with nothing queued or pending; same predicate as `session_settled`.
 	IsSettled      bool                `json:"isSettled"`
 	QueuedMessages QueuedMessagesState `json:"queuedMessages"`
@@ -2659,6 +2713,7 @@ func (v *SessionState) decodeFrom(raw map[string]json.RawMessage) error {
 	d.defaulted("messageCount", &out.MessageCount, `0`)
 	d.defaulted("queuedMessageCount", &out.QueuedMessageCount, `0`)
 	d.defaulted("hasPendingAsyncWork", &out.HasPendingAsyncWork, `false`)
+	d.defaulted("awaitedJobs", &out.AwaitedJobs, `[]`)
 	d.defaulted("isSettled", &out.IsSettled, `false`)
 	d.defaulted("queuedMessages", &out.QueuedMessages, `{"steering":[],"followUp":[],"liveSteered":0}`)
 	d.defaulted("todoPhases", &out.TodoPhases, `[]`)
