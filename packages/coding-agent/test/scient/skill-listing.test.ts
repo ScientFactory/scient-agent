@@ -18,7 +18,7 @@ it("lists the largest plugins by name past the budget while the person's own ski
 	const own = skill("lab-notes", "native");
 	const vercel = Array.from({ length: 40 }, (_, i) => skill(`deploy-${i}`, "codex-plugins", "vercel@openai-curated"));
 	const figma = Array.from({ length: 3 }, (_, i) => skill(`figma/frame-${i}`, "claude-plugins", "figma"));
-	await using project = await TempDir.create("@scient-skill-listing-");
+	await using project = await TempDir.create("scient-skill-listing-");
 	const prompt = await buildSystemPrompt({
 		cwd: project.path(),
 		contextFiles: [],
@@ -42,7 +42,7 @@ it("never collapses a plugin whose summary row would be larger than its original
 		...skill("ping", "codex-plugins", "very-long-plugin-name@openai-curated"),
 		description: "Check health.",
 	};
-	await using project = await TempDir.create("@scient-skill-listing-tiny-");
+	await using project = await TempDir.create("scient-skill-listing-tiny-");
 	const prompt = await buildSystemPrompt({
 		cwd: project.path(),
 		contextFiles: [],

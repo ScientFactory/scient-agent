@@ -9,7 +9,7 @@ const ENV_KEYS = ["SCIENT_AGENT_DIR", "SCIENT_AGENT_PROFILE_FALLBACK", "SCIENT_A
 const originalEnv = ENV_KEYS.map(key => [key, process.env[key]] as const);
 
 function makeTempDir(): string {
-	const dir = TempDir.createSync("@pi-cwd-adoption-");
+	const dir = TempDir.createSync("pi-cwd-adoption-");
 	tempDirs.push(dir);
 	return dir.path();
 }

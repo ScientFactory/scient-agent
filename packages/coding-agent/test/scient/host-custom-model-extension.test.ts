@@ -11,7 +11,7 @@ import { EventBus } from "../../src/utils/event-bus";
 import { createInMemoryAuthStorage } from "../helpers/agent-session-setup";
 
 it("admits Desktop's custom model without exposing its tools in the restricted probe", async () => {
-	const temp = await TempDir.create("@scient-host-model-extension-");
+	const temp = await TempDir.create("scient-host-model-extension-");
 	const authStorage = createInMemoryAuthStorage();
 	const hostFlag = process.env.SCIENT_AGENT_HOST_PAGES;
 	try {

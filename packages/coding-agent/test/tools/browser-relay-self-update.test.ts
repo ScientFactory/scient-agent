@@ -346,7 +346,7 @@ describe("writing the Scient Agent extension", () => {
 	let home: TempDir;
 
 	beforeEach(async () => {
-		home = await TempDir.create("@omp-relay-self-update-");
+		home = await TempDir.create("omp-relay-self-update-");
 	});
 
 	afterEach(async () => {

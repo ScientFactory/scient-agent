@@ -242,7 +242,7 @@ export class RpcOutputWriter {
 		let spool = this.#spools.at(-1);
 		if (!spool || spool.written >= this.#segmentBytes) {
 			// scient(SA-RPC-SPOOL): begin - The folder names Scient Agent and this process.
-			const dir = TempDir.createSync(spoolFolderPrefix("@omp-rpc-output-"));
+			const dir = TempDir.createSync(spoolFolderPrefix("omp-rpc-output-"));
 			// scient(SA-RPC-SPOOL): end
 			try {
 				const file = dir.join("output");

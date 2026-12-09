@@ -457,8 +457,8 @@ const RESEARCH_WORDING = [
 	},
 	{
 		file: "packages/coding-agent/src/prompts/system/personalities/pragmatic.md",
-		from: "- MUST assume reader technical.",
-		to: "- Match the reader's expertise.",
+		from: "- Concise, respectful, task-focused; MUST assume a technical reader.",
+		to: "- Concise, respectful, task-focused; match the reader's expertise.",
 	},
 ];
 

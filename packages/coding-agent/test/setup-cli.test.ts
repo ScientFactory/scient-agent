@@ -67,7 +67,7 @@ describe("scient-agent setup", () => {
 	let cwd: string;
 
 	beforeEach(() => {
-		projectDir = TempDir.createSync("@omp-setup-python-");
+		projectDir = TempDir.createSync("omp-setup-python-");
 		cwd = projectDir.path();
 	});
 

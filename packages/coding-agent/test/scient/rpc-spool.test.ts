@@ -40,7 +40,7 @@ function stalledSink(): { sink: Writable; resume: () => void } {
 
 /** This process's spool folders in the OS temp dir. */
 function ownSpools(): string[] {
-	const prefix = spoolFolderPrefix("@omp-rpc-output-").slice(1);
+	const prefix = spoolFolderPrefix("omp-rpc-output-");
 	return fs.readdirSync(os.tmpdir()).filter(name => name.startsWith(prefix));
 }
 

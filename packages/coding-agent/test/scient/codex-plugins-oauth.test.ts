@@ -39,7 +39,7 @@ describe("Codex plugin MCP servers on upstream URL-keyed OAuth", () => {
 		savedProfile = process.env.SCIENT_AGENT_PROFILE;
 		previousProject = getProjectDir();
 		previousAgent = getAgentDir();
-		temp = TempDir.createSync("@scient-codex-oauth-");
+		temp = TempDir.createSync("scient-codex-oauth-");
 		restoreEnvValue("SCIENT_AGENT_PROFILE", undefined);
 		setProjectDir(temp.path());
 		setAgentDir(temp.join("agent"));
@@ -176,7 +176,7 @@ describe("one-time migration of legacy server-bound MCP OAuth rows", () => {
 	let temp: TempDir;
 
 	beforeEach(() => {
-		temp = TempDir.createSync("@scient-mcp-oauth-migrate-");
+		temp = TempDir.createSync("scient-mcp-oauth-migrate-");
 	});
 
 	afterEach(() => {

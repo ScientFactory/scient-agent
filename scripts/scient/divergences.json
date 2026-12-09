@@ -182,10 +182,9 @@
 			]
 		},
 		"SA-CODEX-SSE-RETRY-TEST": {
-			"status": "active",
+			"status": "upstreamed",
 			"contract": "The Codex SSE recovery, retry-budget and cancellation tests advance the clock only after the body is being read so the pre-response watchdog cannot consume the transport retry budget under runner load.",
-			"upstream": ["packages/ai/test/openai-codex-stream.test.ts"],
-			"verification": ["bun test packages/ai/test/openai-codex-stream.test.ts"]
+			"disposition": "Oh My Pi v19.4.9 carries f3070b9b0f: the stalled SSE body advances fake timers only when the iterator pulls it, after the first-event watchdog is armed, and each of the three tests runs on fake timers. Retired with the 19.4.9 alignment."
 		},
 		"SA-NATIVE-EMBED-PATH-TEST": {
 			"status": "active",

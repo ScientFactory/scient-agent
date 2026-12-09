@@ -33,7 +33,7 @@ describe("prompt_result failure kinds", () => {
 	let session: AgentSession | undefined;
 
 	beforeAll(async () => {
-		tempDir = TempDir.createSync("@scient-usage-reset-");
+		tempDir = TempDir.createSync("scient-usage-reset-");
 		authStorage = await AuthStorage.create(path.join(tempDir.path(), "auth.db"));
 		modelRegistry = new ModelRegistry(authStorage, path.join(tempDir.path(), "models.yml"));
 	});

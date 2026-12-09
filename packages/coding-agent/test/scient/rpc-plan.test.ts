@@ -93,7 +93,7 @@ describe("RPC plan mode", () => {
 	const resultText = (result: unknown) => (result as { content: Array<{ text: string }> }).content[0]!.text;
 
 	beforeEach(() => {
-		tempDir = TempDir.createSync("@scient-rpc-plan-");
+		tempDir = TempDir.createSync("scient-rpc-plan-");
 		planState = undefined;
 		handler = undefined;
 		referencePath = undefined;

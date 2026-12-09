@@ -21,7 +21,7 @@ describe("Ctrl+R over an editor-area dialog", () => {
 
 	beforeEach(async () => {
 		state = beginSettingsTest();
-		agentRoot = TempDir.createSync("@omp-history-dialog-");
+		agentRoot = TempDir.createSync("omp-history-dialog-");
 		delete process.env.SCIENT_AGENT_PROFILE;
 		delete process.env.SCIENT_AGENT_PROFILE_FALLBACK;
 		setAgentDir(agentRoot.path());

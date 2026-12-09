@@ -66,7 +66,7 @@ describe("host discovery source additions", () => {
 	});
 
 	it("discovers a user Claude plugin through the host opt-in, including the claude alias", async () => {
-		using temp = TempDir.createSync("@scient-source-plugin-");
+		using temp = TempDir.createSync("scient-source-plugin-");
 		const home = temp.join("home");
 		const cwd = temp.join("project");
 		const plugin = path.join(home, ".claude", "plugins", "cache", "market", "demo", "1.0.0");
@@ -121,7 +121,7 @@ describe("host discovery source additions", () => {
 	});
 
 	it("follows Claude Code's enabledPlugins and project-bound installs", async () => {
-		using temp = TempDir.createSync("@scient-source-claude-settings-");
+		using temp = TempDir.createSync("scient-source-claude-settings-");
 		const home = temp.join("home");
 		const cwd = temp.join("project");
 		const other = temp.join("other");

@@ -7,7 +7,7 @@ import { SqliteAuthCredentialStore } from "../../src/auth/sqlite-credential-stor
 import { credentialVaultEntry, credentialVaultLockPath } from "../../src/scient/credential-vault-scope";
 
 test("keeps credential keys separate through simultaneous opens and a one-profile key change", async () => {
-	await using temp = await TempDir.create("@scient-vault-");
+	await using temp = await TempDir.create("scient-vault-");
 	const a = temp.join("first", "agent.db");
 	const b = temp.join("second", "agent.db");
 	const keys = new Map<string, Uint8Array>();
@@ -64,7 +64,7 @@ test("keeps credential keys separate through simultaneous opens and a one-profil
 });
 
 test("a path through a linked profile resolves to the same vault scope", async () => {
-	await using temp = await TempDir.create("@scient-vault-");
+	await using temp = await TempDir.create("scient-vault-");
 	const profile = temp.join("profile");
 	const alias = temp.join("alias");
 	await fs.mkdir(profile);

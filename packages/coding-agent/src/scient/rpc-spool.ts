@@ -16,9 +16,9 @@ import { logger } from "@oh-my-pi/pi-utils";
 /** Folder names: `scient-agent-rpc-output-<pid>-<random>`. */
 const FOLDER = /^scient-agent-rpc-output-(\d+)-/;
 
-/** The spool folder prefix for Oh My Pi's `@omp-rpc-output-`: Scient Agent's name and this process's id. */
+/** The spool folder prefix for Oh My Pi's `omp-rpc-output-`: Scient Agent's name and this process's id. */
 export function spoolFolderPrefix(upstreamPrefix: string, pid = process.pid): string {
-	return `@scient-agent-${upstreamPrefix.replace(/^@omp-/, "")}${pid}-`;
+	return `scient-agent-${upstreamPrefix.replace(/^omp-/, "")}${pid}-`;
 }
 
 function processIsAlive(pid: number): boolean {

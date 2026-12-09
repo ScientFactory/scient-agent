@@ -217,6 +217,19 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 	"packages/coding-agent/test/tools/bash-url-filesystem.test.ts": [
 		['path.join(tempDir, "omp")', `path.join(tempDir, "${COMMAND}")`],
 	],
+	// A warm Python spare: what process listings show while it is idle, and the variables it
+	// leaves out of its environment until a job arrives. Upstream leaves out every `OMP_*`,
+	// the bash session tag among them, so the tag's renamed form must be left out too, or an
+	// idle spare stays tagged with the session that started it.
+	"crates/shell/src/sys/spawn/unix/warm.rs": [
+		['|| name.starts_with(b"OMP_")\n}', '|| name.starts_with(b"OMP_")\n\t\t|| name.starts_with(b"SCIENT_AGENT_")\n}'],
+	],
+	"crates/shell/src/sys/spawn/unix/warm/boot.py": [
+		['retitle([b"omp: idle interpreter"])', `retitle([b"${COMMAND}: idle interpreter"])`],
+		// Linux keeps 15 bytes of a process name.
+		['rename(b"omp-spare")', 'rename(b"scient-spare")'],
+	],
+	"crates/shell/src/sys/spawn/unix/warm/tests.rs": [['["omp: idle interpreter"]', `["${COMMAND}: idle interpreter"]`]],
 	"crates/shell/tests/vfs.rs": [
 		['bin.path().join("omp")', `bin.path().join("${COMMAND}")`],
 		[" omp read virtual://", ` ${COMMAND} read virtual://`],
@@ -299,6 +312,11 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 	"packages/coding-agent/src/utils/image-temp.ts": [["`omp-image-${", `\`${COMMAND}-image-\${`]],
 	"packages/coding-agent/src/disasm/backend.ts": [
 		['workerStageDir: "omp-binja-worker"', `workerStageDir: "${COMMAND}-binja-worker"`],
+	],
+	// The touch hook's preload lives under the XDG cache folder the app names.
+	"packages/coding-agent/test/eval/touch-hook.test.ts": [
+		['path.join(xdg, "omp")', `path.join(xdg, "${COMMAND}")`],
+		['path.join(xdg, "omp", "cache", "touch-hook")', `path.join(xdg, "${COMMAND}", "cache", "touch-hook")`],
 	],
 	// The Codex client version record lives under the XDG cache folder the app names.
 	"packages/catalog/test/codex-client-version-xdg.test.ts": [
