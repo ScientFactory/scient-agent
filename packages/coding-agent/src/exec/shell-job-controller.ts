@@ -14,6 +14,9 @@ import type { ToolSession } from "../tools/registry";
 import { formatTimeoutNotice } from "../tools/details/bash";
 import { ToolError } from "../tools/tool-errors";
 import { TOOL_TIMEOUTS } from "../tools/tool-timeouts";
+// scient(SA-RPC-END-TURN): begin - An RPC host's shell jobs start the agent's next turn when they finish.
+import { resultsStartTurns, shellJobsWakeNotice } from "../scient/end-turn-waits";
+// scient(SA-RPC-END-TURN): end
 
 export type ShellJobTimeout = { kind: "omitted" } | { kind: "finite"; deadline: ShellDeadline } | { kind: "unlimited" };
 
@@ -38,6 +41,10 @@ export interface ShellJobLaunch {
 	openAsyncNotify?: ToolSession["openAsyncNotify"];
 	sanitize?: (text: string) => string;
 	parentJobId?: string;
+	// scient(SA-RPC-END-TURN): begin - An RPC host's shell jobs start the agent's next turn when they finish.
+	/** The job's result starts its owner's next turn, whatever the lifecycle. */
+	wakesOwner?: boolean;
+	// scient(SA-RPC-END-TURN): end
 }
 
 export function validateShellJobTimeout(session: ToolSession, seconds: number | undefined, maxTimeout: number): void {
@@ -79,6 +86,9 @@ export function shellJobLaunch(
 		commandDeadline: session.strictJobScope ? deadline : undefined,
 		lifecycle: session.backgroundLifecycle ?? "externalHost",
 		waitShellJobs: session.waitShellJobs,
+		// scient(SA-RPC-END-TURN): begin - An RPC host's shell jobs start the agent's next turn when they finish.
+		wakesOwner: resultsStartTurns(session),
+		// scient(SA-RPC-END-TURN): end
 		openAsyncNotify: session.openAsyncNotify?.bind(session),
 	};
 }
@@ -100,7 +110,8 @@ export interface PublishedShellJob {
 
 export function shellJobNotice(jobs: readonly PublishedShellJob[], interactive: boolean): string {
 	const now = Date.now();
-	return prompt
+	// scient(SA-RPC-END-TURN): begin - An RPC host's shell jobs start the agent's next turn when they finish.
+	const notice = prompt
 		.render(bashPromoted, {
 			jobs: jobs.map(({ id, label, pid, streams, deadlineAt }) => ({
 				id,
@@ -115,6 +126,8 @@ export function shellJobNotice(jobs: readonly PublishedShellJob[], interactive: 
 			interactive,
 		})
 		.trim();
+	return interactive ? notice : shellJobsWakeNotice(notice, jobs);
+	// scient(SA-RPC-END-TURN): end
 }
 
 interface Transport {
@@ -258,9 +271,12 @@ export class ShellJobController {
 		const outputs = shellJobOutputs(shell, token, launch.sanitize);
 		// Only an interactive host, or an external one that asked to wait (`-p --wait-async`, #22422),
 		// holds a run for a strict-scope or finite-deadline job. Otherwise the job is observe-only.
+		// scient(SA-RPC-END-TURN): begin - An RPC host's shell jobs start the agent's next turn when they finish.
 		const holdsRun =
-			(launch.lifecycle === "interactive" || launch.waitShellJobs === true) &&
-			(launch.strictScope || launch.timeout.kind === "finite");
+			launch.wakesOwner === true ||
+			((launch.lifecycle === "interactive" || launch.waitShellJobs === true) &&
+				(launch.strictScope || launch.timeout.kind === "finite"));
+		// scient(SA-RPC-END-TURN): end
 		const parent = launch.parentJobId ? manager.getJob(launch.parentJobId) : undefined;
 		if (launch.parentJobId && !parent) throw new Error(RETIRED_SHELL_PARENT);
 		const ownerId = parent ? parent.ownerId : launch.ownerId;
@@ -344,11 +360,14 @@ export class ShellJobController {
 				holdsRun,
 				deadlineAt,
 				parentJob: parent && { id: parent.id, generation: parent.generation },
+				// scient(SA-RPC-END-TURN): begin - A job whose result starts the next turn never finishes silently.
 				quietEligible:
+					!launch.wakesOwner &&
 					!launch.notify &&
 					launch.timeout.kind !== "finite" &&
 					!launch.strictScope &&
 					(!parent || parent.ownerId === launch.ownerId),
+				// scient(SA-RPC-END-TURN): end
 				outputs,
 				intent: launch.intent,
 				onRetire: retire,
