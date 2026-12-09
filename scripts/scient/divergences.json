@@ -193,6 +193,12 @@
 			"upstream": ["packages/natives/test/embed-native.test.ts"],
 			"verification": ["bun test packages/natives/test/embed-native.test.ts"]
 		},
+		"SA-CI-TOKENIZER-PROBE": {
+			"status": "active",
+			"contract": "CI probe only, never merged: print each Encoding's cold and warm countTokens time inside the hosted parallel natives suite.",
+			"owned": ["packages/natives/test/scient/tokenizer-cold-probe.test.ts"],
+			"verification": ["bun --cwd=packages/natives test test/scient/tokenizer-cold-probe.test.ts"]
+		},
 		"SA-NATIVE-CACHE": {
 			"status": "active",
 			"contract": "An absolute SCIENT_AGENT_ROOT keeps the native cache under that root regardless of SCIENT_AGENT_NATIVES_DIR. A compiled binary with a matching embedded manifest loads only its embedded addon. Oh My Pi extracts each addon into a folder named for its content. Each use refreshes the folder before loading when writable, including a cache hit. A valid preinstalled addon can load from a read-only cache. Another build on the same package version may prune the folder after a week unused.",
