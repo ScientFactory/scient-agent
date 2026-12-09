@@ -2416,6 +2416,41 @@
 				"enabled"
 			]
 		},
+		"AwaitedJob": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"type": {
+					"enum": [
+						"bash",
+						"task",
+						"eval"
+					],
+					"type": "string"
+				},
+				"label": {
+					"type": "string",
+					"description": "The job's label; for `bash`, its command."
+				},
+				"startTime": {
+					"type": "number",
+					"description": "Epoch ms when the job started."
+				},
+				"intent": {
+					"type": "string",
+					"description": "What the job is for, in the model's words, when the call that started it said."
+				}
+			},
+			"required": [
+				"id",
+				"type",
+				"label",
+				"startTime"
+			],
+			"description": "A running background job whose result starts the session's next turn."
+		},
 		"GoalOp": {
 			"enum": [
 				"get",
@@ -2848,6 +2883,14 @@
 					"type": "boolean",
 					"description": "Background jobs, their deliveries, child agents or queued peer messages can still wake the session.",
 					"default": false
+				},
+				"awaitedJobs": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/AwaitedJob"
+					},
+					"description": "The running background jobs whose results start the next turn.",
+					"default": []
 				},
 				"isSettled": {
 					"type": "boolean",

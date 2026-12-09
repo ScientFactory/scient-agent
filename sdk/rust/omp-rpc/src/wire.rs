@@ -2830,6 +2830,21 @@ pub struct PlanResult {
 	pub plan_file_path: Option<String>,
 }
 
+/// A running background job whose result starts the session's next turn.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AwaitedJob {
+	pub id: String,
+	pub r#type: AwaitedJobType,
+	/// The job's label; for `bash`, its command.
+	pub label: String,
+	/// Epoch ms when the job started.
+	#[serde(rename = "startTime")]
+	pub start_time: f64,
+	/// What the job is for, in the model's words, when the call that started it said.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub intent: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum GoalOp {
 	#[serde(rename = "get")]
@@ -3203,6 +3218,9 @@ pub struct SessionState {
 	/// Background jobs, their deliveries, child agents or queued peer messages can still wake the session.
 	#[serde(rename = "hasPendingAsyncWork", default = "default_session_state_has_pending_async_work")]
 	pub has_pending_async_work: bool,
+	/// The running background jobs whose results start the next turn.
+	#[serde(rename = "awaitedJobs", default = "default_session_state_awaited_jobs")]
+	pub awaited_jobs: Vec<AwaitedJob>,
 	/// Idle with nothing queued or pending; same predicate as `session_settled`.
 	#[serde(rename = "isSettled", default = "default_session_state_is_settled")]
 	pub is_settled: bool,
@@ -6285,6 +6303,27 @@ impl AssistantErrorEventReason {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum AwaitedJobType {
+	#[serde(rename = "bash")]
+	Bash,
+	#[serde(rename = "task")]
+	Task,
+	#[serde(rename = "eval")]
+	Eval,
+}
+
+impl AwaitedJobType {
+	/// Wire value.
+	pub fn as_str(self) -> &'static str {
+		match self {
+			Self::Bash => "bash",
+			Self::Task => "task",
+			Self::Eval => "eval",
+		}
+	}
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum GoalModeStateMode {
 	#[serde(rename = "active")]
 	Active,
@@ -6537,6 +6576,10 @@ fn default_session_state_queued_message_count() -> i64 {
 
 fn default_session_state_has_pending_async_work() -> bool {
 	serde_json::from_str("false").expect("valid wire default")
+}
+
+fn default_session_state_awaited_jobs() -> Vec<AwaitedJob> {
+	serde_json::from_str("[]").expect("valid wire default")
 }
 
 fn default_session_state_is_settled() -> bool {
