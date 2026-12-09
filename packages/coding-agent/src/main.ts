@@ -20,6 +20,9 @@ import {
 // scient(SA-SERVICES): begin - Scient Agent never asks Oh My Pi's release service.
 import { SELF_UPDATE } from "./scient/updates";
 // scient(SA-SERVICES): end
+// scient(SA-RPC-END-TURN): begin - An RPC host's agent ends its turn instead of blocking on its own background work.
+import { setRpcHost } from "./scient/end-turn-waits";
+// scient(SA-RPC-END-TURN): end
 import { $env, isBunTestRuntime, isCompiledBinary, setInteractiveHost } from "@oh-my-pi/pi-utils/env";
 import * as logger from "@oh-my-pi/pi-utils/logger";
 import * as postmortem from "@oh-my-pi/pi-utils/postmortem";
@@ -1869,6 +1872,9 @@ export async function runRootCommand(
 			!parsedArgs.print &&
 			parsedArgs.mode === undefined;
 		const isInteractive = !parsedArgs.print && !autoPrint && parsedArgs.mode === undefined;
+		// scient(SA-RPC-END-TURN): begin - An RPC host's agent ends its turn instead of blocking on its own background work.
+		setRpcHost(parsedArgs.mode === "rpc" || parsedArgs.mode === "rpc-ui");
+		// scient(SA-RPC-END-TURN): end
 		// The TUI owns its Tern pane or cmux workspace; omp processes it starts keep their browser tabs out.
 		if (isInteractive) claimTerminal();
 		// Before session resolution, so a usage error leaves no forked/imported transcript behind.

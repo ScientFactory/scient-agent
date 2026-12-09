@@ -709,6 +709,21 @@
 			"status": "upstreamed",
 			"contract": "On Linux, a process whose memory map the agent cannot read never counts as holding a native addon cache, whoever owns it, so idle caches are reclaimed on hosts running systemd --user (desktops, WSL, GitHub-hosted runners). Backported from Oh My Pi 843f973b6d for 19.4.4.",
 			"disposition": "Oh My Pi v19.4.5 carries 843f973b6d: an unreadable memory map no longer counts as holding a cache. Retired with the 19.4.8 alignment."
+		},
+		"SA-RPC-END-TURN": {
+			"status": "active",
+			"contract": "In an RPC host (--mode rpc or rpc-ui), every session that is not a subagent, /tan forks included, ends its turn instead of blocking in wait on its own background jobs and subagents: the wait tool, its elapsed reports and its idle notice say to end the turn, because each result and message starts the next one. A /tan fork reads the same wait text as its parent, so its prompt cache still hits. Subagents and other modes keep Oh My Pi's behavior; Oh My Pi gives this only to the terminal (tuiTranscript).",
+			"owned": [
+				"packages/coding-agent/src/scient/end-turn-waits.ts",
+				"packages/coding-agent/test/scient/end-turn-waits.test.ts"
+			],
+			"upstream": [
+				"packages/coding-agent/src/main.ts",
+				"packages/coding-agent/src/tools/wait.ts"
+			],
+			"verification": [
+				"bun --cwd=packages/coding-agent test test/scient/end-turn-waits.test.ts test/tan-tool-presentation.test.ts"
+			]
 		}
 	}
 }
