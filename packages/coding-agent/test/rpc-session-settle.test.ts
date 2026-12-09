@@ -313,7 +313,7 @@ describe("RPC session settlement over RpcClient", () => {
 		client = new RpcClient({
 			command: [process.execPath, path.join(import.meta.dir, "fixtures", "settle-hold-rpc-agent.ts")],
 			cwd: directory,
-			env: { PI_CODING_AGENT_DIR: directory, PI_NO_TITLE: "1" },
+			env: { SCIENT_AGENT_DIR: directory, PI_NO_TITLE: "1" },
 		});
 	});
 
@@ -549,7 +549,7 @@ describe("RPC session settlement over RpcClient", () => {
 				command: [process.execPath, path.join(import.meta.dir, "fixtures", "settle-hold-rpc-agent.ts")],
 				cwd: directory,
 				env: {
-					PI_CODING_AGENT_DIR: directory,
+					SCIENT_AGENT_DIR: directory,
 					PI_NO_TITLE: "1",
 					SETTLE_HOLD_PERSIST: "1",
 					SETTLE_HOLD_PAUSED_JOB: "1",
@@ -634,7 +634,7 @@ describe("RPC session settlement over RpcClient", () => {
 			command: [process.execPath, path.join(import.meta.dir, "fixtures", "settle-hold-rpc-agent.ts")],
 			cwd: directory,
 			env: {
-				PI_CODING_AGENT_DIR: directory,
+				SCIENT_AGENT_DIR: directory,
 				PI_NO_TITLE: "1",
 				SETTLE_HOLD_PERSIST: "1",
 				SETTLE_HOLD_SLOW_LOAD_MS: "300",
@@ -714,7 +714,7 @@ describe("RPC session settlement over RpcClient", () => {
 		client = new RpcClient({
 			command: [process.execPath, path.join(import.meta.dir, "fixtures", "settle-hold-rpc-agent.ts")],
 			cwd: directory,
-			env: { PI_CODING_AGENT_DIR: directory, PI_NO_TITLE: "1", SETTLE_HOLD_PERSIST: "1" },
+			env: { SCIENT_AGENT_DIR: directory, PI_NO_TITLE: "1", SETTLE_HOLD_PERSIST: "1" },
 		});
 		await client.start();
 		const turnStarted = Promise.withResolvers<void>();
@@ -785,7 +785,7 @@ describe("RPC session changes over RpcClient", () => {
 		const started = new RpcClient({
 			command: [process.execPath, path.join(import.meta.dir, "fixtures", "session-change-rpc-agent.ts")],
 			cwd: directory,
-			env: { PI_CODING_AGENT_DIR: directory, PI_NO_TITLE: "1", ...env },
+			env: { SCIENT_AGENT_DIR: directory, PI_NO_TITLE: "1", ...env },
 		});
 		client = started;
 		await started.start();

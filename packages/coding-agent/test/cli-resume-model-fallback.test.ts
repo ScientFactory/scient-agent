@@ -24,7 +24,7 @@ async function setupModels(temp: TempDir, url: URL, includeLocal = false): Promi
 		auth: "none",
 		models: [loopbackModel(id)],
 	});
-	const agent = temp.join("home", ".omp", "agent");
+	const agent = temp.join("home", ".scient-agent", "agent");
 	const providers = {
 		other: provider("other", "default-model"),
 		...(includeLocal ? { local: provider("local", "renamed-model") } : {}),

@@ -46,8 +46,8 @@ describe("concurrent ACP sessions", () => {
 		using launchDir = TempDir.createSync("pi-acp-effects-launch-");
 		using projectDir = TempDir.createSync("pi-acp-effects-project-");
 		using offDir = TempDir.createSync("pi-acp-effects-off-");
-		await Bun.write(projectDir.join(".omp/config.yml"), "secrets:\n  enabled: true\n");
-		await Bun.write(offDir.join(".omp/config.yml"), '"secrets.enabled": false\n');
+		await Bun.write(projectDir.join(".scient-agent/config.yml"), "secrets:\n  enabled: true\n");
+		await Bun.write(offDir.join(".scient-agent/config.yml"), '"secrets.enabled": false\n');
 		// What the provider's credential-redaction pass does to a token in each request it builds.
 		const requests: Array<{ context: string; credential: string }> = [];
 		registerCustomApi(API, (_model, context) => {

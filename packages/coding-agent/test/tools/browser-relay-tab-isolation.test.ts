@@ -218,7 +218,7 @@ async function launchRelayFixture(
 			pipe: true,
 			userDataDir,
 			enableExtensions: true,
-			env: { ...process.env, PI_CODING_AGENT_DIR: path.join(root, "omp") },
+			env: { ...process.env, SCIENT_AGENT_DIR: path.join(root, "omp") },
 			args: ["--no-first-run", "--no-default-browser-check", "--use-mock-keychain", ...RENDERER_PRIORITY_ARGS],
 		});
 		browsers.push(browser);
@@ -917,7 +917,7 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("owned tab recovery", () => {
 			mode: "attach",
 			browserWSEndpoint: launched.wsEndpoint,
 			safeDir: getPuppeteerDir(),
-			uploadDir: "/tmp/omp-uploads-test",
+			uploadDir: "/tmp/scient-agent-uploads-test",
 			page: { kind: "owned", targetId: target._targetId },
 			recover: true,
 		};

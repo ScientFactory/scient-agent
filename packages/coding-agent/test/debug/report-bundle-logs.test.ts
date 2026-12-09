@@ -10,7 +10,7 @@ import { createReportBundle, type ReportBundleOptions } from "@oh-my-pi/pi-codin
 import { getConfigRootDir, getLogsDir, localDay, logger, setAgentDir } from "@oh-my-pi/pi-utils";
 import { cleanupTempDirs, tempDir } from "../helpers/tcodingagen38";
 
-const ENV_NAMES = ["PI_CODING_AGENT_DIR", "XDG_STATE_HOME", "HOME", "USERPROFILE", "TMPDIR", "TMP", "TEMP"] as const;
+const ENV_NAMES = ["SCIENT_AGENT_DIR", "XDG_STATE_HOME", "HOME", "USERPROFILE", "TMPDIR", "TMP", "TEMP"] as const;
 const originalEnv = ENV_NAMES.map(name => process.env[name]);
 const fallbackAgentDir = path.join(getConfigRootDir(), "agent");
 
@@ -22,19 +22,19 @@ afterEach(async () => {
 		else process.env[name] = value;
 	});
 	setAgentDir(originalEnv[0] ?? fallbackAgentDir);
-	if (!originalEnv[0]) delete process.env.PI_CODING_AGENT_DIR;
+	if (!originalEnv[0]) delete process.env.SCIENT_AGENT_DIR;
 	await cleanupTempDirs();
 });
 
 /**
  * Points the report and logs dirs at a fresh temp root. XDG_STATE_HOME is only honored on Linux/macOS;
  * elsewhere the config root follows the home dir, so redirect that instead, or the bundle lands in the
- * user's real ~/.omp/reports. A test process's logs dir lives under the temp dir, so point that too.
+ * user's real ~/.scient-agent/reports. A test process's logs dir lives under the temp dir, so point that too.
  */
 async function isolatedRoot(): Promise<string> {
 	const root = await tempDir("omp-report-");
 	if (process.platform === "linux" || process.platform === "darwin") {
-		await fs.mkdir(path.join(root, "state", "omp"), { recursive: true });
+		await fs.mkdir(path.join(root, "state", "scient-agent"), { recursive: true });
 		process.env.XDG_STATE_HOME = path.join(root, "state");
 	} else {
 		process.env.HOME = root;
@@ -61,15 +61,15 @@ describe("report bundle logs", () => {
 		await isolatedRoot();
 		// Log files are named with the local day (RotatingFileSink naming), not the UTC key.
 		const today = localDay(new Date());
-		const crashedName = `omp.${today}.4242.log`;
+		const crashedName = `scient-agent.${today}.4242.log`;
 		const logs: Array<[string, string, number]> = [
 			[crashedName, "fatal in crashed pid", 1],
 			[`${crashedName}.1`, "earlier rotated crash output", 0],
-			[`omp.${today}.${process.pid}.log`, "later invocation", 2],
+			[`scient-agent.${today}.${process.pid}.log`, "later invocation", 2],
 		];
 		// When the local and UTC days differ, a log named with the stale UTC key is not collected.
 		const utcToday = new Date().toISOString().slice(0, 10);
-		const staleUtcName = utcToday === today ? undefined : `omp.${utcToday}.4243.log`;
+		const staleUtcName = utcToday === today ? undefined : `scient-agent.${utcToday}.4243.log`;
 		if (staleUtcName) logs.push([staleUtcName, "stale utc-keyed", 3]);
 		for (const [name, message, mtime] of logs) {
 			await writeLog(name, `${JSON.stringify({ pid: 4242, message })}\n`);
@@ -97,7 +97,7 @@ describe("report bundle logs", () => {
 		const { text } = await bundle({ sessionFile: undefined }).finally(() => logger.setTransports({ file: true }));
 
 		const logsText = await text("logs.txt");
-		expect(logsText).toContain(`omp.${localDay(new Date())}.${process.pid}.log`);
+		expect(logsText).toContain(`scient-agent.${localDay(new Date())}.${process.pid}.log`);
 		expect(logsText).toContain(marker);
 	});
 
@@ -130,7 +130,7 @@ describe("report bundle logs", () => {
 			...Array.from({ length: 1500 }, (_, i) => record(`filler ${i}`)),
 			record("main late", "main-session"),
 		];
-		await writeLog(`omp.${localDay(new Date())}.4242.log`, `${lines.join("\n")}\n`);
+		await writeLog(`scient-agent.${localDay(new Date())}.4242.log`, `${lines.join("\n")}\n`);
 
 		const { text } = await bundle({ sessionFile });
 
@@ -150,7 +150,7 @@ describe("report bundle logs", () => {
 		await Bun.write(sessionFile, '{"type":"session","version":3,"id":"main-session","cwd":"/"}\n');
 		const big = JSON.stringify({ level: "warn", message: "big", pad: "x".repeat(3 * 1024 * 1024) });
 		const last = JSON.stringify({ level: "warn", message: "last", sessionId: "main-session" });
-		await writeLog(`omp.${localDay(new Date())}.4242.log`, `${big}\n${last}\n`);
+		await writeLog(`scient-agent.${localDay(new Date())}.4242.log`, `${big}\n${last}\n`);
 
 		const { text } = await bundle({ sessionFile });
 

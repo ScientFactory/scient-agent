@@ -20,7 +20,7 @@ describe("LSP source policy", () => {
 		const root = tempDir.path();
 		const server = { command, fileTypes: [".xyz"], rootMarkers: ["package.json"] };
 		await Bun.write(path.join(root, "lsp.json"), JSON.stringify({ servers: { "cwd-ls": server } }));
-		await Bun.write(path.join(root, ".omp", "lsp.json"), JSON.stringify({ servers: { "dir-ls": server } }));
+		await Bun.write(path.join(root, ".scient-agent", "lsp.json"), JSON.stringify({ servers: { "dir-ls": server } }));
 		await Bun.write(path.join(root, "package.json"), "{}");
 		await Bun.write(path.join(root, "node_modules", ".bin", LOCAL_COMMAND), "");
 		return root;

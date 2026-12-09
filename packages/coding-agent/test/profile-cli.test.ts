@@ -39,12 +39,12 @@ async function runProbe(args: string[], marker: string, env: Record<string, stri
 			...process.env,
 			HOME: home,
 			USERPROFILE: home,
-			PI_CONFIG_DIR: ".test-config",
+			SCIENT_AGENT_CONFIG_DIR: ".test-config",
 			PI_NO_TITLE: "1",
 			NO_COLOR: "1",
-			OMP_PROFILE: undefined,
-			PI_PROFILE: undefined,
-			PI_CODING_AGENT_DIR: undefined,
+			SCIENT_AGENT_PROFILE: undefined,
+			SCIENT_AGENT_PROFILE_FALLBACK: undefined,
+			SCIENT_AGENT_DIR: undefined,
 			OMP_PROFILE_BOOTSTRAP_SENTINEL: undefined,
 			...env,
 		},
@@ -52,7 +52,12 @@ async function runProbe(args: string[], marker: string, env: Record<string, stri
 	return Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
 }
 
-const ENV_KEYS = ["PI_CONFIG_DIR", "OMP_PROFILE", "PI_PROFILE", "PI_CODING_AGENT_DIR"] as const;
+const ENV_KEYS = [
+	"SCIENT_AGENT_CONFIG_DIR",
+	"SCIENT_AGENT_PROFILE",
+	"SCIENT_AGENT_PROFILE_FALLBACK",
+	"SCIENT_AGENT_DIR",
+] as const;
 
 describe("global --profile flag", () => {
 	let configDir = "";
@@ -64,8 +69,8 @@ describe("global --profile flag", () => {
 		originalProfile = getActiveProfile();
 		originalAgentDir = getAgentDir();
 		originalEnv = ENV_KEYS.map(key => process.env[key]);
-		configDir = `.omp-profile-cli-test-${Snowflake.next()}`;
-		process.env.PI_CONFIG_DIR = configDir;
+		configDir = `.scient-agent-profile-cli-test-${Snowflake.next()}`;
+		process.env.SCIENT_AGENT_CONFIG_DIR = configDir;
 		process.exitCode = 0;
 	});
 
@@ -73,8 +78,8 @@ describe("global --profile flag", () => {
 		vi.restoreAllMocks();
 		setProfile(undefined);
 		const oldConfig = originalEnv[0];
-		if (oldConfig === undefined) delete process.env.PI_CONFIG_DIR;
-		else process.env.PI_CONFIG_DIR = oldConfig;
+		if (oldConfig === undefined) delete process.env.SCIENT_AGENT_CONFIG_DIR;
+		else process.env.SCIENT_AGENT_CONFIG_DIR = oldConfig;
 		if (originalProfile) setProfile(originalProfile);
 		else if (originalEnv[3] !== undefined) setAgentDir(originalAgentDir);
 		for (const [index, key] of ENV_KEYS.entries()) {
@@ -93,8 +98,8 @@ describe("global --profile flag", () => {
 		if (source === "flag") argv.unshift("--profile=work");
 		else {
 			setProfile(undefined);
-			process.env.OMP_PROFILE = "work";
-			delete process.env.PI_PROFILE;
+			process.env.SCIENT_AGENT_PROFILE = "work";
+			delete process.env.SCIENT_AGENT_PROFILE_FALLBACK;
 		}
 		await runCli(argv);
 		expect(process.exitCode).toBe(0);
@@ -161,9 +166,14 @@ describe("global --profile flag", () => {
 		expect(stdout).not.toContain("SENTINEL=default");
 	}, 30_000);
 
-	it("handles an invalid OMP_PROFILE at dispatch instead of crashing the module import", async () => {
+	it("handles an invalid SCIENT_AGENT_PROFILE at dispatch instead of crashing the module import", async () => {
 		using root = TempDir.createSync("omp-profile-cli-env-bad-");
-		const [stdout, stderr, exit] = await runProbe(["--version"], '"HANDLED"', { OMP_PROFILE: ".." }, root.path());
+		const [stdout, stderr, exit] = await runProbe(
+			["--version"],
+			'"HANDLED"',
+			{ SCIENT_AGENT_PROFILE: ".." },
+			root.path(),
+		);
 		expect(stdout, stderr).toContain("HANDLED");
 		expect(stderr).toContain("Invalid OMP profile");
 		expect(exit).toBe(1);

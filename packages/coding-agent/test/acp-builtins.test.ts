@@ -565,7 +565,7 @@ describe("ACP builtin slash commands", () => {
 		it("appends the LLM request JSON path when the sidecar succeeds, and omits it when it throws", async () => {
 			const ok = createRuntime();
 			ok.session.formatSessionAsText = () => "Session content here";
-			ok.runtime.session.dumpLlmRequestToTmpDir = async () => "/tmp/omp-llm-request-test.json";
+			ok.runtime.session.dumpLlmRequestToTmpDir = async () => "/tmp/scient-agent-llm-request-test.json";
 			const broken = createRuntime();
 			broken.session.formatSessionAsText = () => "Session content here";
 			broken.runtime.session.dumpLlmRequestToTmpDir = async () => {
@@ -576,7 +576,7 @@ describe("ACP builtin slash commands", () => {
 			expect(await run("/dump", broken.runtime)).toEqual(CONSUMED);
 
 			expect(ok.output[0]).toContain("Session content here");
-			expect(ok.output[0]).toContain("LLM request JSON: /tmp/omp-llm-request-test.json");
+			expect(ok.output[0]).toContain("LLM request JSON: /tmp/scient-agent-llm-request-test.json");
 			expect(ok.output[0]).toContain("persists on disk");
 			expect(broken.output[0]).toBe("Session content here");
 		});
@@ -585,7 +585,7 @@ describe("ACP builtin slash commands", () => {
 			const { output, runtime, session } = createRuntime();
 			session.formatSessionAsText = () => "Session content here";
 			runtime.session.dumpSessionArchiveToTmpDir = async () => ({
-				path: "/tmp/omp-dump-test.zip",
+				path: "/tmp/scient-agent-dump-test.zip",
 				files: ["session.md", "llm-request.json", "subagents/Scout.md"],
 				subagentCount: 1,
 				subagentError: "EACCES: permission denied",
@@ -593,7 +593,7 @@ describe("ACP builtin slash commands", () => {
 
 			for (const cmd of ["/dump all", "/dump", "/dump everything"]) await run(cmd, runtime);
 
-			expect(output[0]).toContain("Session dump archive: /tmp/omp-dump-test.zip");
+			expect(output[0]).toContain("Session dump archive: /tmp/scient-agent-dump-test.zip");
 			expect(output[0]).toContain("  subagents/Scout.md");
 			expect(output[0]).toContain("Subagent transcripts unavailable: EACCES: permission denied");
 			expect(output[1]).toBe("Session content here");
@@ -898,8 +898,8 @@ describe("/wt", () => {
 		const root = tmp.path();
 		const repoDir = path.join(root, "repo");
 		const originalProjectDir = process.cwd();
-		const originalWorktreeDir = process.env.OMP_WORKTREE_DIR;
-		process.env.OMP_WORKTREE_DIR = path.join(root, "wt");
+		const originalWorktreeDir = process.env.SCIENT_AGENT_WORKTREE_DIR;
+		process.env.SCIENT_AGENT_WORKTREE_DIR = path.join(root, "wt");
 		const git = async (...args: string[]) => {
 			const proc = Bun.spawn(["git", ...args], { cwd: repoDir, stdout: "pipe", stderr: "pipe" });
 			const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
@@ -918,8 +918,8 @@ describe("/wt", () => {
 			await fn({ root, repoDir, git });
 		} finally {
 			setProjectDir(originalProjectDir);
-			if (originalWorktreeDir === undefined) delete process.env.OMP_WORKTREE_DIR;
-			else process.env.OMP_WORKTREE_DIR = originalWorktreeDir;
+			if (originalWorktreeDir === undefined) delete process.env.SCIENT_AGENT_WORKTREE_DIR;
+			else process.env.SCIENT_AGENT_WORKTREE_DIR = originalWorktreeDir;
 		}
 	}
 

@@ -19,7 +19,7 @@ import { __resetDirsFromEnvForTests, getAgentDir, setAgentDir, TempDir } from "@
 const EXPLICIT_AGENT = "explicit-root-agent";
 /** The agent supplied only through the second session's extension-roots provider. */
 const CALLBACK_AGENT = "callback-root-agent";
-const ENV_KEYS = ["PI_CODING_AGENT_DIR", "OMP_PROFILE", "PI_PROFILE"] as const;
+const ENV_KEYS = ["SCIENT_AGENT_DIR", "SCIENT_AGENT_PROFILE", "SCIENT_AGENT_PROFILE_FALLBACK"] as const;
 
 /**
  * Whether a session's task tool lists the explicit root's agent, its callback-supplied agent, and what a task call
@@ -102,7 +102,7 @@ describe("a session's task tool after another session in its directory discovere
 		cwd = tempDir.join("project");
 		// User-level discovery reads the process-global agent dir and home: point both at this test's fixture,
 		// and restore them when the test ends.
-		setAgentDir(tempDir.join("home/.omp/agent"));
+		setAgentDir(tempDir.join("home/.scient-agent/agent"));
 		homedirSpy = spyOn(os, "homedir").mockReturnValue(tempDir.join("home"));
 		for (const [root, agent] of [
 			["explicit-root", EXPLICIT_AGENT],

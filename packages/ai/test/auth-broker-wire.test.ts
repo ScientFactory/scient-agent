@@ -481,7 +481,7 @@ describe("auth-broker wire surface", () => {
 		fx = await startBrokerFixture({ store: new SqliteAuthCredentialStore(db), version: VERSION });
 		const warn = vi.spyOn(logger, "warn");
 		const skewWarnings = () => warn.mock.calls.filter(([, context]) => context?.brokerVersion !== undefined);
-		// The store names its own reports by install id; a fixed one keeps the test off the real `~/.omp/install-id`.
+		// The store names its own reports by install id; a fixed one keeps the test off the real `~/.scient-agent/install-id`.
 		const installId = "00000000-0000-4000-8000-000000000001";
 		vi.spyOn(utils, "getInstallId").mockReturnValue(installId);
 		const current = fx.client();

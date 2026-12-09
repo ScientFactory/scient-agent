@@ -39,7 +39,7 @@ describe("profile alias installer", () => {
 			label: "a bash function that forwards subcommands through omp",
 			options: { shellPath: "/bin/bash", platform: "linux" },
 			configPath: "/home/me/.bashrc",
-			lines: ["omp-work() {", 'command omp --profile=work "$@"'],
+			lines: ["omp-work() {", 'command scient-agent --profile=work "$@"'],
 		},
 		{
 			label: "a zsh alias under ZDOTDIR",
@@ -50,8 +50,8 @@ describe("profile alias installer", () => {
 		{
 			label: "a fish function that forwards argv",
 			options: { shellPath: "/opt/homebrew/bin/fish", platform: "darwin" },
-			configPath: "/home/me/.config/fish/conf.d/omp-profiles.fish",
-			lines: ["function omp-work --wraps omp", "command omp --profile=work $argv"],
+			configPath: "/home/me/.config/fish/conf.d/scient-agent-profiles.fish",
+			lines: ["function omp-work --wraps scient-agent", "command scient-agent --profile=work $argv"],
 		},
 		{
 			label: "a fish function under XDG_CONFIG_HOME",
@@ -60,15 +60,15 @@ describe("profile alias installer", () => {
 				platform: "linux",
 				env: { XDG_CONFIG_HOME: "/home/me/.dotfiles/config" },
 			},
-			configPath: "/home/me/.dotfiles/config/fish/conf.d/omp-profiles.fish",
-			lines: ["function omp-work --wraps omp"],
+			configPath: "/home/me/.dotfiles/config/fish/conf.d/scient-agent-profiles.fish",
+			lines: ["function omp-work --wraps scient-agent"],
 		},
 		// PowerShell aliases cannot carry arguments.
 		{
 			label: "a PowerShell function",
 			options: { shellPath: "pwsh.exe", platform: "win32", homeDir: WIN_HOME },
 			configPath: pwshProfile,
-			lines: ["function omp-work", "& omp --profile=work @args"],
+			lines: ["function omp-work", "& scient-agent --profile=work @args"],
 		},
 	] as Array<{ label: string; options: Partial<ProfileAliasInstallOptions>; configPath: string; lines: string[] }>)(
 		"writes $label",
@@ -80,7 +80,9 @@ describe("profile alias installer", () => {
 	);
 
 	it("reports the forwarded command and can target the current source invocation", async () => {
-		expect((await install({ shellPath: "/bin/bash", platform: "linux" })).result.command).toBe("omp --profile=work");
+		expect((await install({ shellPath: "/bin/bash", platform: "linux" })).result.command).toBe(
+			"scient-agent --profile=work",
+		);
 
 		const script = "/repo/packages/coding-agent/src/cli.ts";
 		const { result, content } = await install({
@@ -124,7 +126,7 @@ describe("profile alias installer", () => {
 		const { result, content } = await install({ platform: "win32", homeDir: WIN_HOME, env });
 		expect(result.shell).toBe(shell);
 		expect(result.configPath).toBe(configPath);
-		expect(content).toContain("& omp --profile=work @args");
+		expect(content).toContain("& scient-agent --profile=work @args");
 	});
 
 	it.each([
@@ -141,7 +143,7 @@ describe("profile alias installer", () => {
 			shellPath: "/bin/fish",
 			homeDir: WIN_HOME,
 			env: { XDG_CONFIG_HOME: "D:\\xdg" },
-			configPath: "D:/xdg/fish/conf.d/omp-profiles.fish",
+			configPath: "D:/xdg/fish/conf.d/scient-agent-profiles.fish",
 			reload: "source",
 		},
 		// A UNC root must not collapse to /server/share/me.
@@ -161,22 +163,24 @@ describe("profile alias installer", () => {
 	it("replaces a previous block for the same alias", async () => {
 		const previous = [
 			"before",
-			"# >>> omp profile alias: omp-work >>>",
-			"alias omp-work='command omp --profile=old'",
-			"# <<< omp profile alias: omp-work <<<",
+			"# >>> scient-agent profile alias: omp-work >>>",
+			"alias omp-work='command scient-agent --profile=old'",
+			"# <<< scient-agent profile alias: omp-work <<<",
 			"after",
 		].join("\n");
 		const { content } = await install({ shellPath: "/bin/zsh", platform: "darwin" }, { "/home/me/.zshrc": previous });
 		expect(content).toContain("before");
 		expect(content).toContain("after");
-		expect(content).toContain('command omp --profile=work "$@"');
+		expect(content).toContain('command scient-agent --profile=work "$@"');
 		expect(content).not.toContain("--profile=old");
 	});
 
 	it("refuses to rewrite a malformed managed block missing its end marker", async () => {
 		// An unmatched start marker (interrupted or hand-edited install) would let the next
 		// install splice from the stale start through a new end, deleting user config.
-		const original = ["# >>> omp profile alias: omp-work >>>", "omp-work() {", "export SECRET=keepme"].join("\n");
+		const original = ["# >>> scient-agent profile alias: omp-work >>>", "omp-work() {", "export SECRET=keepme"].join(
+			"\n",
+		);
 		let wrote = false;
 		await expect(
 			installProfileAlias({
@@ -196,8 +200,8 @@ describe("profile alias installer", () => {
 	});
 
 	it.each([
-		{ options: { aliasName: "omp", shellPath: "/bin/bash" }, error: "Refusing to shadow" },
-		{ options: { aliasName: "OMP", shellPath: "/bin/bash" }, error: "Refusing to shadow" },
+		{ options: { aliasName: "scient-agent", shellPath: "/bin/bash" }, error: "Refusing to shadow" },
+		{ options: { aliasName: "SCIENT-AGENT", shellPath: "/bin/bash" }, error: "Refusing to shadow" },
 		{ options: { aliasName: "if", shellPath: "/bin/bash", platform: "linux" }, error: "reserved word" },
 		{ options: { aliasName: "end", shellPath: "/opt/homebrew/bin/fish", platform: "linux" }, error: "reserved word" },
 		{ options: { aliasName: "foreach", shellPath: "pwsh.exe", platform: "win32" }, error: "reserved word" },
@@ -261,6 +265,6 @@ describe("resolveProfileAliasCommandFromProcess", () => {
 				argv: ["bun", "/$bunfs/root/packages/coding-agent/src/cli.js"],
 				compiled: true,
 			}),
-		).toEqual({ display: "omp", posix: "omp", fish: "omp", powerShell: "omp" });
+		).toEqual({ display: "scient-agent", posix: "scient-agent", fish: "scient-agent", powerShell: "scient-agent" });
 	});
 });

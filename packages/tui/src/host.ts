@@ -360,7 +360,7 @@ export async function startHost(options: HostOptions): Promise<Host> {
 		else assumed.close();
 	}
 	// The repository's `tui` debug tool names a socket here. Imported lazily: hosts without it load none of the server.
-	const debugPath = Bun.env.OMP_TUI_DEBUG;
+	const debugPath = Bun.env.SCIENT_AGENT_TUI_DEBUG;
 	const debug = debugPath ? new (await import("./debug/server")).DebugServer(debugPath) : undefined;
 
 	// A signal can release the driver while startup is awaiting the handshake.

@@ -50,7 +50,8 @@ async function runHook(
 	const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "th-")));
 	const target = path.join(root, targetName);
 	const cwd = options?.crossDirectory ? path.join(root, "start") : root;
-	const sock = process.platform === "win32" ? `\\\\.\\pipe\\omp-touch-${crypto.randomUUID()}` : path.join(root, "s");
+	const sock =
+		process.platform === "win32" ? `\\\\.\\pipe\\scient-agent-touch-${crypto.randomUUID()}` : path.join(root, "s");
 	const frames: { body: Buffer; connection: number; before: string }[] = [];
 	let connections = 0;
 	let pid: number;
@@ -314,7 +315,7 @@ it.skipIf(process.platform !== "linux" && process.platform !== "darwin")(
 	async () => {
 		using temp = TempDir.createSync("omp-touch-hook-xdg-");
 		const xdg = temp.join("xdg-cache");
-		await fs.promises.mkdir(path.join(xdg, "omp"), { recursive: true });
+		await fs.promises.mkdir(path.join(xdg, "scient-agent"), { recursive: true });
 		const child = Bun.spawn(
 			[
 				process.execPath,
@@ -324,7 +325,7 @@ import * as path from "node:path";
 import { touchHookDir } from "@oh-my-pi/pi-coding-agent/eval/touch-hook/stage";
 import { setAgentDir } from "@oh-my-pi/pi-utils/dirs";
 const config = path.join(process.env.OMP_HOOK_TEST_ROOT, "config");
-process.env.PI_CONFIG_DIR = path.relative(os.homedir(), config);
+process.env.SCIENT_AGENT_CONFIG_DIR = path.relative(os.homedir(), config);
 setAgentDir(path.join(config, "agent"));
 console.log(await touchHookDir());`,
 			],
@@ -343,7 +344,7 @@ console.log(await touchHookDir());`,
 		// stderr rides along so a failed import or resolver throw shows its cause.
 		expect({ code, stderr }).toMatchObject({ code: 0 });
 		const dir = stdout.trim();
-		expect(path.dirname(dir)).toBe(path.join(xdg, "omp", "cache", "touch-hook"));
+		expect(path.dirname(dir)).toBe(path.join(xdg, "scient-agent", "cache", "touch-hook"));
 		expect(await Bun.file(path.join(dir, "_omp_preload.cjs")).exists()).toBe(true);
 	},
 );

@@ -59,7 +59,7 @@ function withManagedSkills(resetSkills = false): () => string {
 		originalAgentDir = getAgentDir();
 		home = await fs.mkdtemp(path.join(os.tmpdir(), "omp-autolearn-"));
 		spyOn(os, "homedir").mockReturnValue(home);
-		setAgentDir(path.join(home, ".omp", "agent"));
+		setAgentDir(path.join(home, ".scient-agent", "agent"));
 	});
 	afterEach(async () => {
 		spyOn(os, "homedir").mockRestore();

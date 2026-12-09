@@ -8,7 +8,13 @@ import { clearAgentPluginRootCache } from "@oh-my-pi/pi-coding-agent/discovery/a
 import { clearClaudePluginRootsCache } from "@oh-my-pi/pi-coding-agent/discovery/helpers";
 import { __resetDirsFromEnvForTests, getPluginsDir, removeWithRetries, setAgentDir } from "@oh-my-pi/pi-utils";
 
-const ENV_KEYS = ["HOME", "USERPROFILE", "OMP_PROFILE", "PI_PROFILE", "PI_CODING_AGENT_DIR"] as const;
+const ENV_KEYS = [
+	"HOME",
+	"USERPROFILE",
+	"SCIENT_AGENT_PROFILE",
+	"SCIENT_AGENT_PROFILE_FALLBACK",
+	"SCIENT_AGENT_DIR",
+] as const;
 
 /** Clears every plugin-discovery cache (registry roots, agent-plugin roots, fs). */
 export function clearDiscoveryCaches(): void {
@@ -19,7 +25,7 @@ export function clearDiscoveryCaches(): void {
 
 /**
  * Registers hooks giving each test a fresh realpath'd temp HOME (env + os.homedir)
- * and an agent dir at `<home>/.omp/agent`, restoring env, dirs and caches afterwards.
+ * and an agent dir at `<home>/.scient-agent/agent`, restoring env, dirs and caches afterwards.
  */
 export function useTempHome(prefix: string): { readonly home: string } {
 	const state = { home: "" };
@@ -31,7 +37,7 @@ export function useTempHome(prefix: string): { readonly home: string } {
 		process.env.HOME = state.home;
 		process.env.USERPROFILE = state.home;
 		vi.spyOn(os, "homedir").mockReturnValue(state.home);
-		setAgentDir(path.join(state.home, ".omp", "agent"));
+		setAgentDir(path.join(state.home, ".scient-agent", "agent"));
 		enableProvider("claude-plugins");
 	});
 	afterEach(async () => {
@@ -65,7 +71,7 @@ export function skillMd(frontmatter: string, body = "Body"): string {
 }
 
 /**
- * Writes `<home>/.omp/plugins/installed_plugins.json`. A string value is shorthand
+ * Writes `<home>/.scient-agent/plugins/installed_plugins.json`. A string value is shorthand
  * for one user-scope entry installed at that path; arrays are written verbatim.
  */
 export async function writeRegistry(

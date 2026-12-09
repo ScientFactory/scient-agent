@@ -38,7 +38,7 @@ async function writeAgent(root: string, name: string, body: string): Promise<voi
 }
 
 async function writeOmpPluginAgent(home: string): Promise<void> {
-	const userPluginsRoot = path.join(home, ".omp", "plugins");
+	const userPluginsRoot = path.join(home, ".scient-agent", "plugins");
 	const pluginRoot = path.join(userPluginsRoot, "node_modules", "loom");
 	await Bun.write(
 		path.join(pluginRoot, "package.json"),
@@ -56,7 +56,7 @@ async function writeOmpPluginAgent(home: string): Promise<void> {
 }
 
 // Register an omp-installed marketplace plugin via the OMP plugin registry
-// (`~/.omp/plugins/installed_plugins.json`), the path listClaudePluginRoots
+// (`~/.scient-agent/plugins/installed_plugins.json`), the path listClaudePluginRoots
 // reads as origin "omp" — distinct from the node_modules path above. `manifest`
 // controls the declared plugin dialect: `.omp-plugin/plugin.json` (OMP-native),
 // `.claude-plugin/plugin.json` (Claude Code), `both` (OMP wins by precedence),
@@ -83,7 +83,7 @@ async function writeOmpMarketplacePlugin(
 		}
 	}
 
-	const registryDir = path.join(home, ".omp", "plugins");
+	const registryDir = path.join(home, ".scient-agent", "plugins");
 	await Bun.write(
 		path.join(registryDir, "installed_plugins.json"),
 		JSON.stringify({
@@ -118,8 +118,8 @@ describe("discoverAgents", () => {
 	});
 
 	test("loads OMP agents but skips Claude Code custom agents", async () => {
-		await fs.mkdir(path.join(projectDir, ".omp", "agents"), { recursive: true });
-		await Bun.write(path.join(projectDir, ".omp", "agents", "omp-test-agent.md"), OMP_AGENT_MD);
+		await fs.mkdir(path.join(projectDir, ".scient-agent", "agents"), { recursive: true });
+		await Bun.write(path.join(projectDir, ".scient-agent", "agents", "omp-test-agent.md"), OMP_AGENT_MD);
 
 		await fs.mkdir(path.join(tempHome, ".claude", "agents"), { recursive: true });
 		await Bun.write(path.join(tempHome, ".claude", "agents", "user-cc-test-agent.md"), CLAUDE_AGENT_MD);
@@ -131,7 +131,7 @@ describe("discoverAgents", () => {
 
 		expect(names).toContain("omp-test-agent");
 		expect(names).not.toContain("cc-test-agent");
-		expect(projectAgentsDir).toBe(path.join(projectDir, ".omp", "agents"));
+		expect(projectAgentsDir).toBe(path.join(projectDir, ".scient-agent", "agents"));
 	});
 
 	test("reuses a persisted parse, but reparses a same-size edit with a restored mtime", async () => {
@@ -178,7 +178,7 @@ describe("discoverAgents", () => {
 	});
 
 	test("rescans additions and removals and promotes the next definition of the same name", async () => {
-		const dir = path.join(projectDir, ".omp", "agents");
+		const dir = path.join(projectDir, ".scient-agent", "agents");
 		const first = path.join(dir, "01-primary.md");
 		await fs.mkdir(dir, { recursive: true });
 		await Bun.write(first, OMP_AGENT_MD);
@@ -212,7 +212,10 @@ describe("discoverAgents", () => {
 		const projectExt = path.join(tempHome, "project-ext");
 		await writeAgent(cliExt, "collide", markdown("collide", "from-cli", "cli body"));
 		await writeAgent(projectExt, "collide", markdown("collide", "from-project-settings", "project body"));
-		await Bun.write(path.join(projectDir, ".omp", "settings.json"), JSON.stringify({ extensions: [projectExt] }));
+		await Bun.write(
+			path.join(projectDir, ".scient-agent", "settings.json"),
+			JSON.stringify({ extensions: [projectExt] }),
+		);
 		injectOmpExtensionCliRoots([cliExt], tempHome, projectDir);
 
 		const { agents } = await discoverAgents(projectDir, tempHome);
@@ -256,7 +259,10 @@ describe("discoverAgents", () => {
 		] as const) {
 			await writeAgent(root, name, markdown(name, name, "body"));
 		}
-		await Bun.write(path.join(projectDir, ".omp", "settings.json"), JSON.stringify({ extensions: [settingsExt] }));
+		await Bun.write(
+			path.join(projectDir, ".scient-agent", "settings.json"),
+			JSON.stringify({ extensions: [settingsExt] }),
+		);
 		await writeOmpPluginAgent(tempHome);
 
 		injectOmpExtensionCliRoots([staleExt], tempHome, projectDir);

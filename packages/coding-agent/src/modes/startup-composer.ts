@@ -53,7 +53,7 @@ export function beginStartupComposer(options: PrepaintComposerOptions = {}): voi
 }
 
 /**
- * Whether the config overlays (`PI_CONFIG_FILES`, then the `--config` `files`) leave the cached first
+ * Whether the config overlays (`SCIENT_AGENT_CONFIG_FILES`, then the `--config` `files`) leave the cached first
  * frame valid: none sets a setting declared `prepaint`, nor a scalar at a group holding one (legacy
  * `theme: <name>` migrates into `theme.dark`). An unreadable overlay fails the launch, so nothing
  * paints before its error.

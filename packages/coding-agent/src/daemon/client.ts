@@ -745,7 +745,7 @@ class DaemonConnection implements DaemonClient {
 				if (mode === "start" && (launchCheckedAt === undefined || Date.now() - launchCheckedAt >= RESPAWN_MS)) {
 					// A recent failed start (ours or any other caller's) holds back the next one.
 					const failure = await readStartFailure();
-					// A record for another endpoint (e.g. a since-fixed OMP_DAEMON_TCP) does not hold this one back.
+					// A record for another endpoint (e.g. a since-fixed SCIENT_AGENT_DAEMON_TCP) does not hold this one back.
 					if (failure && failure.address === daemonAddress() && Date.now() < startRetryAt(failure)) {
 						throw startBackoffError(failure);
 					}
@@ -1294,7 +1294,7 @@ const SMOKE_DAEMON_EXIT_MS = 10_000;
 
 /**
  * Point every daemon use of this process at a fresh private runtime dir (and
- * off any `OMP_DAEMON_TCP`), for the distribution smoke test. The returned
+ * off any `SCIENT_AGENT_DAEMON_TCP`), for the distribution smoke test. The returned
  * cleanup closes the shared client, shuts that daemon down, restores the
  * environment, and removes the dir.
  */

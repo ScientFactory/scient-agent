@@ -6,7 +6,7 @@ import * as path from "node:path";
 import { computeMnemopiBankScope, extendRecallWithLegacyBanks } from "@oh-my-pi/pi-coding-agent/mnemopi/config";
 import { removeWithRetries, TempDir } from "@oh-my-pi/pi-utils";
 
-// Same shape as `~/.omp/memories/mnemopi/` on a real install.
+// Same shape as `~/.scient-agent/memories/mnemopi/` on a real install.
 let rootDir: TempDir;
 let dbDir: string;
 let banksDir: string;

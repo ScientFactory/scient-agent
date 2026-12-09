@@ -1557,7 +1557,7 @@ describe("Settings", () => {
 
 		it("drops user-level warnings that #readProjectSettings does not merge", async () => {
 			mockCapabilityWarnings([
-				`[OMP] Failed to parse ${path.join(tempDir.path(), "home", ".omp", "agent", "settings.json")}`,
+				`[OMP] Failed to parse ${path.join(tempDir.path(), "home", ".scient-agent", "agent", "settings.json")}`,
 				"[OMP] Failed to load: boom",
 				`[OMP] Failed to parse ${projectSettingsJson()}`,
 			]);

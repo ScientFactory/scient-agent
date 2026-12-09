@@ -69,7 +69,7 @@ export function getChangelogPath(): string | undefined {
 
 /**
  * omp's config directories: user-level is the agent dir (`getAgentDir()`: profile,
- * `PI_CONFIG_DIR`, and `PI_CODING_AGENT_DIR` aware); project-level is `<cwd>/.omp`.
+ * `SCIENT_AGENT_CONFIG_DIR`, and `SCIENT_AGENT_DIR` aware); project-level is `<cwd>/.scient-agent`.
  */
 export interface ConfigDirEntry {
 	path: string;
@@ -77,9 +77,9 @@ export interface ConfigDirEntry {
 }
 
 export interface GetConfigDirsOptions {
-	/** Include user-level directories (~/.omp/agent/...). Default: true */
+	/** Include user-level directories (~/.scient-agent/agent/...). Default: true */
 	user?: boolean;
-	/** Include project-level directories (.omp/...). Default: true */
+	/** Include project-level directories (.scient-agent/...). Default: true */
 	project?: boolean;
 	/** Current working directory for project paths. Default: getProjectDir() */
 	cwd?: string;
@@ -97,7 +97,7 @@ export interface GetConfigDirsOptions {
  * @example
  * // Get all command directories
  * getConfigDirs("commands")
- * // → [{ path: "~/.omp/agent/commands", level: "user" }, { path: "<cwd>/.omp/commands", level: "project" }]
+ * // → [{ path: "~/.scient-agent/agent/commands", level: "user" }, { path: "<cwd>/.scient-agent/commands", level: "project" }]
  *
  * @example
  * // Get only existing project skill directories
@@ -156,7 +156,7 @@ export function findConfigFile(subpath: string, options: GetConfigDirsOptions = 
 // =============================================================================
 
 /**
- * Find the nearest project config directory (`.omp/<subpath>`) by walking up from cwd.
+ * Find the nearest project config directory (`.scient-agent/<subpath>`) by walking up from cwd.
  * Returns it as a single entry, or an empty array when no ancestor has one.
  */
 export function findAllNearestProjectConfigDirs(subpath: string, cwd: string = getProjectDir()): ConfigDirEntry[] {
