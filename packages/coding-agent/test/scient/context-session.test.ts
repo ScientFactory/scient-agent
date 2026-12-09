@@ -10,7 +10,7 @@ import { AuthStorage } from "../../src/session/auth-storage";
 import { SessionManager } from "../../src/session/session-manager";
 
 it("keeps external tool names out of the initial SDK prompt and eval description and mount notices", async () => {
-	using temp = TempDir.createSync("@scient-context-session-");
+	using temp = TempDir.createSync("scient-context-session-");
 	const authStorage = await AuthStorage.create(":memory:");
 	authStorage.keys.setRuntime("openai", "test-key");
 	const calls: string[] = [];

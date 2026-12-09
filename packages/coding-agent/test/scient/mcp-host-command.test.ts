@@ -174,7 +174,7 @@ describe("a conversation picking up a sign-in made elsewhere", () => {
 	});
 
 	it("revalidates a warm paginated catalog, releases the probe, and picks up an external sign-in on the next prompt", async () => {
-		using temp = TempDir.createSync("@scient-mcp-warm-");
+		using temp = TempDir.createSync("scient-mcp-warm-");
 		const db = path.join(temp.path(), "auth.db");
 		const sessionAuth = new AuthStorage(new SqliteAuthCredentialStore(new Database(db)));
 		const externalAuth = new AuthStorage(new SqliteAuthCredentialStore(new Database(db)));
@@ -408,7 +408,7 @@ describe("which server mcp login signs in to", () => {
 	});
 
 	it("signs an ordinary server in from the file discovery read, only when that entry is the selected one", async () => {
-		using temp = TempDir.createSync("@scient-mcp-login-select-");
+		using temp = TempDir.createSync("scient-mcp-login-select-");
 		const file = path.join(temp.path(), ".mcp.json");
 		await Bun.write(file, JSON.stringify({ mcpServers: { api: { type: "http", url: URL_A } } }));
 		const source = { provider: "mcp-json", providerName: "", path: file, level: "project" } as SourceMeta;
@@ -426,7 +426,7 @@ describe("which server mcp login signs in to", () => {
 	});
 
 	it("signs in to a URL-only entry (Cursor, Claude) over the transport discovery inferred", async () => {
-		using temp = TempDir.createSync("@scient-mcp-login-urlonly-");
+		using temp = TempDir.createSync("scient-mcp-login-urlonly-");
 		const file = path.join(temp.path(), "mcp.json");
 		await Bun.write(file, JSON.stringify({ mcpServers: { api: { url: URL_A } } }));
 		const source = { provider: "cursor", providerName: "", path: file, level: "user" } as SourceMeta;

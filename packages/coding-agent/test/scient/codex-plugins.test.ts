@@ -71,7 +71,7 @@ describe("installed Codex plugins", () => {
 		for (const key of ENV_KEYS) restoreEnvValue(key, undefined);
 		settings = Settings.isolated();
 		release = initializeWithSettings(settings);
-		temp = TempDir.createSync("@scient-codex-plugins-");
+		temp = TempDir.createSync("scient-codex-plugins-");
 		const home = temp.join("home");
 		codexHome = temp.join("codex-home");
 		cwd = temp.join("project");

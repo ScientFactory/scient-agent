@@ -355,7 +355,7 @@ export function useRetryFallbackHarness(): RetryFallbackHarness {
 	);
 
 	beforeAll(async () => {
-		tempDir = TempDir.createSync("@pi-retry-fallback-");
+		tempDir = TempDir.createSync("pi-retry-fallback-");
 		initTheme();
 		authStorage = await AuthStorage.create(path.join(tempDir.path(), "testauth.db"));
 		for (const provider of [

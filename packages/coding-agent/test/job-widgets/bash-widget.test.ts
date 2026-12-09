@@ -109,7 +109,7 @@ describe("bash job widgets", () => {
 		// scient(SA-SHELL-TRACE): begin - Scient records the trace this test inspects only when visualization is on.
 		cfgDisplayShellVisualization.set(session.settings, true);
 		// scient(SA-SHELL-TRACE): end
-		const temp = TempDir.createSync("@omp-redirect-");
+		const temp = TempDir.createSync("omp-redirect-");
 		try {
 			const dir = await fs.realpath(temp.path());
 			const job = await start(`cd '${dir}' && { printf 'round 1/3\\nround 2/3\\n'; sleep 30; } > bench.log 2>&1`);

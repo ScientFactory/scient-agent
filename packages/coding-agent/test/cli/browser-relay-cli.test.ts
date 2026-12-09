@@ -128,7 +128,7 @@ describe("scient-agent browser-relay install", () => {
 	let stopWorker: (() => void) | undefined;
 
 	beforeEach(async () => {
-		dir = await TempDir.create("@omp-relay-install-");
+		dir = await TempDir.create("omp-relay-install-");
 		spyOn(console, "log").mockImplementation(() => {});
 	});
 

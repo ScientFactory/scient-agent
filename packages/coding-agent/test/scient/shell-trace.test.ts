@@ -12,7 +12,7 @@ let cwd: string;
 let manager: AsyncJobManager;
 
 beforeEach(() => {
-	tmp = TempDir.createSync("@scient-shell-trace-");
+	tmp = TempDir.createSync("scient-shell-trace-");
 	cwd = tmp.path();
 	manager = new AsyncJobManager({});
 });

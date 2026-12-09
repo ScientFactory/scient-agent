@@ -52,7 +52,11 @@ describe("research-audience wording", () => {
 			"- MUST assume reader technical; warmth NEVER means dumbing down.",
 			"- Match the reader's expertise; warmth NEVER means sacrificing precision.",
 		],
-		["personalities/pragmatic.md", "- MUST assume reader technical.", "- Match the reader's expertise."],
+		[
+			"personalities/pragmatic.md",
+			"- Concise, respectful, task-focused; MUST assume a technical reader.",
+			"- Concise, respectful, task-focused; match the reader's expertise.",
+		],
 	];
 	const wrap = (sentence: string) => `before\n${sentence}\nafter`;
 	const fixture = () => Object.fromEntries(cases.map(([file, from]) => [base + file, wrap(from)]));

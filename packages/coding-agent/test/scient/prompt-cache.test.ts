@@ -74,7 +74,7 @@ describe("message_end carries the confirmed prompt-cache entry", () => {
 
 	beforeEach(() => {
 		vi.useFakeTimers();
-		tempDir = TempDir.createSync("@scient-prompt-cache-");
+		tempDir = TempDir.createSync("scient-prompt-cache-");
 	});
 
 	afterEach(async () => {
@@ -126,7 +126,7 @@ describe("cache_warming_stopped carries the entry warming left", () => {
 
 	beforeEach(async () => {
 		vi.useFakeTimers();
-		tempDir = TempDir.createSync("@scient-prompt-cache-stop-");
+		tempDir = TempDir.createSync("scient-prompt-cache-stop-");
 		const agentDir = tempDir.path();
 		authStorage = await AuthStorage.create(path.join(agentDir, "auth.db"));
 		const settings = await Settings.loadIsolated({ agentDir, cwd: agentDir });

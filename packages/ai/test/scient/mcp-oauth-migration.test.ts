@@ -28,7 +28,7 @@ describe("legacy MCP OAuth migration", () => {
 	};
 
 	beforeEach(() => {
-		dir = TempDir.createSync("@pi-mcp-oauth-migration-");
+		dir = TempDir.createSync("pi-mcp-oauth-migration-");
 		dbPath = path.join(dir.path(), "agent.db");
 	});
 	afterEach(() => dir.removeSync());

@@ -157,7 +157,7 @@ describe("global --profile flag", () => {
 	});
 
 	it("loads the profile's agent .env before command modules import pi-utils env", async () => {
-		using root = TempDir.createSync("@omp-profile-cli-env-");
+		using root = TempDir.createSync("omp-profile-cli-env-");
 		const config = root.join("home", ".test-config");
 		await Promise.all([
 			Bun.write(path.join(config, "agent", ".env"), "OMP_PROFILE_BOOTSTRAP_SENTINEL=default\n"),
@@ -175,7 +175,7 @@ describe("global --profile flag", () => {
 	}, 30_000);
 
 	it("handles an invalid SCIENT_AGENT_PROFILE at dispatch instead of crashing the module import", async () => {
-		using root = TempDir.createSync("@omp-profile-cli-env-bad-");
+		using root = TempDir.createSync("omp-profile-cli-env-bad-");
 		const [stdout, stderr, exit] = await runProbe(
 			["--version"],
 			'"HANDLED"',
