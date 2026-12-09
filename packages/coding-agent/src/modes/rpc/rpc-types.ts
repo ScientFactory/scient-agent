@@ -46,6 +46,9 @@ import type { RpcLoginProvider } from "../../scient/sign-in-providers";
 // scient(SA-LIVE-HOST-DELEGATION): begin - A host that owns its turns sends spoken requests itself.
 import type { RpcLiveDelegationFrame } from "../../scient/live-host-delegation";
 // scient(SA-LIVE-HOST-DELEGATION): end
+// scient(SA-RPC-AWAITED-JOBS): begin - A host shows the background jobs the agent's next turn waits on.
+import type { RpcAwaitedJob } from "../../scient/awaited-jobs";
+// scient(SA-RPC-AWAITED-JOBS): end
 
 // ============================================================================
 // RPC Commands (stdin)
@@ -261,6 +264,10 @@ export interface RpcSessionState {
 	queuedMessageCount: number;
 	/** Background jobs, their deliveries, child agents or queued peer messages can still wake the session. */
 	hasPendingAsyncWork: boolean;
+	// scient(SA-RPC-AWAITED-JOBS): begin - A host shows the background jobs the agent's next turn waits on.
+	/** The running background jobs whose results start the next turn. */
+	awaitedJobs?: RpcAwaitedJob[];
+	// scient(SA-RPC-AWAITED-JOBS): end
 	/** Same predicate as `session_settled`: idle with nothing queued or pending. */
 	isSettled: boolean;
 	/** Displayable queue-chip text for pending user-authored messages, mirroring
