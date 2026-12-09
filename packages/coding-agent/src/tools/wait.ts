@@ -41,6 +41,9 @@ import type { IrcMessage } from "../irc/irc-types";
 import { earlierCalls, everyCall } from "./earlier-calls";
 import type { CoordinationDetails } from "./details/wait";
 import { throwIfAborted } from "./tool-errors";
+// scient(SA-RPC-END-TURN): begin - An RPC host's agent ends its turn instead of blocking on its own background work.
+import { resultsStartTurns } from "../scient/end-turn-waits";
+// scient(SA-RPC-END-TURN): end
 
 import { cfgLaunchEnabled, type WaitIdleTimeout, waitIdleTimeout } from "./settings";
 
@@ -465,6 +468,9 @@ export class WaitTool implements AgentTool<typeof waitSchema, CoordinationDetail
 
 	constructor(private readonly session: ToolSession) {
 		this.#endTurn = session.tuiTranscript === true;
+		// scient(SA-RPC-END-TURN): begin - An RPC host's agent ends its turn instead of blocking on its own background work.
+		this.#endTurn ||= resultsStartTurns(session);
+		// scient(SA-RPC-END-TURN): end
 		this.#assignmentWait = (session.taskDepth ?? 0) > 0 || session.tanFork === true;
 	}
 
@@ -473,7 +479,9 @@ export class WaitTool implements AgentTool<typeof waitSchema, CoordinationDetail
 		if (idleTimeout !== this.#descriptionFor) {
 			this.#description = prompt.render(waitDescription, {
 				endTurn: this.#endTurn,
-				externalHost: this.session.backgroundLifecycle !== "interactive",
+				// scient(SA-RPC-END-TURN): begin - An RPC host's shell jobs start the agent's next turn when they finish.
+				externalHost: this.session.backgroundLifecycle !== "interactive" && !resultsStartTurns(this.session),
+				// scient(SA-RPC-END-TURN): end
 				subagent: (this.session.taskDepth ?? 0) > 0,
 				ladder: idleTimeout === "ladder",
 				untilNews: idleTimeout === "none",
@@ -914,6 +922,9 @@ export class WaitTool implements AgentTool<typeof waitSchema, CoordinationDetail
 						span,
 						elapsedMs,
 						streak,
+						// scient(SA-RPC-END-TURN): begin - An observed-only shell job never wakes the agent: it keeps waiting on one.
+						!watchedOnly,
+						// scient(SA-RPC-END-TURN): end
 					);
 					if (picks) elapsedTails?.session.commit(picks);
 					return returned;
@@ -1011,13 +1022,18 @@ export class WaitTool implements AgentTool<typeof waitSchema, CoordinationDetail
 		span: IdleSpan,
 		elapsedMs: number,
 		streak: IdleStreak | undefined,
+		// scient(SA-RPC-END-TURN): begin - An observed-only shell job never wakes the agent: it keeps waiting on one.
+		wakes = true,
+		// scient(SA-RPC-END-TURN): end
 	): AgentToolResult<CoordinationDetails> {
 		const waitedMs = (streak?.waitedMs ?? 0) + elapsedMs;
 		this.#idle = { endedAt: Date.now(), waitedMs };
 		if (span.kind !== "long" || !streak || !result.useless) return result;
 		const notice = prompt.render(this.#assignmentWait ? waitIdleForkTemplate : waitIdleTemplate, {
 			waited: formatDuration(waitedMs),
-			endTurn: this.#endTurn,
+			// scient(SA-RPC-END-TURN): begin - An observed-only shell job never wakes the agent: it keeps waiting on one.
+			endTurn: this.#endTurn && wakes,
+			// scient(SA-RPC-END-TURN): end
 		});
 		return { ...result, content: [...result.content, { type: "text", text: notice }] };
 	}
