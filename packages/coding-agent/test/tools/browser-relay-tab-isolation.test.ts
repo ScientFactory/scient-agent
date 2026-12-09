@@ -505,7 +505,7 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("relay tab ownership", () => {
 		});
 	}, 60_000);
 
-	it("opens a default tab in the browser of the tab omp used last, not the first selected one", async () => {
+	it("opens a default tab in the browser of the tab Scient Agent used last, not the first selected one", async () => {
 		const secondHello = Promise.withResolvers<void>();
 		let hellos = 0;
 		await withRelay(
@@ -596,7 +596,7 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("relay tab ownership", () => {
 		});
 	}, 60_000);
 
-	it("empties a password manager's menu only in the tab omp drives", async () => {
+	it("empties a password manager's menu only in the tab Scient Agent drives", async () => {
 		// A stand-in password manager: a focused password field opens its inline menu, a chrome-extension:// frame in
 		// a closed shadow root, the way 1Password draws it.
 		const { vaultDir, vaultId } = await writeStandInVault(
@@ -660,7 +660,7 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("relay tab ownership", () => {
 			async ({ fixture, open }) => {
 				const { name } = await open("vault-submit", { url: "/login?who=submit", timeoutMs: 20_000 });
 				const page = (await fixture.browser.pages()).find(page => page.url().includes("who=submit"));
-				if (!page) throw new Error("omp's tab is gone");
+				if (!page) throw new Error("Scient Agent's tab is gone");
 				// The page adds frames of its own as the card opens, so one sweep empties them with it: one to an extension
 				// that is not installed, one to a vault page no site may load, and one whose `src` carries page text.
 				await page.evaluate(`document.addEventListener("submit", () => {
@@ -677,7 +677,10 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("relay tab ownership", () => {
 						return shown(result);
 					},
 					(error: unknown) => {
-						if (!(error instanceof Error) || !error.message.includes("omp could not reattach to the tab"))
+						if (
+							!(error instanceof Error) ||
+							!error.message.includes("Scient Agent could not reattach to the tab")
+						)
 							throw error;
 						return error.message;
 					},

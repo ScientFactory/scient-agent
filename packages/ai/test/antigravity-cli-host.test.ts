@@ -216,7 +216,7 @@ describe("AgyHost idle stop", () => {
 });
 
 describe("AgyHost sibling tool calls", () => {
-	it("hands parallel MCP calls to omp one step at a time on the same live conversation", async () => {
+	it("hands parallel MCP calls to Scient Agent one step at a time on the same live conversation", async () => {
 		const harness = new Harness();
 		const outputs: McpToolOutput[] = [];
 		const host = new AgyHost(harness.geminiDir, {

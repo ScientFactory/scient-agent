@@ -677,7 +677,7 @@ describe("job widget spec validation", () => {
 		expect(errorsOf(base, [{ id: "out", lines: ["rps=56"] }])).toEqual([]);
 	});
 
-	it("rejects rules reading omp's tool-call markers in a subagent's tool results", () => {
+	it("rejects rules reading Scient Agent's tool-call markers in a subagent's tool results", () => {
 		const counted = errorsOf(
 			{
 				title: "subagent",

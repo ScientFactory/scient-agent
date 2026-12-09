@@ -2085,7 +2085,7 @@ describe("requestRemoteCompaction wire formats", () => {
 		});
 	});
 
-	test("keeps the generic omp summarizer format for other endpoints", async () => {
+	test("keeps the generic Scient Agent summarizer format for other endpoints", async () => {
 		const { fetch, requests } = recordFetch(() =>
 			Response.json({ summary: "generic summary", shortSummary: "generic" }),
 		);

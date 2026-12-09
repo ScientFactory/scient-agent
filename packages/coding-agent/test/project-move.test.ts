@@ -185,7 +185,7 @@ test("refuses to move a project owned by a live session", async () => {
 	try {
 		const result = await cli(source, destination);
 		expect(result.code).not.toBe(0);
-		expect(result.stderr).toContain(`Close active OMP session ${id}`);
+		expect(result.stderr).toContain(`Close active Scient Agent session ${id}`);
 		expect(await Bun.file(journal).text()).toBe(initial);
 		expect(await Bun.file(path.join(source, "nested", "keep.txt")).text()).toBe("workspace data");
 		expect(await fs.stat(destination).catch(() => undefined)).toBeUndefined();

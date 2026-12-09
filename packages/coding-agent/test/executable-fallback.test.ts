@@ -108,7 +108,7 @@ process.stdout.write(Bun.spawnSync([exe, "-e", "console.log('running build')"]).
 		},
 	);
 
-	it("restarts a build started by path as itself, not as another omp on PATH", () => {
+	it("restarts a build started by path as itself, not as another Scient Agent on PATH", () => {
 		stubLaunch(running, [running, launcher], { "scient-agent": launcher });
 		expect(resolveRestartCmd()).toEqual([running]);
 	});

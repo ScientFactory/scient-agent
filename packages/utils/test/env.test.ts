@@ -268,7 +268,7 @@ describe("$envExact", () => {
 	});
 });
 
-describe("OTEL_* from omp's own .env files", () => {
+describe("OTEL_* from Scient Agent's own .env files", () => {
 	const names = [
 		"OTEL_PROBE_AGENT",
 		"OTEL_PROBE_HOME",

@@ -517,9 +517,9 @@ describe("ProcessTerminalInput input, resize, title and mouse", () => {
 	it("saves the title once, sanitizes it, and restores it on stop", async () => {
 		const h = begin();
 		h.writes.length = 0;
-		h.input.setTitle("omp\x1b]evil\x07 — work");
+		h.input.setTitle("Scient Agent\x1b]evil\x07 — work");
 		h.input.setTitle("next");
-		expect(h.writes).toEqual(["\x1b[22;0t\x1b]0;omp]evil — work\x07", "\x1b]0;next\x07"]);
+		expect(h.writes).toEqual(["\x1b[22;0t\x1b]0;Scient Agent]evil — work\x07", "\x1b]0;next\x07"]);
 		await h.input.stop();
 		expect(h.out()).toContain("\x1b[23;0t");
 	});
@@ -905,12 +905,14 @@ describe("ProcessTerminalInput emoji presentation", () => {
 
 	it("switches WezTerm to Unicode 14 under a label and pops back to it on stop", () => {
 		const h = begin({ env: { WEZTERM_PANE: "0" } });
-		expect(h.writes[0]).toContain("\x1b]1337;UnicodeVersion=push omp\x1b\\\x1b]1337;UnicodeVersion=14\x1b\\");
+		expect(h.writes[0]).toContain(
+			"\x1b]1337;UnicodeVersion=push Scient Agent\x1b\\\x1b]1337;UnicodeVersion=14\x1b\\",
+		);
 		// Its default Unicode 9 advances U+FE0F one cell; the pushed 14 advances it two.
 		expect(h.input.capabilities.emoji.vs16Wide).toBe(true);
 		h.writes.length = 0;
 		h.input.stop();
-		expect(h.out()).toContain("\x1b]1337;UnicodeVersion=pop omp\x1b\\");
+		expect(h.out()).toContain("\x1b]1337;UnicodeVersion=pop Scient Agent\x1b\\");
 		expect(setup({ env: KITTY }).out()).not.toContain("UnicodeVersion");
 	});
 

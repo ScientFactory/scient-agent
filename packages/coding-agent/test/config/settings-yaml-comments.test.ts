@@ -10,7 +10,7 @@ import { readYaml, useSettingsSandbox } from "../helpers/tcodingagen35-settings"
 
 // A hand-maintained config like the one in #11477: comments, a quoted scalar, blank lines, a list
 // level with its key, and a trailing newline.
-const HAND_WRITTEN = `# omp global config, hand maintained
+const HAND_WRITTEN = `# Scient Agent global config, hand maintained
 # fallback ladder documented below
 modelRoles:
   default: anthropic/claude-fable-5-1:xhigh   # daily driver
@@ -36,7 +36,7 @@ describe("Settings config.yml comment preservation (#11477)", () => {
 		cfgThemeDark.set(settings, "titanium");
 		await settings.flush();
 
-		expect(readText()).toBe(`# omp global config, hand maintained
+		expect(readText()).toBe(`# Scient Agent global config, hand maintained
 # fallback ladder documented below
 modelRoles:
   default: anthropic/claude-fable-5-1:xhigh # daily driver

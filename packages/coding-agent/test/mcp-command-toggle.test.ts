@@ -68,7 +68,7 @@ describe("/mcp enable and disable", () => {
 		await writeProject({ windbg: { type: "stdio", command: "windbg-mcp", platforms: [otherPlatform] } });
 		const source = {
 			provider: "native",
-			providerName: "OMP",
+			providerName: "Scient Agent",
 			path: getMCPConfigPath("project", env.projectDir),
 			level: "project" as const,
 		};

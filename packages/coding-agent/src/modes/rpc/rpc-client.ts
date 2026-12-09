@@ -1478,7 +1478,10 @@ export class RpcClient {
 	 * env var, config).
 	 */
 	// scient(SA-AUTH): begin - A host signs out every stored sign-in of an entry when it names no credential.
-	async logout(providerId: string, credentialId?: number): Promise<{ remainingSource?: string; providerId?: string; signOutError?: string }> {
+	async logout(
+		providerId: string,
+		credentialId?: number,
+	): Promise<{ remainingSource?: string; providerId?: string; signOutError?: string }> {
 		const response = await this.#send({ type: "logout", providerId, credentialId });
 		return this.#getData<{ remainingSource?: string; providerId?: string; signOutError?: string }>(response);
 	}

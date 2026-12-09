@@ -387,7 +387,7 @@ describe("CodexSessionStore", () => {
 	});
 });
 
-it("persists a foreign session with a fresh OMP identity and source provenance", async () => {
+it("persists a foreign session with a fresh Scient Agent identity and source provenance", async () => {
 	const { info, store } = await createClaudeFixture();
 	const sessionDir = path.join(tempRoot, "omp-sessions");
 	const persisted = await persistForeignSession(store, info, { sessionDir, suppressBreadcrumb: true });

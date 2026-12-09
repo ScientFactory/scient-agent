@@ -318,9 +318,7 @@ describe("native addon cache", () => {
 		expect((await environment("push", "refs/heads/main", "123", "xyz")).name).not.toBe(main.name);
 
 		// These expressions are expanded by Actions before its cache service sees them.
-		expect(restore.with.key).toContain(
-			["inputs.target", "steps.native-env.outputs.name"].map(expression).join("-"),
-		);
+		expect(restore.with.key).toContain(["inputs.target", "steps.native-env.outputs.name"].map(expression).join("-"));
 		expect(restore.with["restore-keys"]).toBeUndefined();
 		expect(save.with.key).toBe(expression("steps.native-cache.outputs.cache-primary-key"));
 		expect(save.if).toBe("steps.native-cache.outputs.cache-hit != 'true' && steps.native-env.outputs.save == 'true'");
