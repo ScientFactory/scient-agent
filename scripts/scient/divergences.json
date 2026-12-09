@@ -724,6 +724,22 @@
 			"verification": [
 				"bun --cwd=packages/coding-agent test test/scient/end-turn-waits.test.ts test/tan-tool-presentation.test.ts"
 			]
+		},
+		"SA-RPC-AWAITED-JOBS": {
+			"status": "active",
+			"contract": "RPC get_state reports awaitedJobs: the running background jobs (id, type, label, optional intent, startTime) whose results start the session's next turn, the jobs behind hasPendingAsyncWork. A result already delivered is not listed. A host reads it after each turn ends to show the work the agent waits on.",
+			"owned": [
+				"packages/coding-agent/src/scient/awaited-jobs.ts",
+				"packages/coding-agent/test/scient/awaited-jobs.test.ts"
+			],
+			"upstream": [
+				"packages/coding-agent/src/modes/rpc/rpc-mode.ts",
+				"packages/coding-agent/src/modes/rpc/rpc-types.ts",
+				"packages/coding-agent/src/modes/rpc/wire/state.ts"
+			],
+			"verification": [
+				"bun --cwd=packages/coding-agent test test/scient/awaited-jobs.test.ts"
+			]
 		}
 	}
 }

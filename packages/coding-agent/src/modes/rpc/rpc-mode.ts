@@ -110,6 +110,9 @@ import { RpcNextMessagePredictor } from "../../scient/next-message";
 // scient(SA-PROMPT-CACHE): begin - A host compacts an idle conversation before its prompt cache expires.
 import { withPromptCache } from "../../scient/prompt-cache";
 // scient(SA-PROMPT-CACHE): end
+// scient(SA-RPC-AWAITED-JOBS): begin - A host shows the background jobs the agent's next turn waits on.
+import { rpcAwaitedJobs } from "../../scient/awaited-jobs";
+// scient(SA-RPC-AWAITED-JOBS): end
 // scient(SA-PLAN-MODE): begin - A host plans with the agent before it acts, and approves the plan.
 import { RpcPlanController } from "../../scient/rpc-plan";
 // scient(SA-PLAN-MODE): end
@@ -2776,6 +2779,9 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 					autoCompactionEnabled: session.autoCompactionEnabled,
 					queuedMessageCount: session.queuedMessageCount,
 					hasPendingAsyncWork: session.wakeSources !== undefined,
+					// scient(SA-RPC-AWAITED-JOBS): begin - A host shows the background jobs the agent's next turn waits on.
+					awaitedJobs: rpcAwaitedJobs(session),
+					// scient(SA-RPC-AWAITED-JOBS): end
 					// A scheduled goal continuation will start a turn: not settled. A "not settled"
 					// answer opens a stretch that `session_settled` closes.
 					isSettled: settleWatcher.isSettled(),

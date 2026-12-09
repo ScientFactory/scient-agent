@@ -27,6 +27,18 @@ export const stateDefs = {
 		"planFilePath?": doc("string", "The plan file the agent drafts, while plan mode is on."),
 	},
 	// scient(SA-PLAN-MODE): end
+	// scient(SA-RPC-AWAITED-JOBS): begin - A host shows the background jobs the agent's next turn waits on.
+	AwaitedJob: doc(
+		{
+			id: "string",
+			type: "'bash' | 'task' | 'eval'",
+			label: doc("string", "The job's label; for `bash`, its command."),
+			"intent?": doc("string", "What the job is for, in the model's words, when the call that started it said."),
+			startTime: doc("number", "Epoch ms when the job started."),
+		},
+		"A running background job whose result starts the session's next turn.",
+	),
+	// scient(SA-RPC-AWAITED-JOBS): end
 	GoalOp: "'get' | 'create' | 'resume' | 'pause' | 'drop'",
 	GoalStatus: "'active' | 'paused' | 'budget-limited' | 'complete' | 'dropped'",
 	SlashCommandSource: "'builtin' | 'skill' | 'extension' | 'custom' | 'mcp_prompt' | 'file'",
@@ -154,6 +166,9 @@ export const stateDefs = {
 			),
 			false,
 		),
+		// scient(SA-RPC-AWAITED-JOBS): begin - A host shows the background jobs the agent's next turn waits on.
+		awaitedJobs: absentAs(doc("AwaitedJob[]", "The running background jobs whose results start the next turn."), []),
+		// scient(SA-RPC-AWAITED-JOBS): end
 		isSettled: absentAs(
 			doc("boolean", "Idle with nothing queued or pending; same predicate as `session_settled`."),
 			false,
