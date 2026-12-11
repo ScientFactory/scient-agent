@@ -377,7 +377,9 @@ export class WaitTool implements AgentTool<typeof waitSchema, CoordinationDetail
 		if (idleTimeout !== this.#descriptionFor) {
 			this.#description = prompt.render(waitDescription, {
 				endTurn: this.#endTurn,
-				externalHost: this.session.backgroundLifecycle !== "interactive",
+				// scient(SA-RPC-END-TURN): begin - An RPC host's shell jobs start the agent's next turn when they finish.
+				externalHost: this.session.backgroundLifecycle !== "interactive" && !resultsStartTurns(this.session),
+				// scient(SA-RPC-END-TURN): end
 				subagent: (this.session.taskDepth ?? 0) > 0,
 				ladder: idleTimeout === "ladder",
 				untilNews: idleTimeout === "none",

@@ -11,6 +11,7 @@
  * session is headless like a subagent, yet it must read the same `wait` text as its parent so its
  * prompt cache still hits.
  */
+import type { PublishedShellJob } from "../exec/shell-job-controller";
 import type { ToolSession } from "../tools";
 
 let rpcHost = false;
@@ -23,4 +24,18 @@ export function setRpcHost(on: boolean): void {
 /** A session of an RPC host that is not a subagent: each of its results starts its next turn. */
 export function resultsStartTurns(session: Pick<ToolSession, "taskDepth">): boolean {
 	return rpcHost && (session.taskDepth ?? 0) === 0;
+}
+
+/** What Oh My Pi tells an external host's agent about its shell jobs: their results reach it only through `wait`. */
+const OBSERVED_ONLY = "These jobs do not keep your final answer open.";
+/** What an RPC host's agent is told instead: as in the terminal, each result starts its next turn. */
+const WAKES = "Each one's result starts your next turn: nothing else left? End your turn.";
+
+/**
+ * The notice for shell jobs a command left running. In an RPC host a top-level session's shell jobs
+ * start its next turn when they finish, so their notice says so instead of sending the agent to `wait`.
+ */
+export function shellJobsWakeNotice(notice: string, jobs: readonly Pick<PublishedShellJob, "observeOnly">[]): string {
+	// Scient's test fails when Oh My Pi rewords its sentence.
+	return jobs.some(job => job.observeOnly) ? notice : notice.replace(OBSERVED_ONLY, WAKES);
 }
