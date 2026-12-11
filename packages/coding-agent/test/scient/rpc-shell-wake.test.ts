@@ -29,8 +29,8 @@ function session(extra: Partial<ToolSession> = {}): ToolSession {
 	} as ToolSession;
 }
 
-async function launch(command: string, extra: Partial<ToolSession> = {}) {
-	const result = await new BashTool(session(extra)).execute("launch", { command });
+async function launch(command: string, extra: Partial<ToolSession> = {}, timeout?: number) {
+	const result = await new BashTool(session(extra)).execute("launch", { command, timeout });
 	const text = result.content.find(part => part.type === "text")?.text ?? "";
 	const id = result.details?.backgroundJobs?.[0]?.id;
 	const job = id ? manager.getJob(id) : undefined;
@@ -56,8 +56,9 @@ afterEach(async () => {
 describe("shell jobs in an RPC host", () => {
 	it("start the agent's next turn, with or without a deadline, and say so", async () => {
 		setRpcHost(true);
-		for (const command of ["sleep 30 &", "timeout 30 sleep 30 &"]) {
-			const { job, text } = await launch(command);
+		for (const timeout of [undefined, 30]) {
+			const { job, text } = await launch("sleep 30 &", {}, timeout);
+			expect(job.deadlineAt === undefined).toBe(timeout === undefined);
 			expect(holdsOwnerRun(job)).toBe(true);
 			expect(text).toContain("Each one's result starts your next turn");
 			expect(text).not.toContain("do not keep your final answer open");
