@@ -4,6 +4,7 @@ import { logger } from "@oh-my-pi/pi-utils";
 import { credentialDataMatches, resolveCredentialIdentityKey, serializeCredential } from "./sqlite-credential-store";
 import type { BlockStoreHealth } from "./blocks";
 import type { AccountPolicies } from "./policy";
+import type { CredentialSources } from "./sources";
 import type { AuthCredentialStore } from "./store";
 import { REMOTE_REFRESH_SENTINEL } from "./types";
 import type {
@@ -14,6 +15,7 @@ import type {
 	AuthCredentialSnapshotEntry,
 	AuthStorageData,
 	CredentialDisabledEvent,
+	CredentialSource,
 	CredentialsApi,
 	DisabledCredentialSummary,
 	OAuthCredential,
@@ -94,6 +96,8 @@ function storedCredentialArraysEqual(left: StoredCredential[], right: StoredCred
 export interface CredentialPoolOptions {
 	policies: AccountPolicies;
 	blockHealth: BlockStoreHealth;
+	/** Lent logins, shared across store replacements; the store overlays them on its own rows. */
+	sources: CredentialSources;
 	/** Called whenever a provider's credential set changed locally. */
 	onReset: (provider: string) => void;
 }
@@ -669,6 +673,14 @@ export class CredentialPool implements CredentialsApi {
 			?.id;
 	}
 
+	setSource(provider: string, source: CredentialSource): void {
+		this.#options.sources.set(provider, source);
+	}
+
+	removeSource(provider: string): void {
+		this.#options.sources.remove(provider);
+	}
+
 	/**
 	 * Remove credential for a provider.
 	 */
@@ -798,7 +810,9 @@ export class CredentialPool implements CredentialsApi {
 	// scient(SA-AUTH): begin - A broker's sign-ins stay with the broker.
 	/** Only a broker-backed store re-fetches a snapshot. */
 	get heldByBroker(): boolean {
-		return this.#store.refreshSnapshot !== undefined;
+		// A store that lends external sign-ins beside its own re-reads them too; it knows whether a broker holds its own.
+		const held = (this.#store as { readonly heldByBroker?: boolean }).heldByBroker;
+		return held ?? this.#store.refreshSnapshot !== undefined;
 	}
 
 	heldByBrokerFor(provider: string): boolean {

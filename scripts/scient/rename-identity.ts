@@ -271,7 +271,10 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 		["toMatch(/^omp\\/\\d/)", `toMatch(/^${COMMAND}\\/\\d/)`],
 	],
 	"packages/ai/test/openai-compat-user-agent.test.ts": [
-		["toMatch(/^omp\\/\\d+\\.\\d+\\.\\d+$/)", `toMatch(/^${COMMAND}\\/\\d+\\.\\d+\\.\\d+$/)`],
+		[
+			"toMatch(/^omp\\/\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$/)",
+			`toMatch(/^${COMMAND}\\/\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$/)`,
+		],
 	],
 	"packages/ai/test/vercel-gateway-attribution.test.ts": [
 		[
@@ -428,6 +431,10 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 		['const fileName = "omp-darwin-arm64";', `const fileName = "${COMMAND}-darwin-arm64";`],
 		['"omp-darwin-x64 is not omp-darwin-arm64"', `"omp-darwin-x64 is not ${COMMAND}-darwin-arm64"`],
 		[`userAgent: \`omp/\${VERSION}\``, `userAgent: \`${COMMAND}/\${VERSION}\``],
+		// Signed build manifests name the files the renamed executable looks for.
+		["205765664 macos-arm64 omp-darwin-arm64", `205765664 macos-arm64 ${COMMAND}-darwin-arm64`],
+		["1 linux-arm64 omp-darwin-arm64", `1 linux-arm64 ${COMMAND}-darwin-arm64`],
+		['"lists no omp-darwin-arm64 for macos-arm64"', `"lists no ${COMMAND}-darwin-arm64 for macos-arm64"`],
 	],
 	"packages/coding-agent/test/executable-fallback.test.ts": [
 		['"omp"', `"${COMMAND}"`],
@@ -441,6 +448,7 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 	],
 	"packages/coding-agent/test/run-status.test.ts": [["app=omp", `app=${COMMAND}`]],
 	"packages/coding-agent/test/modes/controllers/extension-ui-controller.test.ts": [["app=omp", `app=${COMMAND}`]],
+	"packages/coding-agent/test/modes/stop-terminal-title-osc-teardown.test.ts": [["app=omp", `app=${COMMAND}`]],
 	"packages/coding-agent/test/gc-cli.test.ts": [
 		["\\n.omp-sessions/work.jsonl", "\\n.scient-agent-sessions/work.jsonl"],
 	],
