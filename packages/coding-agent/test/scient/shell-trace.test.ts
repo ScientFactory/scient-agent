@@ -32,8 +32,6 @@ function createBashTool(settings: Record<string, unknown> = {}): BashTool {
 		getSessionSpawns: () => "*",
 		asyncJobManager: manager,
 		settings: Settings.isolated({
-			"async.enabled": false,
-			"bash.autoBackground.enabled": false,
 			"bashInterceptor.enabled": false,
 			"astGrep.enabled": false,
 			"astEdit.enabled": false,

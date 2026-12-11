@@ -84,6 +84,8 @@ describe("sign-in providers", () => {
 		"devin-windsurf",
 		// A Google browser sign-in through the managed Antigravity CLI.
 		"antigravity-cli",
+		// A Google browser sign-in for a Google AI Ultra plan.
+		"google-ai-ultra",
 		// AWS Identity Center, Builder ID, or Google and GitHub through a one-time code; a key is one choice among them.
 		"kiro-login",
 	];

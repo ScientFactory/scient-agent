@@ -5,11 +5,12 @@ import type { AssistantMessage, Model, Usage } from "@oh-my-pi/pi-ai";
 import { getBundledModel } from "@oh-my-pi/pi-catalog/models";
 import { ModelRegistry } from "@oh-my-pi/pi-coding-agent/config/model-registry";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
-import { withPromptCache } from "@oh-my-pi/pi-coding-agent/scient/prompt-cache";
+import { leaveIdleCompactionToHost, withPromptCache } from "@oh-my-pi/pi-coding-agent/scient/prompt-cache";
 import { SecretObfuscator } from "@oh-my-pi/pi-coding-agent/secrets";
 import { AgentSession, type AgentSessionEvent } from "@oh-my-pi/pi-coding-agent/session/agent-session";
 import { AuthStorage } from "@oh-my-pi/pi-coding-agent/session/auth-storage";
 import { CacheWarmer } from "@oh-my-pi/pi-coding-agent/session/cache-warmer";
+import { resolveModelCompactionSettings } from "@oh-my-pi/pi-coding-agent/session/model-compaction-threshold";
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
 import { TempDir } from "@oh-my-pi/pi-utils";
 
@@ -200,5 +201,19 @@ describe("cache_warming_stopped carries the entry warming left", () => {
 		vi.advanceTimersByTime(LONG_TTL_MS);
 		const [stop] = await stopWarming();
 		expect(stop && withPromptCache(stop, session)).not.toHaveProperty("promptCache");
+	});
+});
+
+describe("the agent's own idle compaction", () => {
+	it("stays off over RPC even where the configuration turns it on", () => {
+		const settings = Settings.isolated({ "compaction.idleEnabled": true });
+		leaveIdleCompactionToHost(settings, true);
+		expect(resolveModelCompactionSettings(settings, undefined).idleEnabled).toBe(false);
+	});
+
+	it("keeps the configured value in the terminal", () => {
+		const settings = Settings.isolated({ "compaction.idleEnabled": true });
+		leaveIdleCompactionToHost(settings, false);
+		expect(resolveModelCompactionSettings(settings, undefined).idleEnabled).toBe(true);
 	});
 });

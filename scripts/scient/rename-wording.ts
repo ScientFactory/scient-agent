@@ -365,8 +365,9 @@ const FRIENDLY_READER: WordingPair = [
 	"- Match the reader's expertise; warmth NEVER means sacrificing precision.",
 ];
 const CFG_SETTINGS: WordingPair = [`cfg://: ${COMMAND} settings;`, "cfg://: agent settings;"];
-const BROWSER_PROFILE: WordingPair = ["an omp-owned profile", "an agent-owned profile"];
-const BROWSER_RELAY: WordingPair = [`the ${PRODUCT} relay`, "the browser relay"];
+const BROWSER_PROFILE: WordingPair = [`uses ${PRODUCT} profile`, "uses the agent's profile"];
+const BROWSER_OWN: WordingPair = [`${PRODUCT}'s own`, "the agent's own"];
+const BROWSER_RELAY_TABS: WordingPair = ["omp-opened relay tabs", "relay tabs the agent opened"];
 
 /**
  * Words the rules above cannot reach or would get wrong: a string that is only
@@ -433,7 +434,7 @@ const LABELS: Record<string, WordingPair[]> = {
 	"crates/voice/src/device/linux.rs": [['c"omp"', `c"${COMMAND}"`]],
 	// Prompts, where things are the agent's rather than the product's.
 	"packages/coding-agent/src/prompts/internal-urls/cfg.md": [CFG_SETTINGS],
-	"packages/coding-agent/src/prompts/tools/browser.md": [BROWSER_PROFILE, BROWSER_RELAY],
+	"packages/coding-agent/src/prompts/tools/browser.md": [BROWSER_PROFILE, BROWSER_OWN, BROWSER_RELAY_TABS],
 	// The Python client's README, which names the command the client starts.
 	"sdk/python/omp-rpc/README.md": [["omp --mode rpc", `${COMMAND} --mode rpc`]],
 };

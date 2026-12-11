@@ -121,11 +121,12 @@
 		},
 		"SA-ROOT": {
 			"status": "active",
-			"contract": "State lives under Scient Agent's config root; a host-assigned root (SCIENT_AGENT_ROOT, from the launch environment only) is authoritative, also for user config, natives, global daemons, session owners, crash logs and .env files outside it; browser state follows the active root; a sign-in helper never takes over one Oh My Pi registered. Tests never inherit a host's assignment: the root's and each package's bunfig.toml preload a file that clears the host-assigned SCIENT_AGENT_* variables, while the agent's shell children keep them.",
+			"contract": "State lives under Scient Agent's config root; a host-assigned root (SCIENT_AGENT_ROOT, from the launch environment only) is authoritative, also for user config, natives, global daemons, crash logs and .env files outside it; browser state follows the active root; a sign-in helper never takes over one Oh My Pi registered. Tests never inherit a host's assignment: the root's and each package's bunfig.toml preload a file that clears the host-assigned SCIENT_AGENT_* variables, while the agent's shell children keep them.",
 			"owned": [
 				"packages/utils/src/scient/root.ts",
 				"packages/utils/test/scient/host-root.test.ts",
 				"packages/coding-agent/test/scient/user-config-root.test.ts",
+				"packages/coding-agent/test/scient/relay-launcher-root.test.ts",
 				"scripts/scient/test-preload.ts",
 				"packages/agent/bunfig.toml",
 				"packages/ai/bunfig.toml",
@@ -146,6 +147,7 @@
 				"crates/natives/src/crash_handler.rs",
 				"crates/natives/src/oauth_callback/darwin.rs",
 				"crates/natives/src/oauth_callback/linux.rs",
+				"packages/coding-agent/src/tools/browser/relay/native-host-manifest.ts",
 				"packages/coding-agent/src/tools/browser/storage-state.ts",
 				"packages/metaharness/bunfig.toml",
 				"packages/utils/src/dirs.ts",
@@ -277,6 +279,7 @@
 				"packages/ai/src/auth-broker/discover.ts",
 				"packages/ai/src/auth-broker/hybrid-store.ts",
 				"packages/ai/src/auth-broker/server.ts",
+				"packages/ai/src/auth/sources.ts",
 				"packages/ai/src/auth/store.ts",
 				"packages/ai/src/auth/usage.ts",
 				"packages/coding-agent/src/cli/auth-broker-cli.ts",
@@ -536,6 +539,7 @@
 				"packages/coding-agent/test/scient/prompt-cache.test.ts"
 			],
 			"upstream": [
+				"packages/coding-agent/src/main.ts",
 				"packages/coding-agent/src/modes/controllers/event-controller.ts",
 				"packages/coding-agent/src/modes/rpc/rpc-client.ts",
 				"packages/coding-agent/src/modes/rpc/rpc-mode.ts",

@@ -7,8 +7,10 @@
  * still read it. An inferred entry, a changed conversation and a cache that never expires report
  * nothing. The agent's own idle compaction stays a terminal feature, so the two never race.
  */
+import type { Settings } from "../config/settings";
 import type { AgentSession, AgentSessionEvent } from "../session/agent-session";
 import type { PromptCacheTier } from "../session/cache-warmer";
+import { cfgCompactionIdleEnabled } from "../session/context-settings";
 
 export interface RpcPromptCacheEntry {
 	/** Retention tier the provider wrote the entry under: `short` (minutes) or `long` (about an hour). */
@@ -42,4 +44,13 @@ export function withPromptCache(
 	if (!carries) return event;
 	const promptCache = confirmedPromptCache(session);
 	return promptCache === undefined ? event : { ...event, promptCache };
+}
+
+/**
+ * Turns the agent's own idle compaction off for a process serving an RPC host, whatever the
+ * configuration says: the host compacts an idle conversation itself, at `cache_warming_stopped`,
+ * and the agent compacting a long conversation again on its next prompt would race it.
+ */
+export function leaveIdleCompactionToHost(settings: Settings, rpcHost: boolean): void {
+	if (rpcHost) cfgCompactionIdleEnabled.override(settings, false);
 }

@@ -77,6 +77,7 @@ export const launchHelp = {
 		}),
 		"from-claude": Flags.boolean({ description: "Import a Claude Code session into Scient Agent" }),
 		"from-codex": Flags.boolean({ description: "Import a Codex session into Scient Agent" }),
+		"from-agy": Flags.boolean({ description: "Import an Antigravity CLI (agy) session into Scient Agent" }),
 		"session-dir": Flags.string({ description: "Directory for session storage and lookup" }),
 		"session-id": Flags.string({
 			description: "Open the session with this ID (a lowercase UUID), or start one under it",
