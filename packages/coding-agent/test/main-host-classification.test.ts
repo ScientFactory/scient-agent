@@ -39,7 +39,7 @@ it("classifies an interactive host before opening auth storage", async () => {
 	expect(observedTimeout).toBe(5000);
 });
 
-it("standalone auth discovery routes by PI_CONFIG_FILES policy over main config", async () => {
+it("standalone auth discovery routes by SCIENT_AGENT_CONFIG_FILES policy over main config", async () => {
 	using tempDir = TempDir.createSync("omp-standalone-policy-");
 	const overlayPath = tempDir.join("policy.yml");
 	await Bun.write(
@@ -56,8 +56,8 @@ it("standalone auth discovery routes by PI_CONFIG_FILES policy over main config"
       priority: 70
 `,
 	);
-	const previousOverlay = process.env.PI_CONFIG_FILES;
-	process.env.PI_CONFIG_FILES = overlayPath;
+	const previousOverlay = process.env.SCIENT_AGENT_CONFIG_FILES;
+	process.env.SCIENT_AGENT_CONFIG_FILES = overlayPath;
 	resetSettingsForTest();
 	try {
 		const storage = await discoverAuthStorage(tempDir.path(), { cwd: tempDir.path() });
@@ -77,7 +77,7 @@ it("standalone auth discovery routes by PI_CONFIG_FILES policy over main config"
 			storage.close();
 		}
 	} finally {
-		restoreEnvValue("PI_CONFIG_FILES", previousOverlay);
+		restoreEnvValue("SCIENT_AGENT_CONFIG_FILES", previousOverlay);
 		resetSettingsForTest();
 	}
 });

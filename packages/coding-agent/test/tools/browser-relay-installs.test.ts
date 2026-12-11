@@ -28,7 +28,7 @@ import { refreshRelayNativeHost, writeRelayNativeHost } from "../../src/tools/br
 import { type RelayServer, startRelayServer } from "../../src/tools/browser/relay/server";
 
 const OLD = "1.2.3";
-const MANIFEST = "sh.omp.browser.json";
+const MANIFEST = "com.scientfactory.agent.browser.json";
 
 let home: TempDir;
 let registryFile: string;
@@ -233,11 +233,11 @@ describe("Chrome native host install", () => {
 				"net.imput.helium",
 			].map(browser => `.config/${browser}/NativeMessagingHosts`),
 		},
-		{ platform: "win32", roots: [".omp/browser-relay"] },
+		{ platform: "win32", roots: [".scient-agent/browser-relay"] },
 	];
 	for (const { platform, roots } of pathCases) {
 		it(`writes a native host manifest admitting every install's ID to every ${platform} browser location`, async () => {
-			const dir = home.join(".omp/browser-relay");
+			const dir = home.join(".scient-agent/browser-relay");
 			const ids = [
 				"pppppppppppppppppppppppppppppppp",
 				"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -252,7 +252,7 @@ describe("Chrome native host install", () => {
 			expect(targets).toEqual(roots.map(root => home.join(root, MANIFEST)));
 			for (const target of targets) {
 				expect(await Bun.file(target).json()).toEqual({
-					name: "sh.omp.browser",
+					name: "com.scientfactory.agent.browser",
 					description: "omp browser native messaging host",
 					path: path.join(dir, platform === "win32" ? "native-host.cmd" : "native-host"),
 					type: "stdio",
@@ -292,7 +292,7 @@ describe("Chrome native host install", () => {
 			const source = home.join("print-env.ts");
 			await Bun.write(
 				source,
-				"process.stdout.write(JSON.stringify({ natives: process.env.PI_NATIVES_DIR ?? null, data: process.env.XDG_DATA_HOME ?? null, config: process.env.PI_CONFIG_DIR ?? null }));\n",
+				"process.stdout.write(JSON.stringify({ natives: process.env.SCIENT_AGENT_NATIVES_DIR ?? null, data: process.env.XDG_DATA_HOME ?? null, config: process.env.SCIENT_AGENT_CONFIG_DIR ?? null }));\n",
 			);
 			const options = { platform: "linux" as const, home: home.path(), dir, command: [process.execPath, source] };
 			// Chrome's environment: none of the shell profile's variables.
@@ -307,12 +307,18 @@ describe("Chrome native host install", () => {
 				return printed;
 			};
 			const natives = home.join("omp's natives");
-			await writeRelayNativeHost([], { ...options, env: { PI_NATIVES_DIR: natives, XDG_DATA_HOME: "/xdg/data" } });
+			await writeRelayNativeHost([], {
+				...options,
+				env: { SCIENT_AGENT_NATIVES_DIR: natives, XDG_DATA_HOME: "/xdg/data" },
+			});
 			expect(await runHost()).toEqual({ natives, data: "/xdg/data", config: null });
 			// A startup refresh from an omp without the profile keeps them; one that sets a value updates it.
 			await refreshRelayNativeHost([], { ...options, env: {} });
-			await refreshRelayNativeHost([], { ...options, env: { PI_CONFIG_DIR: ".omp-work", XDG_DATA_HOME: "/xdg/2" } });
-			expect(await runHost()).toEqual({ natives, data: "/xdg/2", config: ".omp-work" });
+			await refreshRelayNativeHost([], {
+				...options,
+				env: { SCIENT_AGENT_CONFIG_DIR: ".scient-agent-work", XDG_DATA_HOME: "/xdg/2" },
+			});
+			expect(await runHost()).toEqual({ natives, data: "/xdg/2", config: ".scient-agent-work" });
 			// An explicit install writes exactly the installing environment, so unsetting a variable takes effect.
 			await writeRelayNativeHost([], { ...options, env: {} });
 			expect(await runHost()).toEqual({ natives: null, data: null, config: null });

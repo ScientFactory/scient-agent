@@ -81,7 +81,7 @@ export interface NativeBackendOptions {
 	readonly frameInterval?: number;
 	/** Timers; defaults to the connection's clock. */
 	readonly clock?: NativeClock;
-	/** Sees every frame after it is sent (the `OMP_TUI_DEBUG` server's `tsp` log). */
+	/** Sees every frame after it is sent (the `SCIENT_AGENT_TUI_DEBUG` server's `tsp` log). */
 	readonly onFrame?: (frame: TspFrame) => void;
 	/**
 	 * Whether this surface is the one the user sees and types into (default: always). While false it

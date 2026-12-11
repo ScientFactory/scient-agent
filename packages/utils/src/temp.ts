@@ -7,7 +7,7 @@ import * as path from "node:path";
  * Owned temporary directory, removed via `remove()` or `using`/`await using`.
  *
  * Relative prefixes create under the OS temp dir, never the process cwd; an
- * absolute prefix picks the parent, e.g. `path.join(os.homedir(), ".omp-x-")`.
+ * absolute prefix picks the parent, e.g. `path.join(os.homedir(), ".scient-agent-x-")`.
  * No prefix means `"pi-temp-"`.
  */
 export class TempDir {

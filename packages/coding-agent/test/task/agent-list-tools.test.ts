@@ -22,7 +22,7 @@ describe("task description agent tool grants", () => {
 			projectAgentsDir: null,
 		});
 		const session = {
-			cwd: "/tmp/omp-agent-list-tools",
+			cwd: "/tmp/scient-agent-agent-list-tools",
 			hasUI: false,
 			settings: Settings.isolated(),
 			getSessionFile: () => null,

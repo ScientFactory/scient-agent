@@ -538,7 +538,7 @@ function getChunkMessageId(update: SessionUpdate): string | undefined {
 
 const cleanupRoots: string[] = [];
 const harnesses: AgentHarness[] = [];
-const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+const originalAgentDir = process.env.SCIENT_AGENT_DIR;
 const fallbackAgentDir = path.join(getConfigRootDir(), "agent");
 
 afterEach(async () => {
@@ -552,7 +552,7 @@ afterEach(async () => {
 		setAgentDir(originalAgentDir);
 	} else {
 		setAgentDir(fallbackAgentDir);
-		delete process.env.PI_CODING_AGENT_DIR;
+		delete process.env.SCIENT_AGENT_DIR;
 	}
 	resetSettingsForTest();
 	// Renames index titles in the process-wide `<agentDir>/history.db`; Windows cannot delete it while open.
@@ -1003,7 +1003,9 @@ describe("ACP agent", () => {
 		expect(text).toMatch(/Plan approved/);
 		expect(text).not.toContain(harness.cwdA);
 		expect(text).not.toContain("autosaved to");
-		expect(await Bun.file(path.join(harness.cwdA, ".omp", "plans", "WORDS_COUNTER_PLAN.md")).text()).toBe(PLAN_TEXT);
+		expect(await Bun.file(path.join(harness.cwdA, ".scient-agent", "plans", "WORDS_COUNTER_PLAN.md")).text()).toBe(
+			PLAN_TEXT,
+		);
 		expect(session.planModeState).toBeUndefined();
 	});
 
@@ -1104,7 +1106,7 @@ describe("ACP agent", () => {
 			attempt: 1,
 			maxAttempts: 2,
 			delayMs: 500,
-			errorMessage: `${errorMessage}\nraw-http-request=/tmp/omp-test-request.json`,
+			errorMessage: `${errorMessage}\nraw-http-request=/tmp/scient-agent-test-request.json`,
 		});
 		expect(harness.extNotifications).toEqual([]);
 
@@ -1258,9 +1260,9 @@ describe("ACP agent", () => {
 		await Bun.write(path.join(other, "wrong.ts"), "export default function wrong() {}\n");
 		await Bun.write(path.join(target, "package.json"), JSON.stringify({ omp: { extensions: ["./hello.ts"] } }));
 		await Bun.write(path.join(target, "hello.ts"), "export default function hello() {}\n");
-		await Bun.write(path.join(harness.cwdA, ".omp", "config.yml"), "extensions:\n  - ./other\n");
+		await Bun.write(path.join(harness.cwdA, ".scient-agent", "config.yml"), "extensions:\n  - ./other\n");
 		await Bun.write(
-			path.join(harness.cwdB, ".omp", "config.yml"),
+			path.join(harness.cwdB, ".scient-agent", "config.yml"),
 			"extensions:\n  - ./fleet\ndisabledExtensions:\n  - extension-module:hello\n",
 		);
 		cfgExtensions.set(Settings.instance, [other]);
@@ -1892,7 +1894,7 @@ describe("ACP agent", () => {
 
 	it("refreshes task agent descriptions on ACP /reload-plugins", async () => {
 		const harness = await createHarness();
-		const agentFile = path.join(harness.cwdA, ".omp", "agents", "acp-reload-agent.md");
+		const agentFile = path.join(harness.cwdA, ".scient-agent", "agents", "acp-reload-agent.md");
 		const agentDefinition = (version: string) =>
 			`---\nname: acp-reload-agent\ndescription: ${version}\n---\nACP reload agent.\n`;
 		await Bun.write(agentFile, agentDefinition("VERSION_ONE"));

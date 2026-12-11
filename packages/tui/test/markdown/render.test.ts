@@ -323,7 +323,7 @@ describe("code frame", () => {
 
 describe("hyperlinks", () => {
 	it("keeps an OSC 8 target opaque to Markdown autolinks", () => {
-		const target = "file:///home/user@host.example/.omp/agent/skills/typescript/SKILL.md";
+		const target = "file:///home/user@host.example/.scient-agent/agent/skills/typescript/SKILL.md";
 		const rows = render(`see \x1b]8;;${target}\x07❯ typescript\x1b]8;;\x07 for example`, 80, { hyperlinks: true });
 		expect(plainRows(rows)).toEqual(["see ❯ typescript for example"]);
 		const linked = cellGrid(rows)[0]!

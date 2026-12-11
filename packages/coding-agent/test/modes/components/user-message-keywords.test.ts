@@ -77,7 +77,7 @@ describe("user message bubble", () => {
 	describe("with a truecolor theme, so chip and prose colors are distinct cells", () => {
 		useTruecolorTheme();
 		it("links a mid-prompt skill chip without lexing its SKILL.md path", () => {
-			const skillPath = "/home/user@host.example/.omp/agent/skills/typescript/SKILL.md";
+			const skillPath = "/home/user@host.example/.scient-agent/agent/skills/typescript/SKILL.md";
 			const rows = printRows(
 				() =>
 					UserMessage({

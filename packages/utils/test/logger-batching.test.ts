@@ -113,7 +113,7 @@ test("RotatingFileSink batching rotates at maxBytes exactly as an unbatched sink
 		writeSpy.mockClear();
 		const sink = new RotatingFileSink({
 			directory,
-			filenamePrefix: "omp",
+			filenamePrefix: "scient-agent",
 			filenameSuffix: "1234",
 			maxBytes: 1_000,
 			maxFiles: 5,

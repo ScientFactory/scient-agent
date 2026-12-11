@@ -103,11 +103,11 @@ describe("runUpdateCommand version source", () => {
 	 * (signed with the test release key), then runs `omp update` with `force`.
 	 */
 	async function updateStandalone(version: string, force: boolean) {
-		const ompPath = path.join(await isolatePath(), "omp");
-		const installed = "#!/bin/sh\necho omp/1.0.0\n";
+		const ompPath = path.join(await isolatePath(), "scient-agent");
+		const installed = "#!/bin/sh\necho scient-agent/1.0.0\n";
 		await Bun.write(ompPath, installed);
 		await fs.chmod(ompPath, 0o755);
-		const next = `#!/bin/sh\necho omp/${version}\n`;
+		const next = `#!/bin/sh\necho scient-agent/${version}\n`;
 		const host = await currentBuildHost();
 		const check = `https://build.test/api/products/omp/latest/${host.target}?channel=stable&from_version=${VERSION}`;
 		const file = {

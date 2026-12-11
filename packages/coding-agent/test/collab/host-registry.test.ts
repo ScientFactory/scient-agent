@@ -8,7 +8,7 @@
  * settle correctly across transitions, demotions, and reconnects.
  *
  * Publication is redirected into a temp dir by a spy on `publishCollabHost`,
- * so the registry's real Unix-socket IPC runs without touching ~/.omp.
+ * so the registry's real Unix-socket IPC runs without touching ~/.scient-agent.
  */
 import { afterEach, beforeEach, describe, expect, it, type Mock, spyOn, vi } from "bun:test";
 import * as fs from "node:fs/promises";

@@ -134,7 +134,7 @@ on the same URL.
   task VMs.
 - **Host-defined providers.** The gateway ignores the host `models.yml`, so a
   `--model` whose provider the gateway's `/v1/models` does not list but
-  `~/.omp/agent/models.yml` defines goes through a
+  `~/.scient-agent/agent/models.yml` defines goes through a
   per-run loopback forwarder instead. It resolves that provider's `headers`
   and `apiKey` on the host and proxies to its real `baseUrl`; guests get the
   definition through the same tunnel with `baseUrl` pointed at the forwarder

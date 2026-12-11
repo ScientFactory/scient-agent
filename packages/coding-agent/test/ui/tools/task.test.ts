@@ -63,7 +63,7 @@ test("a saved task result without results paints the cancellation text", () => {
 			content: [
 				{
 					type: "text",
-					text: `Tool was not executed: ${home}/.omp/settings.json is unreadable\t(raw)`,
+					text: `Tool was not executed: ${home}/.scient-agent/settings.json is unreadable\t(raw)`,
 				},
 			],
 			details: {},
@@ -73,7 +73,7 @@ test("a saved task result without results paints the cancellation text", () => {
 	);
 	const rendered = plainToolRows(call, corpusEnvironment("dark")).join("\n");
 	expect(rendered).toContain("Tool was not executed");
-	expect(rendered).toContain("~/.omp/settings.json");
+	expect(rendered).toContain("~/.scient-agent/settings.json");
 	expect(rendered).not.toContain(home);
 	expect(rendered).not.toContain("\t");
 });

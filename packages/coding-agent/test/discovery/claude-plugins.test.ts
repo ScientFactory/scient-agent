@@ -37,7 +37,7 @@ describe("listClaudePluginRoots", () => {
 	});
 
 	test("logs registry warnings once per cached computation, including concurrent callers", async () => {
-		const registryPath = path.join(ctx.home, ".omp", "plugins", "installed_plugins.json");
+		const registryPath = path.join(ctx.home, ".scient-agent", "plugins", "installed_plugins.json");
 		await Bun.write(registryPath, "not json");
 		const warnSpy = vi.spyOn(logger, "warn").mockImplementation(() => {});
 

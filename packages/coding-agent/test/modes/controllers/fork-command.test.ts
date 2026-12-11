@@ -206,9 +206,9 @@ describe("/fork terminal placement", () => {
 		const { env, app } = launched();
 		expect(env[0]).toBe("env");
 		for (const assignment of [
-			"PI_CODING_AGENT_DIR=/user/agent",
-			"OMP_PROFILE=active-profile",
-			"PI_PROFILE=active-profile",
+			"SCIENT_AGENT_DIR=/user/agent",
+			"SCIENT_AGENT_PROFILE=active-profile",
+			"SCIENT_AGENT_PROFILE_FALLBACK=active-profile",
 		]) {
 			expect(env).toContain(assignment);
 		}
@@ -258,15 +258,21 @@ describe("/fork terminal placement", () => {
 		const { controller, launched } = createContext({
 			activeProfile: null,
 			environment: () =>
-				({ TMUX: "server,1,0", TMUX_PANE: "%1", PI_CODING_AGENT_SESSION_DIR: sessionsDir }) as NodeJS.ProcessEnv,
+				({ TMUX: "server,1,0", TMUX_PANE: "%1", SCIENT_AGENT_SESSION_DIR: sessionsDir }) as NodeJS.ProcessEnv,
 		});
 		await controller.handleForkCommand("pane");
 		const { env } = launched();
-		for (const name of ["XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "OMP_PROFILE", "PI_PROFILE"]) {
+		for (const name of [
+			"XDG_DATA_HOME",
+			"XDG_STATE_HOME",
+			"XDG_CACHE_HOME",
+			"SCIENT_AGENT_PROFILE",
+			"SCIENT_AGENT_PROFILE_FALLBACK",
+		]) {
 			expect(env[env.indexOf(name) - 1]).toBe("-u");
 			expect(env.some(arg => arg.startsWith(`${name}=`))).toBe(false);
 		}
-		expect(env).toContain(`PI_CODING_AGENT_SESSION_DIR=${sessionsDir}`);
+		expect(env).toContain(`SCIENT_AGENT_SESSION_DIR=${sessionsDir}`);
 		// `env` rejects `-u` after the first assignment.
 		expect(env.lastIndexOf("-u")).toBeLessThan(env.findIndex(arg => arg.includes("=")));
 	});
@@ -305,10 +311,10 @@ describe("/fork terminal placement", () => {
 				({
 					TMUX: "server,1,0",
 					TMUX_PANE: "%1",
-					OMP_PROFILE: "stale-server-profile",
-					PI_PROFILE: "stale-server-profile",
-					PI_CODING_AGENT_DIR: "/stale/server/agent",
-					PI_CONFIG_FILES: configFiles,
+					SCIENT_AGENT_PROFILE: "stale-server-profile",
+					SCIENT_AGENT_PROFILE_FALLBACK: "stale-server-profile",
+					SCIENT_AGENT_DIR: "/stale/server/agent",
+					SCIENT_AGENT_CONFIG_FILES: configFiles,
 					XDG_DATA_HOME: dirs["xdg data"],
 					XDG_STATE_HOME: dirs["xdg state"],
 					XDG_CACHE_HOME: dirs["xdg cache"],
@@ -329,8 +335,8 @@ describe("/fork terminal placement", () => {
 
 		const { command, app } = launched();
 		for (const assignment of [
-			`PI_CODING_AGENT_DIR=${dirs["custom agent"]}`,
-			`PI_CONFIG_FILES=${configFiles}`,
+			`SCIENT_AGENT_DIR=${dirs["custom agent"]}`,
+			`SCIENT_AGENT_CONFIG_FILES=${configFiles}`,
 			`XDG_DATA_HOME=${dirs["xdg data"]}`,
 			`XDG_STATE_HOME=${dirs["xdg state"]}`,
 			`XDG_CACHE_HOME=${dirs["xdg cache"]}`,
@@ -371,7 +377,7 @@ describe("/fork terminal placement", () => {
 				({
 					TMUX: "server,1,0",
 					TMUX_PANE: "%1",
-					PI_CONFIG_FILES: staleConfigPath,
+					SCIENT_AGENT_CONFIG_FILES: staleConfigPath,
 					OPENAI_API_KEY: secret,
 				}) as NodeJS.ProcessEnv,
 			argv: ["--cwd", oldCwd, "--config", "./stale-startup-overlay.yml", "--thinking", "low", "prompt"],
@@ -380,8 +386,8 @@ describe("/fork terminal placement", () => {
 
 		expect(launchTerminal.mock.calls[0]?.[0].cwd).toBe(newCwd);
 		const { command, app } = launched();
-		const configFilesEnv = command.find(arg => arg.startsWith("PI_CONFIG_FILES="));
-		expect(configFilesEnv?.slice("PI_CONFIG_FILES=".length).split(path.delimiter)).toContain(overlayPath);
+		const configFilesEnv = command.find(arg => arg.startsWith("SCIENT_AGENT_CONFIG_FILES="));
+		expect(configFilesEnv?.slice("SCIENT_AGENT_CONFIG_FILES=".length).split(path.delimiter)).toContain(overlayPath);
 		expect(configFilesEnv).not.toContain(staleConfigPath);
 		expect(command.join("\0")).not.toContain(secret);
 		for (const stale of ["--cwd", oldCwd, "--config", "./stale-startup-overlay.yml", "low"])

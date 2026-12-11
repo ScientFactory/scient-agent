@@ -254,7 +254,7 @@ async function stage(
 	priorStat?: fs.Stats,
 ): Promise<StagedEdit> {
 	const stat = priorStat ?? (await fs.promises.stat(file));
-	const dir = await fs.promises.mkdtemp(path.join(path.dirname(file), ".omp-mv-"));
+	const dir = await fs.promises.mkdtemp(path.join(path.dirname(file), ".scient-agent-mv-"));
 	scratch.push(dir);
 	const next = path.join(dir, "new");
 	await write(next, stat.mode & 0o777);
@@ -701,7 +701,7 @@ export async function moveProject(
 		// The copy lands beside the destination so publishing it stays an atomic rename.
 		let tree = from;
 		if (crossDevice) {
-			const dir = await fs.promises.mkdtemp(path.join(parent, ".omp-mv-"));
+			const dir = await fs.promises.mkdtemp(path.join(parent, ".scient-agent-mv-"));
 			scratch.push(dir);
 			tree = path.join(dir, "tree");
 			await fs.promises.cp(from, tree, {

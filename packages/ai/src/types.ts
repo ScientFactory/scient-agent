@@ -608,7 +608,7 @@ export interface StreamOptions {
 	omitDemotedReasoning?: boolean;
 	/**
 	 * Save each refused request, with the reply streamed before the refusal, to
-	 * the rejected-request dumps (`~/.omp/logs/http-400-requests/`). Also attach
+	 * the rejected-request dumps (`~/.scient-agent/logs/http-400-requests/`). Also attach
 	 * the payload-free refusalTimeline to that reply. Anthropic Messages only.
 	 */
 	dumpRefusals?: boolean;

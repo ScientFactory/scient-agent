@@ -10,7 +10,7 @@ it("restores RPC todo edits and explicit clears after reloading the session", as
 	const client = new RpcClient({
 		command: [process.execPath, path.join(import.meta.dir, "..", "fixtures", "fork-rpc-agent.ts"), directory],
 		cwd: directory,
-		env: { PI_CODING_AGENT_DIR: directory, PI_NO_TITLE: "1" },
+		env: { SCIENT_AGENT_DIR: directory, PI_NO_TITLE: "1" },
 	});
 	try {
 		await client.start();

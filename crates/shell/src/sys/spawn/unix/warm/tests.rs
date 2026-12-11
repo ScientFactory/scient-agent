@@ -313,13 +313,13 @@ fn process_listings_show_the_job_not_the_spare() {
 	let dir = std::env::temp_dir();
 	let warm = spawner(true);
 	let cold = spawner(false);
-	run(&warm, &python, &dir, &env(&[("OMP_BASH_SESSION", "first@1")]), &Case {
+	run(&warm, &python, &dir, &env(&[("SCIENT_AGENT_BASH_SESSION", "first@1")]), &Case {
 		args: &["-c", "pass"],
 		..Case::default()
 	});
-	let env = env(&[("OMP_BASH_SESSION", "job@2")]);
+	let env = env(&[("SCIENT_AGENT_BASH_SESSION", "job@2")]);
 	let spare = ready_spare(&env, &[]);
-	assert_eq!(listed(spare), ["omp: idle interpreter"]);
+	assert_eq!(listed(spare), ["scient-agent: idle interpreter"]);
 	assert_eq!(session(spare), None, "an idle spare belongs to no session");
 	let argv: Vec<BString> = [python.as_slice(), b"-c", b"import time; time.sleep(60)", b"marker"]
 		.iter()
@@ -356,7 +356,7 @@ fn listed(pid: i32) -> Vec<String> {
 }
 
 fn session(pid: i32) -> Option<Vec<u8>> {
-	omp_builtins::proc_sys::env_value(pid, b"OMP_BASH_SESSION")
+	omp_builtins::proc_sys::env_value(pid, b"SCIENT_AGENT_BASH_SESSION")
 }
 
 /// A module in the program's directory shadows the standard one in a fresh

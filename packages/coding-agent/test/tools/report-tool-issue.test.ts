@@ -150,7 +150,7 @@ describe("flushGrievances", () => {
 		expect(headers.get("authorization")).toBe(token ? `Bearer ${token}` : null);
 		const body = JSON.parse(String(init?.body));
 		expect(body).toMatchObject({
-			agent: { name: "omp", version: expect.any(String) },
+			agent: { name: "scient-agent", version: expect.any(String) },
 			installId,
 			platform: expect.any(String),
 			arch: expect.any(String),

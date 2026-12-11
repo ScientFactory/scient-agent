@@ -51,4 +51,4 @@ const host = await startHost({
 
 ## Debugging
 
-Set `OMP_TUI_DEBUG` to an IPC endpoint to expose the running surface (tree, frames, input injection) to the repository's `tui` debug tool; see [docs/tui.md](../../docs/tui.md).
+Set `SCIENT_AGENT_TUI_DEBUG` to an IPC endpoint to expose the running surface (tree, frames, input injection) to the repository's `tui` debug tool; see [docs/tui.md](../../docs/tui.md).

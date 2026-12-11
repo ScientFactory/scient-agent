@@ -39,11 +39,11 @@ export function getFileChangePrivacy({
 	function addDatabase(file: string): void {
 		for (const suffix of ["", "-wal", "-shm", "-journal"]) add(file + suffix);
 	}
-	if (env.OMP_GITHUB_CACHE_DB) addDatabase(getGithubCacheDbPath());
-	if (env.OMP_COMMIT_CACHE_DB) addDatabase(getCommitCacheDbPath());
-	if (env.OMP_JUDGMENT_CACHE_DB) addDatabase(getJudgmentCacheDbPath());
+	if (env.SCIENT_AGENT_GITHUB_CACHE_DB) addDatabase(getGithubCacheDbPath());
+	if (env.SCIENT_AGENT_COMMIT_CACHE_DB) addDatabase(getCommitCacheDbPath());
+	if (env.SCIENT_AGENT_JUDGMENT_CACHE_DB) addDatabase(getJudgmentCacheDbPath());
 
-	add(env.PI_CODING_AGENT_SESSION_DIR);
+	add(env.SCIENT_AGENT_SESSION_DIR);
 	const storageDirs = session?.sessionManager?.getSessionStorageDirs?.();
 	if (storageDirs) for (const dir of storageDirs) add(dir);
 	add(env.PI_SESSION_FILE);

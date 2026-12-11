@@ -835,7 +835,7 @@ describe("ExtensionUiController hook dialogs", () => {
 describe("ExtensionUiController OSC 7501 run status", () => {
 	const report = (body: string) => `\x1b]7501;${body}\x1b\\`;
 	const blocked = (kind: "permission" | "question", msg: string) =>
-		report(`state=blocked:kind=${kind}:app=omp:msg=${Buffer.from(msg).toString("base64")}`);
+		report(`state=blocked:kind=${kind}:app=scient-agent:msg=${Buffer.from(msg).toString("base64")}`);
 	let writes: string[] = [];
 	let prevHeadless = false;
 	let ttyDescriptor: PropertyDescriptor | undefined;
@@ -873,7 +873,7 @@ describe("ExtensionUiController OSC 7501 run status", () => {
 		expect(writes).toHaveLength(1);
 		h.press("enter");
 		expect(await answer).toBe(true);
-		expect(writes.slice(1)).toEqual([report("state=done:app=omp")]);
+		expect(writes.slice(1)).toEqual([report("state=done:app=scient-agent")]);
 	});
 
 	it("hands the record to the next queued dialog without reporting completion between prompts", async () => {
@@ -890,7 +890,7 @@ describe("ExtensionUiController OSC 7501 run status", () => {
 		]);
 		h.press("escape");
 		expect(await second).toBeUndefined();
-		expect(writes.at(-1)).toBe(report("state=done:app=omp"));
+		expect(writes.at(-1)).toBe(report("state=done:app=scient-agent"));
 	});
 
 	it("reports a tool approval as blocked on permission and releases it when the call aborts", async () => {
@@ -902,7 +902,7 @@ describe("ExtensionUiController OSC 7501 run status", () => {
 		expect(writes).toEqual([blocked("permission", "Allow tool: bash Command: gh pr merge")]);
 		abort.abort();
 		expect(await answer).toBe("deny");
-		expect(writes.slice(1)).toEqual([report("state=working:app=omp")]);
+		expect(writes.slice(1)).toEqual([report("state=working:app=scient-agent")]);
 	});
 
 	it("reports nothing for a dialog the user opened, and resumes the record after one that blocks", async () => {
@@ -914,7 +914,7 @@ describe("ExtensionUiController OSC 7501 run status", () => {
 		h.press("enter");
 		expect(await confirm).toBe(true);
 		// The queued paste menu shows next, and the run is back to working, not waiting on the user.
-		expect(writes.slice(1)).toEqual([report("state=working:app=omp")]);
+		expect(writes.slice(1)).toEqual([report("state=working:app=scient-agent")]);
 		h.press("escape");
 		expect(await menu).toBeUndefined();
 		expect(writes).toHaveLength(2);

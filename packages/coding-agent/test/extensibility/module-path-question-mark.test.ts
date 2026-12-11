@@ -162,7 +162,7 @@ describe.skipIf(process.platform === "win32")("a module under a path that contai
 			"try { await loadCustomShare(); console.log('loaded'); }",
 			"catch (error) { console.log(error instanceof Error ? error.message : String(error)); }",
 		].join("\n");
-		expect(await runProbe(probe, { PI_CODING_AGENT_DIR: path.join(questionDir, "agent") })).toBe(
+		expect(await runProbe(probe, { SCIENT_AGENT_DIR: path.join(questionDir, "agent") })).toBe(
 			`Failed to load share script: ${message(path.join(questionDir, "agent/share.ts"))}`,
 		);
 	}, 60_000);

@@ -1086,7 +1086,7 @@ export const cfgProvidersAnthropicDumpRefusals = register({
 		group: "Privacy",
 		label: "Save Refused Requests",
 		description:
-			"When Claude refuses a request, save the request and the reply streamed before the refusal to ~/.omp/logs/http-400-requests/ (kept 7 days, 64 MB total); the error names the file",
+			"When Claude refuses a request, save the request and the reply streamed before the refusal to ~/.scient-agent/logs/http-400-requests/ (kept 7 days, 64 MB total); the error names the file",
 	},
 });
 

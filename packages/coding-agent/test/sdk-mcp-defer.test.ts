@@ -16,8 +16,8 @@ beforeEach(() => {
 	kit = new LeanSessionKit("pi-sdk-mcp-defer-");
 	// Discovery also reads user-level MCP config through the process agent dir and os.homedir(): point both at an
 	// empty home so only the fixtures are discovered.
-	fs.mkdirSync(kit.dir.join("home", ".omp", "agent"), { recursive: true });
-	setAgentDir(kit.dir.join("home", ".omp", "agent"));
+	fs.mkdirSync(kit.dir.join("home", ".scient-agent", "agent"), { recursive: true });
+	setAgentDir(kit.dir.join("home", ".scient-agent", "agent"));
 	spyOn(os, "homedir").mockReturnValue(kit.dir.join("home"));
 });
 afterEach(async () => {

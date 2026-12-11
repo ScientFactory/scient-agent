@@ -1077,7 +1077,7 @@ describe("formatUsageHistory", () => {
 });
 
 describe("usage command configuration", () => {
-	it("uses PI_CONFIG_FILES account policies during auth discovery", async () => {
+	it("uses SCIENT_AGENT_CONFIG_FILES account policies during auth discovery", async () => {
 		using tempDir = TempDir.createSync("omp-usage-overlay-");
 		const overlayPath = tempDir.join("overlay.yml");
 		const policy = (email: string, extra: Record<string, unknown>) => ({
@@ -1094,7 +1094,12 @@ describe("usage command configuration", () => {
 			{
 				stdout: "pipe",
 				stderr: "pipe",
-				env: { ...process.env, NO_COLOR: "1", PI_CODING_AGENT_DIR: tempDir.path(), PI_CONFIG_FILES: overlayPath },
+				env: {
+					...process.env,
+					NO_COLOR: "1",
+					SCIENT_AGENT_DIR: tempDir.path(),
+					SCIENT_AGENT_CONFIG_FILES: overlayPath,
+				},
 			},
 		);
 		const [exitCode, output, error] = await Promise.all([
@@ -1306,7 +1311,7 @@ describe("omp usage reset", () => {
 	/** Settles once the command has listed the Codex accounts. */
 	let listed: PromiseWithResolvers<void>;
 	let tempDir: TempDir;
-	const envKeys = ["PI_CODING_AGENT_DIR", "OMP_PROFILE", "PI_PROFILE"];
+	const envKeys = ["SCIENT_AGENT_DIR", "SCIENT_AGENT_PROFILE", "SCIENT_AGENT_PROFILE_FALLBACK"];
 	const originalEnv = envKeys.map(key => process.env[key]);
 
 	/** A response that never arrives; it rejects once the request's signal aborts. */

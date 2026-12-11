@@ -159,9 +159,9 @@ describe("daemon infer module", () => {
 		]);
 
 		a.send({ type: "env", id: "marker", name: "FAKE_INFER_MARKER" });
-		a.send({ type: "env", id: "daemon-dir", name: "OMP_DAEMON_DIR" });
+		a.send({ type: "env", id: "daemon-dir", name: "SCIENT_AGENT_DAEMON_DIR" });
 		expect((await a.final("marker")).value).toBe("from-client");
-		// The daemon itself runs with OMP_DAEMON_DIR set; it must not leak into the worker.
+		// The daemon itself runs with SCIENT_AGENT_DAEMON_DIR set; it must not leak into the worker.
 		expect((await a.final("daemon-dir")).value).toBeNull();
 	});
 
