@@ -50,7 +50,7 @@ describe("rewriteGitWorktreeAdd", () => {
 		["git worktree add -b feat ../wt origin/main", `${CLI} -b feat -- ../wt origin/main`],
 		["git worktree add 'path with spaces'", `${CLI} -- 'path with spaces'`],
 		["cd x && git -C repo worktree add ../wt && ls", `cd x && ${CLI} -C repo -- ../wt && ls`],
-	])("routes %s through omp with an option terminator, keeping shell structure", (command, rewritten) => {
+	])("routes %s through Scient Agent with an option terminator, keeping shell structure", (command, rewritten) => {
 		expect(rewriteGitWorktreeAdd(command, OMP)).toBe(rewritten);
 	});
 

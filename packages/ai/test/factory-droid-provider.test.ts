@@ -201,7 +201,7 @@ describe("Factory Droid completions wire (Droid Core)", () => {
 				[...chunks],
 				// A first-event budget is what makes the shared OpenAI transports add their timeout header.
 				{ sessionId: "019fd-test-session", streamFirstEventTimeoutMs: 60_000 },
-				{ systemPrompt: ["OMP system prompt"], ...prompt("hello") },
+				{ systemPrompt: ["Scient Agent system prompt"], ...prompt("hello") },
 			);
 			expect(result.stopReason).toBe("stop");
 			expect(request.url.split("?")[0]).toBe(`https://api.factory.ai/api/llm${path}`);
@@ -216,7 +216,7 @@ describe("Factory Droid completions wire (Droid Core)", () => {
 				instructions ?? system ?? systemInstruction ?? (messages as unknown[])[0],
 			);
 			expect(systemChannel).toContain(DROID_IDENTITY);
-			expect(systemChannel).toContain("OMP system prompt");
+			expect(systemChannel).toContain("Scient Agent system prompt");
 			// Toolless requests leave parallel tool calls at the API default.
 			expect(request.body.parallel_tool_calls).toBeUndefined();
 			const sent = Object.keys(request.headers);

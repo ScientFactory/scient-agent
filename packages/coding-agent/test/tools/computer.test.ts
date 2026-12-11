@@ -3301,7 +3301,7 @@ describe("apps.open of an app that comes forward by itself", () => {
 	});
 });
 
-describe("computer.takeover opt-in modes, where omp decides", () => {
+describe("computer.takeover opt-in modes, where Scient Agent decides", () => {
 	/** Records each input call as `method:target:delivery`; window 42 holds input focus while `front` is set. */
 	class DecidingSession extends FakeNativeSession {
 		readonly sent: string[] = [];
@@ -3423,7 +3423,7 @@ describe("computer.takeover opt-in modes, where omp decides", () => {
 				const native = deciding();
 				const { message } = await worker(native).error(code, { takeover: mode });
 				expect(message, code).toContain(`computer.takeover setting is "${mode}"`);
-				expect(message, code).toContain("omp decides when input takes over; nothing was sent");
+				expect(message, code).toContain("Scient Agent decides when input takes over; nothing was sent");
 				expect(native.sent, code).toEqual([]);
 			}
 		}
@@ -3444,7 +3444,7 @@ describe("computer.takeover opt-in modes, where omp decides", () => {
 			takeover: "foreground",
 		});
 		expect(note).toStartWith("move ran in the background, which gives the app no hover");
-		expect(note).toEndWith("where omp takes over its input so a click reaches the control");
+		expect(note).toEndWith("where Scient Agent takes over its input so a click reaches the control");
 		expect(note).not.toContain("takeover: true");
 	});
 });

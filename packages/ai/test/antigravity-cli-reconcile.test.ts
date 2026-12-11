@@ -22,7 +22,7 @@ function turn(): Message[] {
 }
 
 describe("antigravity-cli planTurn", () => {
-	it("resumes the live conversation after omp prunes a tool result agy already received", () => {
+	it("resumes the live conversation after Scient Agent prunes a tool result agy already received", () => {
 		const messages = turn();
 		const ledger = { entries: ledgerEntries(messages) };
 		messages[2] = toolResultMessage("agy_1", "[Uneventful result elided]", { prunedAt: 1 });

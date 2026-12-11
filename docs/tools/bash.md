@@ -262,7 +262,7 @@ Choose the setting by the desired outcome:
    - Starts like a foreground managed job, then backgrounds it when it outlives the wait window; at capacity, Bash falls back to direct foreground execution.
 6. Named supervised service
    - Requires `launch.enabled` and an active Bash tool. Use `ready.timeout` for the startup budget; services have no command timeout.
-   - `notify` reports the service's matching output while it runs, up to 30 notices per start; starting it again re-arms it. A broker left running by an older omp starts the service and ignores the regex; the result then says `Ignored notify: …` instead of confirming it.
+   - `notify` reports the service's matching output while it runs, up to 30 notices per start; starting it again re-arms it. A broker left running by an older Scient Agent starts the service and ignores the regex; the result then says `Ignored notify: …` instead of confirming it.
    - Runs through the launch broker with project-unique `name`, the configured shell environment plus the session identity, PTY defaulting to `true`, and optional readiness conditions. Reusing a live name restarts it with the new spec.
    - Readiness waits for all supplied log/port conditions, service exit, or timeout. `ready.log` is a Unicode multiline regex over accumulated output: `^` and `$` match line boundaries, including after earlier startup output, and matches may span output chunks. `$` also matches at the end of the output received so far, so an anchored pattern can match a line the service has not finished writing (this lets prompts without a trailing newline match). Inspect with `read proc://<name>`.
 7. Intercepted command
@@ -294,7 +294,7 @@ Choose the setting by the desired outcome:
 - Background work / cancellation
   - A timer-promoted command keeps its original deadline. `write proc://<child-id>/kill` targets just that child’s tree, including `nohup` processes, without stopping its siblings.
   - Cancellation aborts the native run; PTY overlay dismissal also kills the PTY.
-  - Interactive unregistered jobs survive turns, not session end. The interactive host reminds the owner about unreported leftovers and terminates owned, unregistered processes at session end, `nohup` included. Named services use their own lease/persistence policy. Non-interactive hosts do not issue leftover reminders or kill children on disconnect. An external process may continue; a builtin still running inside the embedded engine ends when omp exits. A child never holds a non-interactive final answer, even with an explicit finite timeout: `wait` before answering if its result matters.
+  - Interactive unregistered jobs survive turns, not session end. The interactive host reminds the owner about unreported leftovers and terminates owned, unregistered processes at session end, `nohup` included. Named services use their own lease/persistence policy. Non-interactive hosts do not issue leftover reminders or kill children on disconnect. An external process may continue; a builtin still running inside the embedded engine ends when Scient Agent exits. A child never holds a non-interactive final answer, even with an explicit finite timeout: `wait` before answering if its result matters.
 
 ## Limits & Caps
 
