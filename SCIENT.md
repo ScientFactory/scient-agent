@@ -1,6 +1,6 @@
 # Scient Agent maintainer guide
 
-Scient Agent is Scient Desktop’s research agent, built from Oh My Pi (OMP).
+Scient Agent is a general-purpose assistant built from Oh My Pi (OMP).
 [scient.json](scient.json) pins the upstream release and commit. Its product version is
 the default for local builds. The release workflow stamps its own checkout.
 

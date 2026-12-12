@@ -59,6 +59,21 @@ an immutable annotated `omp-sync/v<version>` tag. End the message with
 The import copies a tree. The new upstream commit is an ancestor of the replay,
 but the import alone does not add it to `main`’s ancestry.
 
+## Assistant guidance
+
+The [wording generator](../scripts/scient/rename-wording.ts) replays Scient’s
+[prompt changes](../scripts/scient/assistant-guidance.md) after the product and reader
+wording. Each block pairs exact upstream lines with their replacement. If a match
+changes or becomes ambiguous, review the surrounding instructions before updating
+the block. Retire replacements that OMP now covers.
+
+Keep OMP’s focused verification. Scient also needs to compute answers, reproduce
+problems when necessary and distinguish drafting from acting. Compare the rendered
+standalone and child prompts with the RPC prompt after Desktop adds its instructions.
+Desktop owns tool routing. When behavior changes, compare coding correctness and
+check cost with the previous build and try a data question, a study explanation
+and a draft-only task.
+
 ## Qualification and rollback
 
 - Recheck the target’s toolchain and affected upstream tests. Probe isolation against
