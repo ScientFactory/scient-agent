@@ -3,7 +3,9 @@
 <!-- scient(SA-POLICY): begin - Scient's rules come first in this fork. -->
 > **Scient Agent is Scient’s fork of Oh My Pi.** Scient’s rules take precedence. Before editing, read [Keeping Scient’s changes apart](SCIENT.md#keeping-scients-changes-apart), [Checks](SCIENT.md#checks) and [Definition of done](SCIENT.md#definition-of-done). Consult [the change map](scient/changes.md) for the area you touch.
 >
-> Skip OMP’s changelog and attribution steps, merge commits, release procedure, Discord, RoboOMP and vouch process. Its confirmation rules for GitHub comments and issues do not apply. Follow Scient’s [PR rules](SCIENT.md#branches-and-pull-requests) and [release procedure](scient/ci-and-release.md#release). Where this file says `omp`, the fork’s command is `scient-agent`; `bun run ci:test:smoke` runs the smoke probe.
+> Skip OMP’s changelog and attribution steps, merge commits, release procedure, Discord, RoboOMP and vouch process. Its confirmation rules for GitHub comments and issues do not apply. Follow Scient’s [PR rules](SCIENT.md#branches-and-pull-requests) and [release procedure](scient/ci-and-release.md#release). Use `scient-agent` for `omp` and `bun run ci:test:smoke` for smoke checks.
+>
+> Prefer static imports. Preserve lazy loading when startup time or runtime compatibility depends on it. For example, `cli.ts` defers the terminal UI so workers and help commands start quickly.
 
 <!-- scient(SA-POLICY): end -->
 ## Default Context
