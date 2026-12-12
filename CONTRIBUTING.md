@@ -1,5 +1,9 @@
 # Contributing to omp
 
+<!-- scient(SA-POLICY): begin - Scient's contribution channels. -->
+> **For Scient Agent**, discuss major changes in [Scient Agent issues](https://github.com/ScientFactory/scient-agent/issues). OMP’s Discord, issue-bot and vouch instructions below do not apply. After review, a maintainer may authorize an agent to submit the PR on the contributor’s behalf; the contributor remains responsible. Follow [Scient’s checks](SCIENT.md#checks) and [definition of done](SCIENT.md#definition-of-done).
+
+<!-- scient(SA-POLICY): end -->
 Pull requests are welcome. Keep them focused, understand the work you submit,
 and be prepared to explain and maintain it.
 

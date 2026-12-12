@@ -1,7 +1,9 @@
 # Development Rules
 
 <!-- scient(SA-POLICY): begin - Scient's rules come first in this fork. -->
-> **This is Scient Agent, Scient's fork of Oh My Pi.** Before changing anything, read [SCIENT.md](SCIENT.md), above all "Keeping Scient's changes apart": every change goes where the next alignment with Oh My Pi costs least, and Scient's rules there come before this file's. Work is done only when it meets SCIENT.md's "Definition of done".
+> **Scient Agent is Scient’s fork of Oh My Pi.** Scient’s rules take precedence. Before editing, read [Keeping Scient’s changes apart](SCIENT.md#keeping-scients-changes-apart), [Checks](SCIENT.md#checks) and [Definition of done](SCIENT.md#definition-of-done). Consult [the change map](scient/changes.md) for the area you touch.
+>
+> Skip OMP’s changelog and attribution steps, merge commits, release procedure, Discord, RoboOMP and vouch process. Its confirmation rules for GitHub comments and issues do not apply. Follow Scient’s [PR rules](SCIENT.md#branches-and-pull-requests) and [release procedure](scient/ci-and-release.md#release). Where this file says `omp`, the fork’s command is `scient-agent`; `bun run ci:test:smoke` runs the smoke probe.
 
 <!-- scient(SA-POLICY): end -->
 ## Default Context

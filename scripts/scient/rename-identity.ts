@@ -89,8 +89,8 @@ const RENAMES: ReadonlyArray<readonly [RegExp, string]> = [
  *
  * Not listed, on purpose: the names a provider recognizes its client by (the
  * `originator`, a provider's own `User-Agent`), the terminal handshake, Warp's agent name,
- * the `omp://` scheme, the `omp` key of a plugin's `package.json`, and the line
- * a background process prints for another to match. SCIENT.md lists them.
+ * the `omp://` scheme, the `omp` key of a plugin's `package.json`.
+ * See scient/changes.md for compatibility names.
  */
 const NAMES: Record<string, [from: string, to: string][]> = {
 	// The executable.

@@ -499,7 +499,7 @@ jobs:
 
          # A draft that was never published holds no tag and does not use its
          # version up: this run's draft replaces it. GitHub cannot delete only
-         # if still a draft, so each one is read again right before; SCIENT.md
+         # if still a draft, so each one is read again right before; scient/ci-and-release.md
          # says not to publish a draft while a release run of its version runs.
          - name: Replace an unpublished draft of this version
            env:

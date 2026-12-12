@@ -1,252 +1,109 @@
-# Scient Agent: maintainer guide
+# Scient Agent maintainer guide
 
-Scient Agent is the native research agent of [Scient](https://github.com/ScientFactory/scient-desktop). It is built from [Oh My Pi](https://github.com/can1357/oh-my-pi) (OMP): it inherits OMP's agent runtime whole and changes what makes it a separate product. A machine can run Scient Agent and a stock `omp` side by side without either reading, changing, or updating the other.
-
-`scient.json` records the product version and the exact upstream release this tree derives from. A release run writes the version it releases into its own checkout and never commits it, so on `main` the version is only what a build outside a release reports.
-
-## What Scient changes
-
-Everything else is upstream's code and behavior.
-
-| Area | Change |
-|---|---|
-| Name | The executable is `scient-agent`, and shell profile aliases run it. `--version` prints `scient-agent/<version>`; `--runtime-info` prints a JSON description (product, version, upstream release and commit, RPC versions, build id) for hosts. Process titles, log files and Windows named pipes carry the name. |
-| Wording | The agent calls itself Scient Agent, and its command `scient-agent`, wherever a person or a model reads its words: messages, help, sign-in instructions, prompts, the built-in documentation, window and notification titles. The prompts also address researchers: the model's role is a research and coding assistant, and each personality matches its explanations to the reader's expertise instead of assuming a technical reader. `scripts/scient/rename-wording.ts` generates this. |
-| State | The config root is `~/.scient-agent` (project folder `.scient-agent/`), or the absolute directory a host sets in `SCIENT_AGENT_ROOT`. User config lookups, the native addon cache, browser storage state and crash logs follow it. A host's root is authoritative: `SCIENT_AGENT_DIR` is ignored under it, and a `.env` in the project or the home directory cannot set any `SCIENT_AGENT_*` variable (a `.env` inside the root can). The root is taken only from the launch environment, never from a `.env`. Standalone use keeps upstream's `.env` overrides. |
-| Variables | The variables that choose where state lives have `SCIENT_AGENT_*` names: `CONFIG_DIR`, `CONFIG_FILES`, `DIR`, `PROFILE`, `SESSION_DIR`, `WORKTREE_DIR`, `AUTH_BROKER_*`, `NATIVES_DIR`, the cache database overrides, the directory, TCP address and re-exec hand-over of Oh My Pi's per-user daemon, and the configuration the agent hands its own workers. OMP's names for them are ignored. Tuning variables (`PI_*`) are unchanged. |
-| Dev ChatGPT sign-in | `auth-broker serve --bind unix:/absolute/path` serves a broker root over a private socket beside its `auth-broker.token`. The host can set `SCIENT_AGENT_DEV_CHATGPT_BROKER_URL` at launch; this is an optional default behind explicit broker config, which a dotenv file cannot set under a host root. The agent takes only ChatGPT from that default, and other providers stay local. `--runtime-info` lists the transports the build supports. Existing HTTP brokers are unchanged. |
-| Discovery | A host can add foreign user-level sources with `SCIENT_AGENT_ENABLE_SOURCES` (provider ids separated by commas or whitespace). These are unioned with `enabledProviders` for discovery without changing or persisting that setting; `disabledProviders` still wins. The same aliases apply, including `claude` enabling `claude-plugins`. Under a host root, project and home `.env` files cannot add sources. `--runtime-info` lists the plugin sources a host may add (`enableSources`). |
-| Codex plugins | The opt-in source `codex-plugins` loads the skills and MCP servers of the Codex plugins a person installed and enabled (`[plugins."<name>@<marketplace>"]` in `$CODEX_HOME/config.toml`, default `~/.codex`, merged over the system `config.toml`; `[plugins._default]` and `[features] plugins` apply), from the newest version in Codex's plugin cache. Codex keeps the plugins it installs from OpenAI's online catalogs with the ChatGPT account rather than in `config.toml`, so a host that reads Codex's own listing names the installed, turned-on ones in `SCIENT_AGENT_CODEX_REMOTE_PLUGINS` (a JSON list of `<name>@<marketplace>` ids), and they load from the cache the same way; an id `config.toml` also lists follows `config.toml`. It follows Codex's manifest precedence (a root Agent Plugins `plugin.json`, then `.codex-plugin`, `.claude-plugin`, `.cursor-plugin`), keeps package paths and skills inside the package, and respects `[[skills.config]]`. Servers are named `<plugin>@<marketplace>:<server>` and run like any other MCP server: upstream hosting and daemon sharing, upstream timeouts, plugin values taken literally (`envPolicy: "literal"`, origin-locked headers) and upstream's URL-keyed OAuth. Sign-ins stored by earlier releases under `mcp_oauth:server:…` move to that key once, when the credential store opens. `/mcp reauth`, `/mcp unauth` and `/mcp enable|disable` never copy a plugin server into the user's `mcp.json`. Plugins that run only inside OpenAI's apps, servers with auth or settings OMP cannot express, disabled entries and servers whose tools Codex filters are skipped, while their siblings load. `codex` does not enable it. `CODEX_HOME`, the host's list and the values a plugin forwards come from the agent's environment without what a project's `.env` added, as Codex reads them. Discovery reads through the agent's file cache, so a plugin turned on or off in Codex shows after the next reload. Some of Codex's own controls are left out on purpose, and plugin servers follow Scient Agent's rules instead: a stdio server inherits the agent's environment like every MCP server (Codex passes a short list), tools follow Scient Agent's approval policy (`default_tools_approval_mode`, `approval_mode` and `output_token_limit` are ignored), and the administrator files Codex obeys (`requirements.toml`, managed configuration) are not read; the system `config.toml` still applies. |
-| MCP sign-in | `scient-agent mcp list` prints each MCP server a conversation loads with its status (connected with its tool count, needs sign-in, failed) and whether a browser sign-in serves it; `scient-agent mcp login <name>` runs that sign-in and prints the page to open, for a host's own Sign in button (`--runtime-info` lists `mcp` in `hostCommands`). A conversation in RPC mode picks up a sign-in made elsewhere at its next prompt. An authorization server that registers only the apps it approved (Figma) refuses Scient Agent until it approves it. |
-| Native addon cache | The native cache stays inside a host-assigned root. A compiled binary with a matching manifest loads only its own embedded addon. Each use refreshes a writable addon folder. A valid preinstalled addon can load from a read-only cache. Builds that share an Oh My Pi version keep each other's folders until they have been unused for a week. |
-| Symbol | The sign-in page every browser sign-in ends on and the `stats` dashboard show Scient Agent's symbol (`packages/utils/src/scient/scient-agent-symbol.svg.txt`, the file Scient Desktop shows for the agent; copy it over when the symbol changes) in Scient's colors. The Windows executable's icon is the same symbol, and its file details name Scient as publisher and Scient Agent's release as version. |
-| Shared workers | The tiny model worker, the embedding server and word prediction run in Oh My Pi's per-user daemon. The daemon's build carries Scient Agent's release, not the upstream package version, so a new Scient Agent release has an older release's daemon re-exec into it, which replaces its workers. |
-| Daemon leases | Oh My Pi 19.2.1 releases daemon leases acquired after the client disconnects. Scient keeps the separate reconnect regression test synchronized with the lease teardown. |
-| Language server reservations | Oh My Pi 19.2.1 releases an LSP instance reserved while a client disconnects, so the next client can acquire it. |
-| Updates | `scient-agent update` only updates plugins. The startup update check and the startup marketplace refresh are off, and Oh My Pi's background auto-update is never offered or started. A host or installer replaces the executable. |
-| Reporting | Automatic tool-issue reports to OMP's service are off by default. |
-| Shell traces | The bash tool records no execution trace unless the user turns `display.shellVisualization` on. Scient Agent's host draws no shell visualization, and every live frame of a running command would carry the whole trace, up to megabytes. |
-| Browser relay | Since 19.1 the relay extension reaches its product through a Chrome native-messaging host, named `com.scientfactory.agent.browser` (OMP's is `sh.omp.browser`), which listens on a port the system assigns; each product registers and runs its own, and Chrome shows the extension as Scient Agent. |
-| Relay extension connection | Oh My Pi 19.1.1 keeps one native port for the browser's discovery relay and sends the tab list only while the link that requested it is current. This replaces Scient's fix for a late tab list that could leave a newly opened tab attached to a debugger with no owner. |
-| Browser action deadline | Oh My Pi 19.2.1 now applies one deadline to retries and native Tern wire requests, rejects late replies, and preserves the last actionability failure. |
-| Next message | `predict_next_message` gives an RPC host the prediction of the user's next message that OMP's terminal composer shows after a turn: OMP's prompt and parsing, on the session's model and context, without changing its history. It runs outside the command queue; a newer request replaces one in flight, and a turn or compaction that starts cancels it. |
-| Usage-limit reset | A `prompt_result` for a turn stopped by a usage limit carries `error.resetAt`, the time the provider said the limit resets (epoch ms): from its retry hint, the account's usage report, or an earlier stated block, whichever is latest. A time the error states is read from "resets at" as well as Oh My Pi's "reset at", by the agent's own retry too. It is left out when the provider gave no time; the 30-minute guess for a hintless error is never reported. A host can resume the turn at that time. A usage-limited turn whose failure came without an HTTP status reports `error.httpStatus` 429, so a host that shows a usage-limit state for a 429 shows it; a status the provider sent is kept. |
-| Prompt cache | An assistant reply's `message_end` carries `promptCache` (`tier`, `touchedAt`, `ttlMs`): the prompt-cache entry its response confirmed, while the next request would still read it. It is left out for a cache that never expires and for an entry the agent only inferred. A host can compact an idle conversation just before a one-hour entry expires, so the summary reads a warm cache. Each time warming stops, whatever stopped it, a `cache_warming_stopped` frame names the reason, stamps `stoppedAt` (epoch ms at the agent, independent of delivery time), and carries the same entry as warming left it, with `touchedAt` the last refresh that hit; it is left out on the same terms, including after the conversation changed. A host compacts an idle conversation on a five-minute cache at that frame, while nothing keeps the cache warm any longer. The agent's own idle compaction stays a terminal feature and never runs over RPC. |
-| Plan mode | Oh My Pi plans only in its terminal and for ACP clients. Over RPC, the `plan` command (`enter`, `exit`, `get`) turns plan mode on: the agent reads and drafts a plan file but changes nothing else. When it proposes the plan, a `plan_proposed` frame carries the plan, and a select request asks the host to approve it while the run waits. Only an explicit approval leaves plan mode, and the same run then carries out the plan. Refine asks the host what to change, and that answer, like any typed answer, reaches the model as feedback; planning goes on. An answer that comes after plan mode ended never approves, and a new, switched or forked conversation starts outside plan mode. Each time plan mode turns on or off, a `plan_updated` frame tells the host. Planning is refused while a goal is set. |
-| Failure kinds | A `prompt_result` for a failed turn carries `error.kinds`, the error classifier's labels for that failure (`auth-failed`, `context-overflow`, `transient`, `usage-limit`, ...), so a host can report why turns fail. A request that never reached the provider (no address, a refused connection, no network, a certificate that did not verify) also carries `network`, which the classifier's flags do not tell apart from a provider's outage. It is left out when the classifier recognized no kind; the labels carry no provider text. |
-| Access policy | A provider that serves a model only to the apps it lists (OpenRouter: "… is only available on agentic harnesses") refuses other clients with a 403. Oh My Pi reads a bare 403 as a failed sign-in, so the person was sent to fix a key that works. The refusal is an account policy: the agent tries the model's fallback chain, and the turn's `error.kinds` carries `account-policy`. |
-| Google tool enums | Cloud Code Assist takes a Claude model's tool schemas in its legacy `parameters` field, whose enums must be strings: one numeric enum (`[-1, 1]`) in any tool made Google refuse every request of the session with a 400. As on the Gemini path, an enum with a value that is not a string is left out and the field keeps its type. |
-| macOS Accessibility prompt | The agent sends no Accessibility message while macOS doesn't trust it, so a computer call that refuses for lack of a permission never makes macOS ask. Only the host asks for permissions. |
-| Live voice delegation | `live_connect` with `hostDelegation` sends each request the voice model delegates to the host as a `live_delegation` frame instead of starting a turn, so a host that owns its turns (Scient Desktop) sends it as the user's message. The live session still reads that turn's answer. A host that runs the turn elsewhere, such as in the conversation's own agent while the call runs in a separate one, reports its progress and answer with `live_report`. Without the flag nothing changes. |
-| Dictation | `scient-agent dictate <file>` transcribes a recording with ChatGPT's dictation service, the one the ChatGPT and Codex apps use, through the stored ChatGPT sign-in. With `--json` it prints `{ "text" }`, or `{ "error": { "kind", "message" } }` and exits 1, so a host (Scient Desktop's microphone) can show its own message. ChatGPT keeps the uploaded recording as a file for 30 days, as it does for its own apps' dictation. |
-| ChatGPT apps | `scient-agent apps [--json]` lists the apps the person connected in ChatGPT (Gmail, Google Drive and the others), through the stored ChatGPT sign-in and the apps server the Codex apps use. A host that sets `SCIENT_AGENT_CHATGPT_APPS` (`all`, app ids, `-<id>` to leave one out) gets those apps' tools in its sessions, named `chatgpt__<app>__<tool>` and loaded on demand. The prefix keeps them apart from a host's own connector for the same service, whichever registers first. The listing runs in the background, so it never delays `ready`. The first prompt waits for it as long as a first turn waits for MCP servers (1.5 seconds), so a first message that needs an app finds it; the tools register then, or when the listing arrives if no prompt is waiting, or at once in a session that starts after it (a subagent), each app one catalog row. ChatGPT's own built-in features and tools an app keeps for its own UI are left out. |
-| Tool context | The command catalog shows each MCP server as one row, keyed by the id its extension sets (`mcpServerId`) or else its server name. A row lists its command names when they fit (4,000 UTF-8 bytes per row, 8,000 overall, smallest rows first so a large server never starves the rest), otherwise it shows the count. Servers that connect later reach the mount notice as the same rows. Read `help://services/<key>` for tool summaries and exact command names. Run `<command> --help` in bash for usage. Tools an MCP App keeps for its own UI (`_meta.ui.visibility` without `model`) never reach the model. When the skill list passes 16,000 UTF-8 bytes, plugin and package skill sources collapse, largest first, to one row of names each; the person's own and project skills keep their descriptions, and every skill still loads through `skill://`. Tools with explicit inline help keep ordinary command discovery. Sessions without `read` use per-command discovery. The computer manual loads at `help://eval/computer` or inline without `read`. Its policy stays in the system prompt. |
-| HTML exports | Oh My Pi's binaries load the export viewer from its CDN. Scient's viewer differs by its wording, so a compiled Scient Agent carries its viewer inside the exported page. The page still loads two pinned libraries from `stencil.so`. |
-| Stats dashboard | The dashboard's tab icon is Scient Agent's symbol. With `SCIENT_AGENT_HOST_PAGES=1` the agent reports the dashboard's address and opens no system browser, so a host can show it. |
-| RPC output spool | While a host is not reading, the agent spools the frames it cannot deliver to temporary files, which Oh My Pi caps at 128 MiB undelivered. Their folder is named `scient-agent-rpc-output-<pid>-…`, and an agent removes the folders of agents that were killed when it starts; other products' folders stay. |
-| Sign-ins | Over RPC the agent starts without a model (a host signs in and picks one afterwards; a model named with `--model` that cannot be resolved still ends the run). `get_login_providers` includes optional `emails` containing active stored OAuth identities, without tokens or keys; absent provider metadata stays absent. It also reports each entry's `kind` (`account` or `key`) whether a sign-in is `stored`, and the `store` it is kept under: two entries with one `store` are two ways to sign in to one account and share status and sign-out. `logout` without `credentialId` removes an entry's stored sign-ins and fails when the store still holds them afterwards; with an integer `credentialId`, it retains upstream's per-account removal and reports remaining authentication. When the active credential store is an auth broker's snapshot (`credentials.heldByBroker`), the broker owns the sign-ins: they are listed as not stored and `logout` is refused. `set_model` re-reads the sign-in store before it reports a model as missing, so a session that was already running finds a sign-in completed in another process. It revalidates the active local or broker-backed store and runs the sign-in hooks again (`ModelRegistry.reapplySignInProjections`), and rediscovers that provider's models only when the session holds no discovered catalog for it. No static reload runs, so nothing that was usable is lost. A model that only a second account of an already discovered provider has is still reported missing until the session restarts. |
-| Questions | RPC hosts receive the `ask` tool's whole HTML form by default and answer with the form values by control name. A host that enables `set_ask_dialog`, such as Scient Desktop, receives all fields on one ask card. Choices show the options and the agent's recommendation, text fields accept free text, and the question text includes findings, lists, tables, code and picture descriptions. A field that fails validation returns on the card with the reason. |
-| Background waits | Over RPC, as in the terminal, the `wait` tool tells the agent to end its turn instead of blocking on its own background jobs and subagents: each of their results starts its next turn. Its shell jobs (`cmd &`, a command still running after its foreground window, eval's shell) count among that work, with or without a deadline, as in the terminal; Oh My Pi otherwise only observes an RPC session's shell jobs, so their results would reach the agent only through `wait`. The host shows the session free while that work runs, and the agent resumes when it finishes. A `/tan` fork reads the same text as its parent; subagents still block. |
-| Awaited jobs | `get_state` also reports `awaitedJobs`: the running background jobs (id, type, label, intent, start time) whose results start the agent's next turn. A host reads it when a turn ends and shows what the agent is waiting on. |
-
-Left as upstream, on purpose:
-
-- Internal package names (`@oh-my-pi/*`) and package versions. The native addon is stamped with and checked against the package version.
-- The `omp://` internal URL scheme, the `.omp-plugin` marketplace format, the `${OMP_PLUGIN_ROOT}` substitution and the `omp` key in a plugin's `package.json`: these are formats plugins are written against.
-- Which configuration is discovered, apart from the host's additive opt-in above. Claude and Codex installed plugins remain opt-in through `enabledProviders` or `SCIENT_AGENT_ENABLE_SOURCES`. Oh My Pi 19.4.0 migrates other legacy foreign home-directory configuration and still reads supported project-local sources. Scient Agent does not read `.omp` for normal discovery.
-- Model discovery. On startup the agent refreshes the model catalog from `catalog.stencil.so` (cached, conditional, falls back to the bundled list) and asks several model providers for their public model lists.
-- Syntax grammars the executable does not bundle are downloaded on first use from the `stencil-hq/wasm-grammars` releases on GitHub (`PI_GRAMMARS_URL`). Each is checked against a pinned SHA-256 and kept in the natives folder.
-- `share`, `collab`, `stream` and the skill registry still default to OMP's services. They run only on an explicit command.
-- Provider sign-in routes and their request headers.
-- Native sign-in helper state stays under `~/.scient-agent/oauth` even when a host assigns a root. A URL-scheme handler is registered once per user, and that folder holds the lease that keeps two agent processes from registering it at once. OMP uses the same URL schemes with its own lease, so on macOS and Linux Scient Agent refuses to start a sign-in while an OMP sign-in helper holds the scheme, and checks again just before it registers its own. The two products cannot fully exclude each other: a stock `omp` does not know Scient Agent's helper, so starting the same vendor's sign-in in both at once can make one of the two attempts fail. Windows has no such check yet.
-- What the agent calls itself to another program or service: the `originator` and the `User-Agent` that some provider requests carry, the terminal handshake, Warp's agent name. These are part of how a service recognizes the client.
-- The line a background process of the agent prints when it is ready (`omp lsp mux listening on ...`). The pattern that waits for it is saved with the process's record, so a later build must print what an earlier build waits for.
-- The message that says Oh My Pi holds a sign-in link: it is about the other product.
-- Benchmark tooling (`packages/metaharness`, `packages/typescript-edit-benchmark`) and the sentence about RoboOMP, upstream's issue bot: there `omp` is the agent they run.
-- The terminal interface's π logo and icon: the symbol has no terminal drawing yet. Scient drives the agent over RPC, where neither shows.
-- The built-in welcome image, changelogs and READMEs, and the names of tuning variables (`PI_*`, `OMP_*`) where the documentation mentions them.
+Scient Agent is Scient Desktop’s research agent, built from Oh My Pi (OMP).
+[scient.json](scient.json) pins the upstream release and commit. Its product version is
+the default for local builds. The release workflow stamps its own checkout.
 
 ## Keeping Scient's changes apart
 
-Scient Agent follows every Oh My Pi release. Each alignment replays Scient's changes onto the new release, and its cost is set by how much of Scient sits inside Oh My Pi's files: a line Scient edited conflicts whenever upstream edits it or the line beside it, and a file Scient owns never does. Keeping Scient apart is therefore the first rule of every change in this repository, before convenience and before a smaller diff today. It also keeps the code readable: Scient's behavior is found in Scient's files, and Oh My Pi's code reads as upstream wrote it.
+Minimize the work needed to replay each change on the next OMP release. Find the
+[relevant contract](scient/changes.md) in [the ledger](scripts/scient/divergences.json).
+Use the first option that works.
 
-Every difference from Oh My Pi takes the first of these forms that works:
-
-1. **No change.** Use what Oh My Pi already offers: a setting, an environment variable, a flag, an extension or a plugin. A fix that Oh My Pi itself needs is proposed upstream; until it lands it is a hook like any other, and its ledger entry says so.
-2. **Generated.** A mechanical change is a rule in a generator, never a hand edit. The names a program or the system reads (state folders, variables, pipes, the executable, log, helper and service names, ports) are `rename-identity.ts`'s; the words a person or a model reads are `rename-wording.ts`'s. A rule names exactly what it rewrites, and a rule whose text upstream moved stops the generator with the file and the text. An alignment regenerates both instead of resolving their conflicts, and the tests that expect a name change with the code that has it.
-3. **Scient's own files.** Logic, types, constants, messages and tests live in files Scient adds, under a `scient/` folder: `scripts/scient/`, `packages/<package>/src/scient/`, `packages/<package>/test/scient/`, `packages/natives/native/scient/`. The path alone shows that a file is Scient's, and the generators never rewrite one. The few owned files elsewhere are listed in the ledger: `SCIENT.md`, `scient.json`, `.github/README.md` (which GitHub shows in place of Oh My Pi's README), `.github/workflows/scient.yml` and the packages' `bunfig.toml` test preloads.
-4. **A marked hook.** What has to happen inside an Oh My Pi file is a hook into Scient's code:
-   - **Small.** An import, a call, a guard or a changed value. Anything with logic of its own is a function in Scient's files that the hook calls.
-   - **Added rather than edited.** Add lines beside Oh My Pi's instead of changing them: a separate `import` statement rather than a name in upstream's list, a guard before a statement rather than a rewritten condition, a wrapper around upstream's expression (`workerTag(upstreamTag)`) rather than a new one.
-   - **One owner per file** where it can be, so a conflict names one contract.
-   - **Around Oh My Pi's code, not into it.** Never reformat, rename, reorder or re-comment upstream lines around a hook.
-   - **Oh My Pi's tests stay as written.** Scient's tests go in Scient's test files, and a generator renames what an upstream test expects together with the code. Only a test of behavior a contract changes on purpose changes by hand, in a marked block of that contract, so it asserts what Scient Agent does.
-   - **Marked**, in the file's own comment syntax:
+1. Use an existing setting, flag, environment variable, extension or plugin.
+2. Generate mechanical changes. Use `scripts/scient/rename-identity.ts` for machine names
+   and `scripts/scient/rename-wording.ts` for user and model text. Change matching test
+   expectations in the same rule. If upstream moved the text, repair the rule.
+3. Put Scient logic and tests in a `scient/` directory, such as
+   `packages/coding-agent/src/scient/` or `packages/coding-agent/test/scient/`.
+   Register new files under the contract’s `owned` paths.
+4. For a hand-written hook, list the OMP file under `upstream`. Add a small import, call,
+   guard or value beside existing lines. Leave surrounding code and formatting alone.
+   Change an upstream test by hand only for an intentional behavior change. Mark the
+   entire edit, including blank lines, with the contract ID and reason.
 
    ```ts
-   // scient(SA-AUTH): begin - A sign-in completed in another process reaches a running session.
-   ...the changed lines...
+   // scient(SA-AUTH): begin - Pick up sign-ins completed in another process.
+   ...changed lines...
    // scient(SA-AUTH): end
    ```
 
-   `#` replaces `//` in Python, YAML, TOML, shell and Bazel files, `<!-- ... -->` in Markdown, HTML, SVG and XML, and `{/* ... */}` inside JSX. A marker is a comment of its own, never a line inside a string, a template, a block comment, a code block, an HTML attribute or raw text such as `<textarea>` or `<title>`; a change inside such text is wrapped from outside it, or made by a generator. The checker reads JavaScript and TypeScript with their parser, Markdown by rendering it and reading the HTML with an HTML tokenizer, and Rust with a lexer to hold this, and reports a file they cannot read unambiguously; in other languages review does. A removal leaves a block where the lines were; where blocks sit side by side, review decides which of them explains it. The checker cannot tell a hook retired right beside a generated line from a deletion: retire such a hook at the next alignment by leaving its contract out of the replay. Blank lines a change adds go inside its block, or the block ends directly before the next line of Oh My Pi's code.
+Use standalone comments in the file’s [syntax](scripts/scient/lib/markers.ts), including
+`<!-- ... -->` in Markdown and `#` in YAML. Wrap strings and code blocks from outside.
+Leave an empty block for a removal. Review which adjacent block owns a deletion.
+Retire a hook beside a generated line during replay if removing it would look like an
+unmarked deletion.
 
-`scripts/scient/divergences.json` is the ledger: one entry per contract (`SA-AUTH`, `SA-ROOT`, ...), naming what stays true, the files Scient owns, the Oh My Pi files that carry its markers, and any Oh My Pi file it deletes, changes by JSON pointer (JSON holds no comments), or changes without markers because a marker would change what the file does. An entry that upstream absorbed or Scient dropped stays as `upstreamed` or `retired`, with its disposition.
+Register JSON pointers under `json`, removed files under `deleted` and exceptions that
+cannot carry comments under `unmarked` with a reason. Record the disposition of
+`upstreamed` or `retired` entries. Restore upstream content when dropping coverage.
+Propose general fixes upstream and track any interim hook in the ledger.
 
-`scripts/scient/divergence-check.ts` enforces this in CI. On an ordinary pull request it checks every commit after the accepted alignment: a hand-written change to an Oh My Pi file must sit in a block whose entry lists that file, and every file Scient adds must have an owner. On an alignment pull request it checks every commit of the new replay, regenerates each generated commit from its parent to prove it is exactly the generator's output, and requires the pull request's tree to equal the replay's. It shows provenance and coverage, not that a change is minimal or correct: review holds a change to the rules above.
+## Branches and pull requests
 
-It also measures. Every run reports Scient's footprint in Oh My Pi's code, the marker blocks, the lines inside them and the files they are in, and `--footprint` breaks it down by contract. Each alignment receipt records the footprint, and a pull request that grows it says why.
-
-Generated RPC clients (`rpc-wire.schema.json`, `rpc-wire.generated.ts` and the Python, Rust and Go clients) change only in a `Scient-Generator: rpc` commit, including a rename or removal, and the checker regenerates them whenever their sources change. Dependencies are installed without lifecycle scripts before a generator runs, and the generators run the oxfmt that `fmt:tools` names directly rather than through `bun run`, so no package script can shape a generated commit. What a hand-written commit adds and what it removes are each accounted for. Code returned to Oh My Pi's needs no marker and a JSON value returned to Oh My Pi's needs no registration, so restoring upstream code is never flagged. Retiring a block or a registration means restoring what it covered, or covering it another way. That holds even for a commit that changes only the ledger.
-
-An alignment is accepted with an annotated tag `omp-sync/v<version>` on its replay whose message ends with `Scient-Checkpoint: <commit>`: the commit on `main` the alignment merged as, whose tree equals the replay's. Ordinary pull requests are checked from that commit. An alignment pull request's replay is the branch `replay/omp-v<version>` on `origin`; CI checks it while no tag exists for the new version.
-
-The 18.8.4 alignment predates markers; its in-place changes were accepted with it. From the 18.10.4 alignment on, every hand-written change is marked or registered.
-
-## Branches, releases and upstream updates
-
-- `main` holds Scient Agent. Changes reach it through pull requests that keep their commits (rebase merge; history stays linear). A release is a published GitHub release of the version its run was given, tagged `v<version>` on the `main` commit it was built from: `v0.1.0`, `v0.1.1`, ... A version is used up only when its release is published, so published versions follow each other with no gaps (see Release).
-- `main`'s branch protection requires the `CI passed` check (the `passed` job of `.github/workflows/scient.yml`, which fails unless every validation job passed; the release job is not one) on a branch that is up to date with `main`, for administrators too. A job added to the workflow goes into that job's `needs`; no setting changes. A flaky failure is rerun, never merged over.
-- Dependabot (`.github/dependabot.yml`) updates only the actions in Scient's workflow, weekly, in one pull request. Automatic security updates are off: their alerts stay on, and a fix to one of Oh My Pi's dependencies comes with an alignment or, if it cannot wait, as a reviewed change a ledger entry covers. Oh My Pi's dependencies change only through an alignment: a bump in `bun.lock`, `Cargo.lock` or a package manifest would be a hand-written change to Oh My Pi's files.
-- Scient's commits come in three kinds: the scripts under `scripts/scient/`, generated commits (the output of one generator and nothing else, subject ending in `(generated)`, trailer `Scient-Generator: identity`, `wording` or `rpc`), and hand-written changes (trailer `Scient-Divergence: <ids>` in a replay). A pull request that changes what a script produces carries the output as its own generated commit.
-- `upstream` is a fetch-only remote for Oh My Pi. `scient/18.4.8` is the branch the work started on, kept as it was.
-
-Taking a newer Oh My Pi release is one source-alignment pull request, plus a Desktop compatibility change only if the host contract needs one. Replay Scient's changes onto the exact upstream release, regenerate generated changes, and import the resulting tree into a branch based on Scient `main`. Never rewrite `main`, published release tags or accepted alignment checkpoints. The agent loop, tools, Skills, MCP, interpreters and delegation remain inherited; an alignment is not a new feature-selection exercise.
-
-### Maintaining an unmerged pull request
-
-An exclusively owned, unmerged PR branch is mutable review history, not permanent product history. Within an authorized PR-maintenance task, rebase it onto current `main` when integration requires it; do not merge `main` into it or routinely replace the PR merely to retain its old commit IDs.
-
-1. Confirm the PR is unmerged and the branch has no other writers or dependent branches. Shared or stacked work needs coordination and authorization before rewriting; otherwise leave it unchanged.
-2. Fetch the target and record the exact remote PR-head SHA. Preserve the old local head in a backup ref before replaying.
-3. Keep generated commits separate, regenerate them against their new parents, and preserve generator/provenance trailers. Run the divergence check and affected checks on the replayed head.
-4. Push with an explicit lease: `git push --force-with-lease=refs/heads/<branch>:<observed-sha> origin HEAD:refs/heads/<branch>`. Never use plain `--force` or an implicit lease. If the lease fails, inspect the new remote work; do not simply refresh the lease and retry.
-5. Treat prior CI and approvals as stale after rewriting. Requalify and review the new head before marking it ready. Rewriting a topic branch does not authorize merging or releasing it.
-
-### Prepare an intake
-
-1. Record the current Scient `main` SHA, the accepted upstream commit in `scient.json`, the target release tag and its resolved full commit SHA. Fetch the target into `refs/upstream-tags/`, not Scient's product tag namespace. Confirm `origin` is ScientFactory and `upstream` is the official OMP repository with a disabled push URL.
-2. Use dedicated clean replay and integration worktrees outside any running app's checkout. Leave live profiles, credentials, sessions and unrelated dirty work alone. Freeze the target for this intake even if OMP publishes another release during the work.
-3. Inventory Scient patches before replay: use the accepted replay tag's Scient delta from its recorded upstream base, followed by owned commits after the corresponding `sync:` import. Record every patch as retained, adapted or retired, with the reason. Regenerate commits ending in `(generated)` instead of cherry-picking them.
-4. Inspect upstream's complete range by history and file scope, then examine affected Scient seams and breaking changes in detail. Record review coverage honestly; a changelog digest is not a correctness audit of every upstream commit. Include new state/environment overrides, discovery, credential storage, RPC commands, session formats and native-build/release changes.
-5. Keep a dated intake receipt in `scient/alignments/<date>-v<version>.md`, committed with the alignment pull request: the pins, patch inventory, resolutions, commands/results, omissions, Desktop commit, replay commit/tree and eventual PR/merge/release references. The files there are the receipts of every earlier alignment; the newest ones show the shape. Preparation, source qualification, Desktop qualification, merge and publication are separate statuses. Do not advance an accepted checkpoint simply because a release was fetched.
-
-### Replay and import
-
-Build a candidate branch from the pinned upstream commit. Port the generator scripts and their later fixes before the relevant generation step, regenerate identity, adapt hand-written patches in dependency order, and regenerate wording. A blind cherry-pick of every non-generated commit is not sufficient when upstream moved or replaced a subsystem.
-
-Since 18.10.4 a replay has one shape: the generators; the generated identity commit; one commit per active ledger entry, in ledger order, each with `Scient-Divergence: <id>`; the generated wording commit; the generated RPC commit. The next intake replays those contract commits. It does not replay the history that produced them, and a change made after an alignment is folded into its contract's commit. `rename-wording.ts` stops when a listed text disappears: inspect the new source and repair the mapping rather than dropping the check.
-
-Update `scient.json` with the exact upstream pin; the product version is chosen by the release run, not by the alignment. Review inherited workflows as well as source: preserve Scient's release authority and do not activate upstream publication, updater, reporting or repository-management automation. Run the checks below and affected upstream tests; list intentional exclusions and failures rather than claiming the entire upstream suite passed.
-
-Only once the replay candidate is qualified, import its tree into a **clean, disposable integration worktree** based on the frozen Scient `main`:
-
-```sh
-# <candidate> is the reviewed replay commit, not a moving upstream branch.
-git status --porcelain                    # must be empty; stop otherwise
-git read-tree -u --reset <candidate>       # replaces this worktree's index and files
-git diff --cached --stat
-git commit -m "sync: Oh My Pi <new>"
-git rev-parse HEAD^{tree} <candidate>^{tree} # must print identical tree IDs
-```
-
-The tree replacement is destructive to uncommitted files; never run it in the primary checkout or an active app worktree. Before opening the PR:
-- Check that every commit on `main` after the accepted `sync:` import is in the inventory as retained, adapted or retired. This applies even where upstream changed the same file.
-- List the files the import changes that upstream's range did not (`git diff --name-only <main> <import>`, less `git diff --name-only <old upstream> <new upstream>`). Only the intended Scient changes may remain; anything else is a `main` change the replay is missing. This check is partial: it cannot see a missing change in a file upstream also changed, which the inventory covers.
-
-Open the PR from the integration branch. If `main` advances before merge, incorporate those owned changes into the candidate and requalify; do not overwrite them with the older frozen tree.
-
-After acceptance, preserve the exact replay commit under an immutable `omp-sync/v<new>` tag for the next intake and record it with the owned merge commit. Until then it is a candidate branch, not an accepted sync tag. This tree-import method preserves upstream history in the replay ref but **does not add the new upstream commit as an ancestor of Scient `main`**. `scient.json` records the source-content baseline; it must not be presented as a literal Git integration base. Keep the replay ref reachable on the owned remote when delivering the alignment. Do not rewrite existing replay or product release tags.
-
-### Qualification and rollback
-
-- Run the maintained Scient checks and isolation probe against the actual compiled candidate, including new incoming environment/state overrides. Exercise two native builds on the same OMP version to protect content-addressed addon identity.
-- Run affected upstream tests for authentication/model discovery, sessions, RPC, worker lifecycle and native loading. Adapt assertions only where Scient deliberately differs. Re-read the target's build scripts and toolchain requirements; the current release's build instructions are not evidence that a newer target builds.
-- Against a recorded current Desktop commit and isolated homes, exercise a real turn, Skill loading, MCP use, code execution/artifacts, subagents, background completion, cancellation and continue/resume. Include sign-in listing, sign-out, sign-in completed by another process, custom models and persisted sessions from Scient 0.1.0. Keep external OMP and native Scient running independently. Existing live suites are the starting point, not proof of untested new RPC/UI categories.
-- RPC version numbers alone do not establish compatibility. Preserve the deployed Desktop contract or deliver and qualify an explicitly paired host change before distributing the agent. Test the candidate through managed-runtime installation and runtime identity checks, not only a source CLI invocation.
-- Separate inherited runtime improvements from new host/UI support. New RPC controls, voice events or Tern/TUI views do not automatically become Desktop features; record the useful host additions separately without making full upstream UI parity a prerequisite for aligning the runtime.
-- Complete platform CI and artifact checks before release; publish separately under the release procedure below. Keep the previous binary and a copy of pre-upgrade test state. A source revert or binary downgrade is not a safe persisted-state rollback unless that downgrade has been tested.
-
-### Recurring cadence
-
-Check upstream releases at least weekly and before each Scient Agent release; use a daily read-only digest if OMP's pace warrants it. Prepare one bounded release alignment at a time, with urgent security/compatibility fixes handled sooner. Monitoring reports movement; it never merges code or advances accepted pins. This repository currently has release/build CI, **not an automated upstream monitor**. The procedure above is manual until a separately implemented read-only monitor and accepted receipt/checkpoint format exist.
+- Keep `upstream` fetch-only. Bring in OMP and its dependencies through an
+  [alignment](scient/alignment.md). Cover urgent security exceptions with a reviewed
+  ledger entry. Never rewrite `main`, release tags or accepted alignment checkpoints.
+- Keep history linear. Only rebase an unmerged PR branch you alone write to and that
+  no other branch depends on. Regenerate output against the new parents and push with
+  `git push --force-with-lease=refs/heads/<branch>:<observed-sha> origin HEAD:refs/heads/<branch>`.
+  Repeat review and checks on the new head.
+- Commit generator changes separately from their output. Give each generated commit
+  a subject ending in `(generated)` and one trailer, `Scient-Generator: identity`,
+  `Scient-Generator: wording` or `Scient-Generator: rpc`. Only the last may change
+  the generated RPC schema and clients, including renames and removals. CI regenerates
+  output from the parent.
+- Merge up-to-date PRs by rebase. Add new required CI jobs to `passed.needs` in
+  [scient.yml](.github/workflows/scient.yml).
 
 ## Build
 
-Needs Bun 1.4.4 or newer, `rustup` with the pinned toolchain and components in `rust-toolchain.toml`, CMake and Ninja. Ensure that toolchain's `cargo`, `rustc` and `rustfmt` precede a separate system Rust installation on `PATH`; a Homebrew stable compiler can otherwise be selected by the native build's child processes. The identity and wording generators run that `rustfmt` too: a stable `rustfmt` ignores `rustfmt.toml`'s unstable options, so its output differs from CI's and the generated commits fail there.
+Use Bun 1.4.4 or newer, CMake, Ninja and rustup with the [pinned toolchain](rust-toolchain.toml).
+Put its tools first on `PATH`. A system `rustfmt` can change generator output.
 
 ```sh
 bun install --frozen-lockfile
-bun run build:native                          # Rust addon for this machine
-bun --cwd=packages/coding-agent run build     # packages/coding-agent/dist/scient-agent
+bun run build:native
+bun --cwd=packages/coding-agent run build
 ```
 
 ## Checks
 
-```sh
-bun scripts/scient/rename-identity.ts --check   # no OMP state name is left in the source
-bun scripts/scient/rename-wording.ts --check    # the agent's words name Scient Agent
-bun scripts/scient/divergence-check.ts --footprint   # every divergence is generated, owned or marked; how much there is
-bun test scripts/scient                         # the checker's own cases
-bun run check:ts
-CI=1 bun run check:rs                         # force checks even on a clean committed tree
-CI=1 NEXTEST_TEST_THREADS=1 bun run test:rs    # native desktop-input tests share a machine lock
-bun --cwd=packages/utils test test/scient      # Scient's own tests; also natives, coding-agent and ai
-bun scripts/ci-test-ts.ts all                   # Oh My Pi's TypeScript tests, as its CI runs them
-bun scripts/scient/isolation-check.ts packages/coding-agent/dist/scient-agent
-```
+Run the checks the change needs. Leave full suites, builds and smoke tests to
+[CI](scient/ci-and-release.md#ci) unless needed to exercise the change.
 
-`isolation-check.ts` starts the built binary in empty home directories, with every OMP state variable pointing at a decoy and a proxy recording what it tries to reach. It fails if the agent writes its own state outside its config root, follows one of OMP's variables, touches an OMP home, hands its shell a variable that would steer a stock `omp`, or contacts an OMP service or update source unasked. It prints the hosts contacted. It does not limit what a task may write or reach.
-
-It runs without a model, so it covers startup, the RPC handshake and the agent's shell. Scient Desktop's live suites (`OMP_QUALIFY_TARGET=scient`) cover model turns, subagents, background work and sessions against the same executable.
-
-`capability-check.ts` accepts absolute candidate and previous-binary paths. Run its controller with a disposable HOME as well. It uses isolated child roots and a loopback model stub, and retains synthetic fixture receipts for inspection. It exercises actual native Skill reads, JavaScript eval, shell artifacts, two concurrent children, old-session upgrade and pre-upgrade-snapshot rollback. It does not call a paid model or validate hosted-model judgment. For Desktop coexistence, use a **stock OMP** binary in `OMP_QUALIFY_BINARY` and the native candidate in `SCIENT_AGENT_QUALIFY_BINARY`; `OMP_QUALIFY_TARGET=scient` is for the separate common-suite run, not the coexistence suite.
-
-Oh My Pi's TypeScript tests run in CI on Linux against Scient's tree as upstream's CI runs them: its six test buckets and its CLI smoke test (`upstream-tests`), plus product-relevant native suites upstream's default collector omits (`src/edit/auto-repair.test.ts` and `test/extensibility/legacy-pi-grep-tool.test.js`). A release waits for `upstream-tests`. A generator renames what an upstream test expects together with the code it checks, so a passing suite means Scient's names reached both.
-
-`scripts/scient/upstream-tests.ts` runs each bucket through upstream's `scripts/ci-test-ts.ts`, unchanged, and decides when a failed bucket may pass; its header comment is the specification. A failed chunk runs its own command once more, every file included; a pass on retry passes the job with a warning and a job-summary entry naming the flaky files, and a failure that repeats fails it. `KNOWN_FAILURES` there lists tests that fail on untouched Oh My Pi at the exact commit in `scient.json`; every alignment checks its entries again, and none is carried over by default. The timing snapshot (`omp-test-timings.json`) is restored once per run in `test-timings-base` and merged back by passing pushes to `main`; both live in `scient.yml`, which also sets the 120-second per-test ceiling upstream's CI sets.
-
-Portable checks (`rename-identity --check`, `rename-wording --check`, `check:ts`, portable `scripts/scient` tests, and `packages/browser-relay`; the other native-free suites run in `upstream-tests`) run immediately on Linux in `fast-checks` without waiting for native builds. Scient's package suites live in `test/scient/` folders and run independently on macOS (`darwin-arm64`) alongside the platform-sensitive `utils` and `natives` suites so a failure in one group never masks the others.
-
-The macOS native test process preloads `scripts/scient/macos-spelling-ready.ts`. AppKit can return no spans when its first XPC request times out during spelling-service startup; the preflight requires the service to identify a known misspelling within three probes before running the unchanged tests. Persistent unavailability fails qualification. This provisions the CI fixture; it does not retry failed tests, change runtime results, or qualify cold-service startup behavior.
-
-### Flake quarantine
-
-`KNOWN_FAILURES` is for tests that fail on untouched Oh My Pi. A flaky test that fails on Scient's tree, on content that also passed, can be quarantined instead. The rule is the one Scient Desktop's `Check` follows (owner decision, 2026-11-17).
-
-- **Exact match.** A row names one test and a signature: text the failure's own output must contain, between the test before it and its `(fail)` line. The same test failing another way still fails the job, and so does everything `KNOWN_FAILURES` never excuses (a crash, an error outside any test, a report that does not add up).
-- **Still visible.** The test still runs. Each quarantined failure is printed as a warning and listed in the job summary with its row.
-- **Expiry.** Every row has an owner and expires 7 days after it was quarantined. From the next day (UTC) its failures fail the job again, unless the cause is fixed (the fix removes the row) or the owner extends it.
-- **Releases.** A release run (`release: true`) takes no rows, so a release ships only from a run without a quarantined failure.
-- **The rows** are in `scripts/scient/ci-quarantine.json`, which is empty when nothing is quarantined. The daily CI care task adds each occurrence (date, run link, running count) to its row.
+- For the changed area, run focused tests such as `bun --cwd=packages/utils test test/scient`.
+  For checker changes, use `bun test scripts/scient/divergence-check.test.ts`.
+- On committed changes run `bun scripts/scient/divergence-check.ts --footprint`; for a new
+  alignment use its [replay mode](scient/alignment.md#replay-and-import). It reads commits
+  only, not staged or unstaged edits. Explain any growth in upstream files in the PR.
+- For names or wording run `bun scripts/scient/rename-identity.ts --check` or
+  `bun scripts/scient/rename-wording.ts --check` as appropriate.
+- `bun check` runs TypeScript and conditional Rust checks. To force Rust locally use
+  `OMP_FORCE_RUST_TASKS=1 bun run check:rs` and
+  `OMP_FORCE_RUST_TASKS=1 NEXTEST_TEST_THREADS=1 bun run test:rs` (requires cargo-nextest).
+  The Scient workflow builds native code but does not run those Rust tasks.
+- For binary isolation, run
+  `bun scripts/scient/isolation-check.ts packages/coding-agent/dist/scient-agent`
+  (add `.exe` on Windows). This probes startup, RPC and shell isolation. See
+  [qualification](scient/alignment.md#qualification-and-rollback) for host and model tests.
 
 ## Definition of done
 
-Report work as done only when all of these hold on the final head. Without a pull request, the handback carries what the pull request would.
-
-- `bun check` and the focused tests of the changed area pass, and so do the checks above that the change touches: `divergence-check.ts` for any change to an Oh My Pi file, and the generators' `--check` for names and wording.
-- A change to a page or screen the agent shows (sign-in pages, the stats dashboard, the terminal) has before/after screenshots in the pull request, light and dark where the screen has both, checked against Scient Desktop's [UI checklist](https://github.com/ScientFactory/scient-desktop/blob/main/docs/internals/web-ui.md#ui-checklist) and attached as its "Screenshots in a PR" describes.
-- Every link a reader can follow that the change adds (docs, messages, pull request text) was fetched once and works.
-- The pull request says, for macOS, Linux and Windows, what ran there and what is still unproven. The six-platform CI proves the build and the isolation check on each system, not behavior that differs between them.
-- The pull request names its review and result in the template's Review section.
-- The delivery the task allowed is complete. Without pull request authorization, the handback names the branch, head and what is still owed. Merge only when authorized, on the head that had its review, after `gh pr checks <number>` shows every job green, `CI passed` included, which `main` requires (`gh pr merge <number> --rebase --match-head-commit <sha>`). Rerun a failed job the change cannot have caused once; if it fails again, report it instead of merging.
+- Focused checks pass on the final head. Report skipped checks and remaining gaps. Verify
+  each new reader-facing link. Fill in [the PR template](.github/PULL_REQUEST_TEMPLATE.md),
+  including every platform and the review result. Without PR authorization, give the
+  same evidence with the branch, head and outstanding work.
+- For UI changes follow Desktop’s [UI checklist](https://github.com/ScientFactory/scient-desktop/blob/main/docs/internals/10_web-ui.md#ui-checklist).
+  Attach before/after views in both themes where supported. New screens need only an
+  after view. Wording-only changes need no screenshots. Humans decide the UI and check
+  every user-visible change before merge unless the owner accepts an agent’s visual
+  review for that PR.
+- Merge only when authorized, on the reviewed head, after `gh pr checks <number>`
+  is green including `CI passed`. Use `gh pr merge <number> --rebase --match-head-commit <sha>`.
+  Rerun an unrelated failed job once. If it fails again, report it and stop the merge.
 
 ## Release
 
-`.github/workflows/scient.yml` builds and checks every platform on every push to `main`, every manual run, and every ready pull request into `main`: macOS (Apple silicon and Intel), Linux (x86-64 and ARM64, glibc) and Windows (x86-64 and ARM64), each on its own GitHub-hosted runner, each with the isolation check and the responsiveness check (`scripts/scient/responsiveness-check.ts`: started as Scient Desktop starts it, with plugin sources on and a Codex config present, first as Desktop qualifies a runtime in a fresh home, within Desktop's 30 s, then as a Desktop conversation starts in that home, within Desktop 0.6.34's 8 s, the agent must report `ready` in time and answer each of 24 `get_state` requests sent 250 ms apart within 2 s). Draft pull requests take a fast Linux path and report under `Draft CI passed (Linux only)`, never under `CI passed`; the header of `scient.yml` has the rest. Marking one ready for review (or labeling it `ci:full`) runs the full six-platform matrix. Linux x64 and macOS arm64 also re-run workspace type checks against the freshly installed generated native declarations (`packages/natives/native/index.d.ts`). The first step stamps the commit into `packages/coding-agent/src/scient/build-id.ts` (`scripts/scient/stamp-build-id.ts`), which `--runtime-info` reports; a build made elsewhere reports `source`. Each binary carries one native addon; on x86-64 it is Oh My Pi's x86-64-v2 build. Before an addon is cached and embedded, `scripts/scient/strip-native.ts` strips the symbol tables and debug information the `local` cargo profile leaves, as Oh My Pi strips its release addons: Apple's `strip -x -S` on macOS, which keeps the arm64 linker signature valid, and `strip --strip-unneeded` on Linux. Windows keeps that information in separate `.pdb` files, so its addons are left as built.
-
-Each platform's addon build computes its build-input key first and restores an exact addon cache (`scient-native-node-v6-*`) before installing Rust/Ninja/Bun dependencies, so cache hits skip tool setup completely. Pushes and manual runs on `main` warm the shared base cache; pull requests save misses into their own PR-scoped cache (`refs/pull/<n>/merge`) so repeated pushes on the same PR reuse built addons without affecting `main` or other PRs. An addon built for a pull request never enters `main`'s cache, whose entries releases restore: the key is computed by the branch's own workflow, so a branch can store any bytes under any key in its own scope. Cargo build directories stay off the Actions cache to leave room for finished addons. GitHub Actions artifacts carry the compiled addons and generated declarations to the platform build. Linux x86-64 shares its addon with Oh My Pi’s tests and the compatibility check. The coding agent native test bucket runs in three shards through Oh My Pi’s runner, with two concurrent chunks per runner.
-
-The macOS builds are signed by upstream's `scripts/ci-macos-sign.sh`, unchanged, on a Linux runner (it uses a pinned `rcodesign`): ad hoc on every run, so the signing path is exercised by every ready pull request. A separate job then runs the signed bytes on their own macOS runner: checksum, `codesign --verify --strict`, `--version`, the isolation check and the responsiveness check (skipped on the unsigned build step to avoid duplicating them). An unsigned macOS build is uploaded under an `unsigned-` name and can never reach a release. Compression runs per platform inside `scient-platform.yml` as soon as each target's final binary is ready (overlapping `verify-macos` on macOS rather than waiting behind the slowest platform in the matrix): Linux x86-64 compresses and verifies its final binary on every run, and all six targets do so on pushes, manual runs and releases, and on a ready PR only when it changes `scient-compress.yml`: the bytes are the same however they were built, so a break surfaces on the first push to `main`. The required `CI passed` check verifies every selected job and allows `platforms` to skip only when `full-platforms` is `false`.
-
-A release follows Scient Desktop's order: the version is the run's input, it is checked first, and the tag comes last. No pull request bumps a version.
-
-1. Run the workflow manually on `main` with `release` set: `gh workflow run scient.yml --repo ScientFactory/scient-agent --ref main -f release=true`. Leave `version` blank to release the next patch after the latest published release, or give the next minor or major (`-f version=0.2.0`). The version is the product's own: it follows no Oh My Pi number and carries no compatibility rule. What a shipped Scient Desktop needs is checked by the `compatibility` job, which every run and every release waits for: the build names itself `scient-agent` and negotiates RPC v2, and `capability-check.ts` resumes and continues a thread the latest published release wrote. Scient Desktop accepts any Scient Agent release that passes this (from Scient Desktop 0.6.34; 0.6.33 and earlier still check the Oh My Pi major). A release keeps everything a shipped Desktop uses, and adds features as capabilities a host may ignore (`hostCommands`, `enableSources`), so a Desktop that is not updated keeps a working agent and only lacks the new features.
-2. Its first job (`scripts/scient/release-version.ts`) refuses a version that does not come right after the latest published release, or that a tag carries already, before any build starts, and refuses while the push run for the same commit is still building native addons (a release started first would build them again instead of restoring them; `skip-push-wait` overrides it). Each build writes the version into its own checkout's `scient.json` (`--stamp`) and checks that the binary reports it. The run signs the macOS builds with the Developer ID, notarizes them and refuses an ad-hoc signature. Only when every job passed does it check the version again and draft a GitHub release with every binary, its zstd copy (`<binary>.zst`) and the SHA-256 of each, targeting the commit it built.
-3. A person publishes the draft. Publishing creates the `v<version>` tag on that commit; a draft has no tag.
-
-A version whose run failed, or whose draft was not published, is not used up. Fix `main` and run the release again with the same version (blank picks it again): its draft replaces the unpublished one. Never skip to a later version for a retry. A failed job can also be rerun in the same run. Do not publish a draft while a release run of the same version is running: that run deletes the old draft just before it drafts its own, and GitHub cannot limit a deletion to drafts. A `v<version>` tag pushed by hand on a version that was never published blocks it; the release run says so, and the tag is deleted before running again.
-
-The release job copies the release files to `downloads.scientfactory.com/scient-agent/v<version>/` (Cloudflare R2; secrets `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and variable `R2_DOWNLOADS_BUCKET`), overwriting the copy of a draft it replaces. Scient Desktop's catalog takes only published releases. Desktop downloads that copy first and falls back to the GitHub release, and its catalog publishes a version only after every copy matches the digest. Desktop prefers the zstd copy, about 40% of the binary's size, unpacks it and checks the binary's SHA-256; it falls back to the binary itself, and Desktops that predate the copies download only the binary. The selected compression jobs make the copies with `zstd -19 --long=27` and checks that each unpacks to its binary: Desktop allows a window of at most 2^27 bytes, and the check unpacks with the same limit. A manual run of the workflow with `developer-id` set signs and notarizes without drafting a release; use it to qualify the signing secrets before a release run. Not built yet: Linux with musl (Alpine). The Windows builds are not code-signed.
-
-Signing uses the same five repository secrets, in the same form, as Scient Desktop's release: `CSC_LINK` (the Developer ID Application certificate as a base64 `.p12`), `CSC_KEY_PASSWORD`, `APPLE_API_KEY` (the App Store Connect `.p8` key's text), `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`.
+A person starts the [release workflow](scient/ci-and-release.md#release) on `main`
+and publishes its draft. Leave version bumps out of PRs.

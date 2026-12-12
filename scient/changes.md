@@ -1,0 +1,93 @@
+# What Scient changes
+
+Find the contract below, then look up its files and tests in
+[divergences.json](../scripts/scient/divergences.json). Check the entry’s status
+before replaying a fix. The ledger also records retired and upstreamed work.
+
+## Identity and isolation
+
+- `GEN-IDENTITY` and `GEN-WORDING` generate machine names and reader-facing language.
+  Preserve upstream package names, plugin formats (`.omp-plugin`, `OMP_PLUGIN_ROOT`,
+  the `omp` manifest key), `omp://`, provider-specific identifiers such as `originator`
+  and `User-Agent`, terminal handshakes and Warp’s client name.
+- `SA-PRODUCT` exposes the product, version, upstream pin, build ID, RPC versions and
+  capabilities in [runtime info](../packages/coding-agent/src/scient/runtime-info.ts).
+  Check `scient-agent --runtime-info` before using a host command. Older binaries can
+  interpret an unknown command as a prompt.
+- `SA-ROOT` separates `.scient-agent` state from OMP. An absolute `SCIENT_AGENT_ROOT`
+  set at launch overrides `SCIENT_AGENT_DIR`. Under a host root, external dotenv files
+  cannot set `SCIENT_AGENT_*`. No dotenv file can assign the root.
+- Native OAuth callbacks still use a per-user lease under `~/.scient-agent/oauth`.
+  On macOS and Linux the handler checks for an existing OMP registration. Avoid
+  simultaneous sign-ins to the same provider across both products.
+- `SA-NATIVE-CACHE` keeps embedded addons distinct across builds sharing an OMP version.
+  `SA-NATIVE-EMBED-PATH-TEST` compares canonical paths in the embedding test.
+  `SA-WORKER` uses the Scient release to order daemon upgrades. `SA-RPC-SPOOL` uses
+  process IDs to reclaim abandoned output folders.
+- `SA-SERVICES` disables self-update; the host or installer replaces the executable.
+  Startup marketplace refresh and automatic issue reports default to off. Use
+  `scient-agent update --plugins` for plugins.
+
+## Sign-in and discovery
+
+- `SA-RPC-START` allows RPC startup without a model. An explicit unresolved model
+  still fails. `SA-AUTH` reports shared stores and sign-in status, keeps broker
+  credentials under broker control and rechecks sign-ins for missing models.
+  `SA-CREDENTIAL-VAULT` scopes each persistent database’s vault key by canonical path.
+- `SA-AUTH-BROKER-UNIX` lets a host supply `SCIENT_AGENT_DEV_CHATGPT_BROKER_URL`
+  at launch. The client shares only ChatGPT through this default. Other providers
+  stay local. Explicit broker configuration wins. Check `authBrokerTransports` first.
+- `SA-DISCOVERY` combines `enabledProviders` with `SCIENT_AGENT_ENABLE_SOURCES`.
+  `disabledProviders` wins. Opt into `claude-plugins` or `codex-plugins` explicitly.
+  The `claude` alias enables its plugins. The `codex` alias does not.
+- `SA-CODEX-PLUGINS` loads supported skills and MCP servers from enabled cached
+  plugins. Codex configuration takes precedence over duplicate IDs from the host’s
+  `SCIENT_AGENT_CODEX_REMOTE_PLUGINS` list. Scient’s MCP environment and approval
+  rules apply. Do not assume Codex’s managed restrictions carry over.
+  Use `scient-agent mcp list` and `scient-agent mcp login <name>` for browser sign-in.
+- `SA-CHATGPT-APPS` lists connected apps with `scient-agent apps --json` and enables
+  tools through `SCIENT_AGENT_CHATGPT_APPS`. `SA-DICTATION` uses ChatGPT sign-in for
+  `scient-agent dictate <file> --json`, which uploads the recording.
+
+## RPC and tools
+
+Read the [wire definitions](../packages/coding-agent/src/modes/rpc/wire/) before
+changing commands or events. Preserve optional fields for older hosts.
+
+- `SA-RPC-END-TURN` lets a top-level RPC session, including a `/tan` fork, end its
+  turn while background work runs. Each result starts the next turn, including
+  shell jobs with or without a deadline. Subagents still block.
+  `SA-RPC-AWAITED-JOBS` lists pending work in `get_state.awaitedJobs`.
+- `SA-PLAN-MODE` sends a proposed plan for explicit approval. `SA-ASK-FORM` enables
+  structured questions via `set_ask_dialog`. `SA-LIVE-HOST-DELEGATION` routes spoken
+  requests to the host via `live_delegation` when `hostDelegation` is enabled.
+- `SA-NEXT-MESSAGE` runs `predict_next_message` outside the turn queue.
+  `SA-PROMPT-CACHE` reports confirmed cache entries and when warming stops.
+  `SA-ANTHROPIC-COMPACTION-FIT` checks transformed input before sending it.
+- `SA-FAILURE-KIND` exposes classifier labels in `error.kinds`. `SA-ACCESS-POLICY`
+  distinguishes model access refusals from authentication failures. `SA-USAGE-RESET`
+  reports provider-stated reset times in epoch milliseconds and omits guesses.
+- `SA-CONTEXT` groups MCP tools by service and shortens long skill listings.
+  `SA-MCP-APP-ONLY-TOOLS` excludes app-only tools from the model. `SA-SHELL-TRACE`
+  leaves shell visualization off by default.
+
+## Native and presentation changes
+
+- `SA-MAC-GRANT` picks up newly granted macOS permissions. `SA-AX-QUIET` avoids
+  Accessibility calls before trust. `SA-RELAY-BLANK-FRAME` handles a browser relay
+  navigation race. `SA-VISION-REQUEST-ORDER` preserves image request order.
+- `SA-BRAND` covers the sign-in page, dashboard and Windows executable.
+  `SA-HOST-PAGES` lets a host open the dashboard itself with `SCIENT_AGENT_HOST_PAGES=1`.
+  `SA-EXPORT` embeds the branded viewer in compiled HTML exports.
+- For repository policy, native builds and publication see `SA-POLICY`, `SA-SECURITY`,
+  `SA-BUILD` and `SA-RELEASE`. Follow [Scient’s maintainer guide](../SCIENT.md).
+
+## Left as upstream, on purpose
+
+- Internal package names (`@oh-my-pi/*`) and versions; the native addon is checked against
+  the package version. Tuning variables (`PI_*`, `OMP_*`) keep their names.
+- Network defaults: the model catalog refreshes from `catalog.stencil.so`, missing syntax
+  grammars download from GitHub (`PI_GRAMMARS_URL`), and explicit commands such as
+  `clip` (`live.omp.sh`) and `skill` (`skills.omp.sh`) use OMP's services.
+- Provider sign-in routes and their request headers.
+- The terminal’s π logo, the built-in welcome image and the repository’s root `README.md`.
