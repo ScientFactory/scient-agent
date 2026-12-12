@@ -15,7 +15,7 @@
 <!-- scient(SA-POLICY): begin - Scient's definition of done (SCIENT.md). -->
 ## Platforms
 
-<!-- Fill every row, including any reason a platform is unaffected. -->
+<!-- Fill every row. Explain any “unaffected” assessment. -->
 
 | Platform | Expected behavior | Checks run | Unproven |
 | --- | --- | --- | --- |
@@ -25,7 +25,12 @@
 
 ## Review
 
-<!-- Code review only. None (docs, or UI appearance or copy with no logic change) | Light Codex | Codex high and a live test: the changed behavior run in the built binary with synthetic state (data, migrations, security, release, alignment). Then the result. -->
+<!-- Report the independent review tier and outcome. UI review is separate.
+     None — docs, appearance or wording without logic changes
+     Light Codex — ordinary code changes
+     Codex high — data, migrations, security, release or alignment. Also exercise the
+     changed behavior in the built binary with synthetic state.
+     Verify findings and recheck fixes. Repeat review as the remaining risk warrants. -->
 
 <!-- scient(SA-POLICY): end -->
 ---

@@ -6,9 +6,9 @@ the default for local builds. The release workflow stamps its own checkout.
 
 ## Keeping Scient's changes apart
 
-Minimize the work needed to replay each change on the next OMP release. Find the
-[relevant contract](scient/changes.md) in [the ledger](scripts/scient/divergences.json).
-Use the first option that works.
+Find the [relevant contract](scient/changes.md) in [the ledger](scripts/scient/divergences.json).
+Prefer the earliest option below that preserves the behavior and is easy to replay
+on the next OMP release.
 
 1. Use an existing setting, flag, environment variable, extension or plugin.
 2. Generate mechanical changes. Use `scripts/scient/rename-identity.ts` for machine names
@@ -72,7 +72,10 @@ bun --cwd=packages/coding-agent run build
 Run the checks the change needs. Leave full suites, builds and smoke tests to
 [CI](scient/ci-and-release.md#ci) unless needed to exercise the change.
 
-- For the changed area, run focused tests such as `bun --cwd=packages/utils test test/scient`.
+- For a fix, show how you detected the bug and verified the correction. Prefer the same
+  reproduction before and after. For intermittent faults, control the trigger or compare
+  traces of the failed and corrected behavior. Report any uncertainty.
+- Run focused tests such as `bun --cwd=packages/utils test test/scient`.
   For checker changes, use `bun test scripts/scient/divergence-check.test.ts`.
 - On committed changes run `bun scripts/scient/divergence-check.ts --footprint`; for a new
   alignment use its [replay mode](scient/alignment.md#replay-and-import). It reads commits
@@ -99,8 +102,9 @@ Run the checks the change needs. Leave full suites, builds and smoke tests to
   after view. Wording-only changes need no screenshots. Humans decide the UI and check
   every user-visible change before merge unless the owner accepts an agent’s visual
   review for that PR.
-- Merge only when authorized, on the reviewed head, after `gh pr checks <number>`
-  is green including `CI passed`. Use `gh pr merge <number> --rebase --match-head-commit <sha>`.
+- Merge only when authorized and checks are green, including `CI passed`. Pin the
+  rebase merge to the reviewed head, for example with
+  `gh pr merge <number> --rebase --match-head-commit <sha>`.
   Rerun an unrelated failed job once. If it fails again, report it and stop the merge.
 
 ## Release

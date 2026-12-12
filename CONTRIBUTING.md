@@ -57,9 +57,9 @@ You are responsible for the code, regardless of who or what generated it.
 ## Pull request requirements
 
 <!-- scient(SA-POLICY): begin - Scient accepts AI-assisted PR descriptions. -->
-Explain what changed and why, and report the verification performed. An
-AI-assisted description is acceptable; the contributor remains responsible for
-its accuracy and for reviewing the submitted change.
+Explain what changed, why and how you verified it. You’re responsible for the
+work and any AI-assisted description. For intermittent bugs, [Scient’s checks](SCIENT.md#checks)
+allow traces when the same reproduction cannot reliably trigger the failure.
 <!-- scient(SA-POLICY): end -->
 
 You **MUST verify that the change works as intended**. `bun check` and automated
