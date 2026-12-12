@@ -15,15 +15,22 @@
 <!-- scient(SA-POLICY): begin - Scient's definition of done (SCIENT.md). -->
 ## Platforms
 
-<!-- macOS, Linux and Windows: what ran on each and what is still unproven. -->
+<!-- Fill every row, including any reason a platform is unaffected. -->
+
+| Platform | Expected behavior | Checks run | Unproven |
+| --- | --- | --- | --- |
+| macOS | | | |
+| Linux | | | |
+| Windows | | | |
 
 ## Review
 
-<!-- None (docs, or UI appearance or copy with no logic change) | Light Codex | Codex high and a live test: the changed behavior run in the built binary with synthetic state (data, migrations, security, release, alignment). Then the result. -->
+<!-- Code review only. None (docs, or UI appearance or copy with no logic change) | Light Codex | Codex high and a live test: the changed behavior run in the built binary with synthetic state (data, migrations, security, release, alignment). Then the result. -->
 
 <!-- scient(SA-POLICY): end -->
 ---
 
-- [ ] `bun check` passes
-- [ ] Tested locally
-- [ ] CHANGELOG updated with the required attribution (if user-facing; internal issue fixes use issue links, external contributions add the PR link and contributor credit after creation)
+<!-- scient(SA-POLICY): begin - Scope local checks to the change and leave OMP changelogs alone. -->
+- [ ] Reported relevant checks, results and gaps in Testing
+- [ ] Followed SCIENT.md for UI evidence and pre-merge visual review, if applicable
+<!-- scient(SA-POLICY): end -->
