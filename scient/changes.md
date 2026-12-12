@@ -73,6 +73,12 @@ changing commands or events. Preserve optional fields for older hosts.
 
 ## Native and presentation changes
 
+- `SA-DESKTOP-TABS` lets a user share an installed Chrome profile with Scient
+  Desktop through the terminal relay. The extension arbitrates debugger ownership.
+  The profile stays private to this feature until the user shares it in extension
+  options. This grant covers local relay clients. It does not authenticate a
+  particular executable or change standalone Agent access.
+
 - `SA-MAC-GRANT` picks up newly granted macOS permissions. `SA-AX-QUIET` avoids
   Accessibility calls before trust. `SA-RELAY-BLANK-FRAME` handles a browser relay
   navigation race. `SA-VISION-REQUEST-ORDER` preserves image request order.

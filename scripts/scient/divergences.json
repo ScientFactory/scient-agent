@@ -674,6 +674,33 @@
 				"bun test packages/coding-agent/test/scient/vision-request-order.test.ts packages/coding-agent/test/utils/image-vision-fallback.test.ts"
 			]
 		},
+		"SA-DESKTOP-TABS": {
+			"status": "active",
+			"contract": "A named, locally shared Chrome profile can lend a running web tab to one dedicated local relay connection. Losing the owner, user takeover or revocation releases control without closing the tab. No sharing by default.",
+			"owned": [
+				"packages/browser-relay/extension/scient/**",
+				"packages/coding-agent/src/scient/desktop-tabs.ts",
+				"packages/coding-agent/test/scient/desktop-tabs.test.ts"
+			],
+			"upstream": [
+				"packages/coding-agent/src/tools/browser/relay/protocol.ts",
+				"packages/browser-relay/extension/worker/relay.ts",
+				"packages/browser-relay/extension/worker/attachments.ts",
+				"packages/browser-relay/extension/worker/relay-rpc.ts",
+				"packages/browser-relay/extension/background.ts",
+				"packages/browser-relay/scripts/build-extension.ts",
+				"packages/coding-agent/src/tools/browser/relay/bridge.ts"
+			],
+			"json": {
+				"packages/browser-relay/extension/manifest.json": [
+					"/options_page"
+				]
+			},
+			"verification": [
+				"bun test packages/coding-agent/test/scient/desktop-tabs.test.ts",
+				"bun --cwd=packages/browser-relay run build"
+			]
+		},
 		"SA-RELAY-BLANK-FRAME": {
 			"status": "active",
 			"contract": "When Chrome still refuses to drive a tab, retry the blank srcdoc navigation once if the replacement document has not committed and the parent can observe a same-origin replacement. Skip the retry for opaque parents and frames sandboxed without allow-same-origin. Preserve nonblank srcdoc and report the iframe once.",

@@ -1,5 +1,6 @@
 {
 	"manifest_version": 3,
+	"options_page": "scient/desktop.html",
 	"name": "Scient Agent",
 	"version": "0.2.0",
 	"description": "Scient Agent in Chrome: a side panel for Scient Agent sessions that drive your real tabs through the local Scient Agent relay.",

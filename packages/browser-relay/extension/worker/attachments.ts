@@ -30,6 +30,11 @@ interface Shared {
 const shared = new Map<number, Shared>();
 /** The attach or detach running per tab, settled either way; the tab's next one waits for it. */
 const pending = new Map<number, Promise<void>>();
+// scient(SA-DESKTOP-TABS): begin - Keep independent relay links from sharing a writer.
+export function debuggerBusy(tabId: number) {
+	return pending.has(tabId) || shared.has(tabId);
+}
+// scient(SA-DESKTOP-TABS): end
 /** Tabs a holder's `detach` is detaching, so their `detached` event says the relay asked. */
 const detaching = new Set<number>();
 
