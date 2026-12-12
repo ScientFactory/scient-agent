@@ -1,6 +1,10 @@
 /**
  * Runs the relay's RPCs against `chrome.debugger`, `chrome.tabs`, tab groups, downloads and the page overlay.
  */
+// scient(SA-DESKTOP-TABS): begin - One writer per borrowed tab.
+import { DESKTOP_BUSY } from "../../../coding-agent/src/tools/browser/relay/protocol";
+import { borrowed, desktopRequest } from "../scient/desktop";
+// scient(SA-DESKTOP-TABS): end
 import type { RelayRpcRequest } from "../../../coding-agent/src/tools/browser/relay/protocol";
 import { pastForeignFrames } from "../foreign-frames";
 import { attachTab, detachTab, sendToTab } from "./attachments";
@@ -12,6 +16,11 @@ import { focusTab, navigateTab, removeTab, snapshot } from "./tabs";
 
 /** Run one relay RPC; `origin` is the link epoch it came in on, which alone can carry its answer. */
 export async function runRelayRpc(request: RelayRpcRequest, origin: RelayLink): Promise<unknown> {
+	// scient(SA-DESKTOP-TABS): begin - Apply to terminal and side-panel links.
+	if (request.op === "desktop") return desktopRequest(request, origin);
+	if ("tabId" in request && borrowed(request.tabId) && request.op !== "detach")
+		throw new Error(DESKTOP_BUSY);
+	// scient(SA-DESKTOP-TABS): end
 	switch (request.op) {
 		case "attach": {
 			const attach = () => chrome.debugger.attach({ tabId: request.tabId }, "1.3");
