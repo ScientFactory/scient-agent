@@ -13,9 +13,10 @@
 		},
 		"GEN-WORDING": {
 			"status": "active",
-			"contract": "The agent calls itself Scient Agent wherever a person or a model reads its words, prompts and the Python client's README included. The prompts give the model a research and coding role and match explanations to the reader's expertise. Regenerated at every alignment.",
+			"contract": "The agent calls itself Scient Agent wherever a person or a model reads its words, prompts and the Python client's README included. Scient handles general work as well as research and coding. A question may require computation, and coding checks must cover the actual risk without wasting time or compute. Replay assistant-guidance.md at alignment, review changed instructions against scient/alignment.md and retire rules upstream satisfies.",
 			"owned": [
 				"scripts/scient/rename-wording.ts",
+				"scripts/scient/assistant-guidance.md",
 				"scripts/scient/rename-wording.test.ts",
 				"scripts/scient/lib/text-spans.ts",
 				"scripts/scient/lib/format.ts"

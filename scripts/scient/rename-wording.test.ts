@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { missingKept, researchWording } from "./rename-wording";
+import { assistantWording, missingKept, researchWording } from "./rename-wording";
 
 describe("kept sentences", () => {
 	const KEPT = {
@@ -40,7 +40,7 @@ describe("research-audience wording", () => {
 		[
 			"system-prompt.md",
 			"You are omp's trusted coding assistant.",
-			"You are Scient's trusted research and coding assistant.",
+			"You are Scient Agent, a general-purpose assistant with particular strengths in coding, software development, and scientific research.",
 		],
 		[
 			"personalities/default.md",
@@ -90,4 +90,21 @@ describe("research-audience wording", () => {
 			}
 		});
 	}
+});
+
+describe("assistant wording at alignment", () => {
+	const rules = "## system/example.md\n\n~~~diff\n-old\n+new\n~~~\n\n~~~diff\n-last\n+end\n~~~";
+	const apply = (text: string) => [...assistantWording(rules, () => text).values()][0];
+
+	it("preserves adjacent upstream additions and replays a partially generated tree", () => {
+		const next = apply("old\nupstream\nend\n");
+		expect(next).toBe("new\nupstream\nend\n");
+		expect(apply(next)).toBe(next);
+	});
+
+	it("refuses changed, duplicate and mixed anchors instead of overwriting upstream policy", () => {
+		for (const input of ["old with a condition", "old\nold", "old\nnew", "new\nnew"]) {
+			expect(() => apply(input + "\nlast")).toThrow("system/example.md");
+		}
+	});
 });

@@ -354,7 +354,7 @@ type WordingPair = [from: string, to: string];
 
 const OPENER: WordingPair = [
 	`You are ${PRODUCT}'s trusted coding assistant.`,
-	"You are Scient's trusted research and coding assistant.",
+	"You are Scient Agent, a general-purpose assistant with particular strengths in coding, software development, and scientific research.",
 ];
 const DEFAULT_READER: WordingPair = [
 	"- Assume technical reader; don't narrate obvious steps or over-explain basics.",
@@ -382,6 +382,9 @@ const BROWSER_RELAY_TABS: WordingPair = ["omp-opened relay tabs", "relay tabs th
  * name), ids of built-in images and icons, and names of stored things.
  */
 const LABELS: Record<string, WordingPair[]> = {
+	"packages/coding-agent/test/system-prompt-personality.test.ts": [
+		["Evidence-first terse engineer", "Evidence-first, clear and concise"],
+	],
 	// Chrome shows the extension by these: two products' extensions side by side must differ.
 	"packages/browser-relay/extension/manifest.json": [
 		['"name": "omp"', `"name": "${PRODUCT}"`],
@@ -469,7 +472,9 @@ export function researchWording(read: (file: string) => string | undefined): Map
 	for (const { file, from, to } of RESEARCH_WORDING) {
 		const source = read(file);
 		if (source === undefined) throw new Error(`${file} (no such file): ${from}`);
-		const text = rewriteProse(file, source);
+		// Also accept the opener generated before the general-purpose role.
+		let text = rewriteProse(file, source);
+		if (from === OPENER[0]) text = text.replaceAll("You are Scient's trusted research and coding assistant.", from);
 		const count = text.split(from).length - 1 + text.split(to).length - 1;
 		if (count !== 1) {
 			throw new Error(
@@ -501,6 +506,39 @@ function applyLabels(file: string, source: string, missing: string[]): string {
 		if (!seen) missing.push(`${file}: ${from}`);
 	}
 	return lines.join("\n");
+}
+
+/** Replay exact, whole-line replacements. Reject missing or ambiguous anchors before writing anything. */
+export function assistantWording(source: string, read: (file: string) => string | undefined): Map<string, string> {
+	const result = new Map<string, string>();
+	const sections = source.replaceAll("\r\n", "\n").trim().split(/^## /m);
+	if (sections.shift() !== "" || !sections.length) throw new Error("Expected prompt sections starting with ##");
+	for (const section of sections) {
+		const [name, ...blocks] = section.trim().split("\n\n");
+		const file = `packages/coding-agent/src/prompts/${name}`;
+		let text = read(file);
+		if (
+			!/^system\/(?:personalities\/)?[a-z-]+\.md$/.test(name) ||
+			text === undefined ||
+			!blocks.length ||
+			result.has(file)
+		)
+			throw new Error(`Invalid prompt section: ${file}`);
+		for (const block of blocks) {
+			const match = /^~~~diff\n((?:-[^\n]*\n)+)((?:\+[^\n]*\n)+)~~~$/.exec(block);
+			if (!match) throw new Error(`Malformed wording in ${file}: ${block}`);
+			const from = "\n" + match[1].replace(/^-/gm, "");
+			const to = "\n" + match[2].replace(/^\+/gm, "");
+			const padded = "\n" + text.replaceAll("\r\n", "\n") + "\n";
+			const matches = [from, to].filter(value => padded.includes(value));
+			if (matches.length !== 1 || padded.indexOf(matches[0]) !== padded.lastIndexOf(matches[0])) {
+				throw new Error(`${file}: review changed or ambiguous OMP guidance:${from}`);
+			}
+			text = padded.replace(from, () => to).slice(1, -1);
+		}
+		result.set(file, text);
+	}
+	return result;
 }
 
 const COMPAT_RULES_JSON = "packages/catalog/src/compat/rules.json";
@@ -579,11 +617,15 @@ if (import.meta.main) {
 	const compatRules = results.get(COMPAT_RULES_JSON);
 	if (compatRules) compatRules.next = rehashCompatRules(compatRules.next);
 
+	const guidance = fs.readFileSync(path.join(import.meta.dir, "assistant-guidance.md"), "utf8");
+	for (const [file, next] of assistantWording(guidance, file => results.get(file)?.next ?? read(file))) {
+		results.set(file, { source: results.get(file)?.source ?? read(file)!, next });
+	}
 	const changedFiles = [...results].filter(([, result]) => result.next !== result.source).map(([file]) => file);
 	if (check) {
 		if (changedFiles.length > 0) {
 			console.error(
-				`${changedFiles.length} files still name the product as upstream does:\n  ${changedFiles.slice(0, 40).join("\n  ")}`,
+				`${changedFiles.length} files need updated Scient wording:\n  ${changedFiles.slice(0, 40).join("\n  ")}`,
 			);
 			process.exit(1);
 		}
