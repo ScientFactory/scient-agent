@@ -71,6 +71,8 @@ export type TabNavigation = "goto" | "back" | "forward" | "reload";
 /** RPCs the relay may ask the extension to perform. */
 export type RelayRpcRequest =
 	// scient(SA-DESKTOP-TABS): begin - One loan per socket and actual Chrome tab.
+	| { op: "desktop"; action: "profile"; identity: string; session: string }
+	| { op: "desktop"; action: "options"; identity: string; session: string }
 	| { op: "desktop"; action: "list" }
 	| { op: "desktop"; action: "borrow"; token: string; tabId: number; identity: string; session: string; grant: string }
 	| { op: "desktop"; action: "release"; token: string; tabId: number }

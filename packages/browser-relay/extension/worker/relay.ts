@@ -224,6 +224,12 @@ function handleRelayLine(raw: string, origin: Link, sendReply: (message: ExtToRe
 				if (origin.open) sendReply(reply);
 			};
 			const { id } = msg;
+			// scient(SA-DESKTOP-TABS): begin - Only the native link serves Desktop, including the sharing controls.
+			if (msg.op === "desktop" && origin !== link) {
+				answer({ t: "rpcResult", id, ok: false, error: "Desktop requires a local relay." });
+				return;
+			}
+			// scient(SA-DESKTOP-TABS): end
 			const run = handlers
 				? handlers.rpc(msg, origin)
 				: Promise.reject(new Error("worker not ready"));

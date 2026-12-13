@@ -25,6 +25,7 @@ function fixture() {
 		() => [profile],
 		async req => {
 			calls.push(req.action);
+			if (req.action === "profile") return { name: null };
 			if (req.action === "list")
 				return {
 					name: "Lab",
@@ -58,6 +59,19 @@ function fixture() {
 		},
 	};
 }
+it("opens consent for the same browser run without listing tabs or granting access", async () => {
+	const { tabs, first, calls, profile } = fixture();
+	const result = await tabs.command(first, "Scient.profiles", {});
+	const [{ id }] = result.profiles as [{ id: string }];
+	expect(result).toEqual({ profiles: [{ id, name: null }] });
+	expect(id).not.toContain(profile.instanceId);
+	await expect(tabs.command(first, "Scient.options", { id })).resolves.toEqual({ opened: true });
+	expect(tabs.active(first)).toBe(false);
+	profile.info.desktopSession = "restarted";
+	await expect(tabs.command(first, "Scient.options", { id })).rejects.toThrow("changed");
+	expect(calls).toEqual(["profile", "options"]);
+});
+
 it("does not lend a different profile or browser run, or a claimed Agent tab", async () => {
 	const { tabs, first, list, calls, claim } = fixture();
 	const target = await list();

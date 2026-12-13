@@ -86,6 +86,18 @@ export async function desktopRequest(req: Request, origin: RelayLink) {
 			req.params,
 		);
 	}
+	// Settings can open Chrome's consent page but cannot change the grant or inspect tabs.
+	if (req.action === "options" || req.action === "profile") {
+		const identity = await ensureInstanceId();
+		const session = await ensureBrowserSession();
+		if (!origin.open || req.identity !== identity || req.session !== session) throw new Error("Chrome profile changed.");
+		if (req.action === "options") {
+			await chrome.runtime.openOptionsPage();
+			return {};
+		}
+		const saved = (await chrome.storage.local.get(key))[key] as { name?: unknown; grant?: unknown } | undefined;
+		return { name: typeof saved?.grant === "string" && typeof saved.name === "string" ? saved.name : null };
+	}
 	const epoch = revision;
 	const { name, grant } =
 		((await chrome.storage.local.get(key))[key] as { name?: unknown; grant?: unknown } | undefined) ?? {};
