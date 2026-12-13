@@ -21,7 +21,7 @@ import { type Driver, type Mounted, panelSuite } from "./harness";
 
 // ─── Fixtures (the corpus builder's inventory) ──────────────────────────────
 
-const src = (provider = "native", providerName = "OMP", level: "user" | "project" | "native" = "user") => ({
+const src = (provider = "native", providerName = "Scient Agent", level: "user" | "project" | "native" = "user") => ({
 	provider,
 	providerName,
 	level,
@@ -34,7 +34,7 @@ const githubServer = {
 	transport: "stdio",
 	_source: {
 		provider: "native",
-		providerName: "OMP (User)",
+		providerName: "Scient Agent (User)",
 		path: "/home/sf/.scient-agent/agent/mcp.json",
 		level: "user" as const,
 	},
@@ -47,7 +47,7 @@ function mcpExt(state: Extension["state"] = "active", name = "github"): Extensio
 		name,
 		displayName: name,
 		path: githubServer._source.path,
-		source: { provider: "native", providerName: "OMP (User)", level: "user" },
+		source: { provider: "native", providerName: "Scient Agent (User)", level: "user" },
 		state,
 		raw: { ...githubServer, name },
 	};
@@ -258,7 +258,7 @@ function extensions(): Extension[] {
 
 function providers(): ExtensionProvider[] {
 	return [
-		{ id: "native", displayName: "OMP", enabled: true },
+		{ id: "native", displayName: "Scient Agent", enabled: true },
 		{ id: "claude", displayName: "Claude Code", enabled: false },
 	];
 }

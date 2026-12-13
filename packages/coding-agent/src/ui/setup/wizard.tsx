@@ -399,7 +399,12 @@ function Outro(props: { readonly model: SetupWizardModel; readonly host: SetupHo
 					]}
 				/>
 			) : null}
-			<text key="status" role="omp.setup.outro.status" wrap="none" spans={[{ s: "muted", t: "Starting omp…" }]} />
+			<text
+				key="status"
+				role="omp.setup.outro.status"
+				wrap="none"
+				spans={[{ s: "muted", t: "Starting Scient Agent…" }]}
+			/>
 			<progress key="progress" role="omp.setup.outro.progress" value={null} />
 			<spacer key="bottom" grow={1} />
 		</col>

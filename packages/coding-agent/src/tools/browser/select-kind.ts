@@ -50,7 +50,7 @@ export function selectBrowserKind(
 	if (isRelayOnly(env)) {
 		if (app !== undefined && app !== "relay") {
 			throw new ToolError(
-				`This session drives the user's Chrome through the omp extension and has no other browser; app: ${JSON.stringify(app)} is unavailable. Omit app or pass app: "relay".`,
+				`This session drives the user's Chrome through the Scient Agent extension and has no other browser; app: ${JSON.stringify(app)} is unavailable. Omit app or pass app: "relay".`,
 			);
 		}
 		const relayKind = selectRelayKind({ url: configuredRelayUrl(session, env) }, env);
@@ -89,7 +89,7 @@ export function selectBrowserKind(
 			const webkitKind = resolveWebKitKind({ settingEnabled: true, settingPath }, env);
 			if (webkitKind) return webkitKind;
 			throw new ToolError(
-				`app: "webkit" requires omp's WebKit engine, and none is installed: its host executable must be ${getWebKitHostPath()}, or be named by PI_BROWSER_WEBKIT_PATH or the browser.webkitPath setting, with PI_BROWSER_WEBKIT not set to 0.`,
+				`app: "webkit" requires Scient Agent's WebKit engine, and none is installed: its host executable must be ${getWebKitHostPath()}, or be named by PI_BROWSER_WEBKIT_PATH or the browser.webkitPath setting, with PI_BROWSER_WEBKIT not set to 0.`,
 			);
 		}
 		case "chromium":

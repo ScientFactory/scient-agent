@@ -21,7 +21,7 @@ function toolExt(file: string): Extension {
 		name,
 		displayName: name,
 		path: file,
-		source: { provider: "native", providerName: "OMP", level: "project" },
+		source: { provider: "native", providerName: "Scient Agent", level: "project" },
 		state: "active",
 		raw: undefined,
 	};

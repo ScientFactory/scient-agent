@@ -157,7 +157,11 @@ export function ProviderIconSheet(props: ProviderIconSheetProps): JSXNode {
 				const blob = registerBlob(await providerIconPng(await fs.readFile(file)), "image/png");
 				if (pending.peek().kind === "image") pending.set({ kind: "image", path: file, blob });
 			} catch (error) {
-				pending.set({ kind: "image", path: file, error: `Not a picture omp can read: ${errorMessage(error)}` });
+				pending.set({
+					kind: "image",
+					path: file,
+					error: `Not a picture Scient Agent can read: ${errorMessage(error)}`,
+				});
 			}
 		} finally {
 			choosing.set(false);

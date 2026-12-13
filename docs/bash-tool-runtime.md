@@ -231,7 +231,7 @@ Evaluation uses the exact root file bytes checked against the allow list. Replac
 
 The standard library includes `PATH_add`, `dotenv`, `watch_file`, `require_allowed`, `source_env`, and other direnv helpers. As with direnv, an approved `.envrc` can source other scripts and run subprocesses with your ordinary permissions; approval is not a sandbox. `use nix`, `use flake`, and devenv still require their respective tools, and custom helpers may have their own dependencies.
 
-Successful environments are cached per environment file. Process environment changes, changes to direnv configuration, and changes to watched files (including same-second edits and removal or creation of allow/deny files) invalidate the cache. Preflight applies the diff without changing OMP's own process environment.
+Successful environments are cached per environment file. Process environment changes, changes to direnv configuration, and changes to watched files (including same-second edits and removal or creation of allow/deny files) invalidate the cache. Preflight applies the diff without changing Scient Agent's own process environment.
 
 If the selected shell includes `bash`, it attempts `getOrCreateSnapshot()`:
 
@@ -246,7 +246,7 @@ The per-command child environment is then built by `buildNonInteractiveEnv()` (`
 - pagers disabled (`PAGER=cat`, `GIT_PAGER=cat`, … and `LESS=FRX`),
 - editor prompts disabled (`GIT_EDITOR=true`, `GIT_SEQUENCE_EDITOR=true`, `EDITOR=true`, `VISUAL=true`),
 - terminal/credential prompts reduced (`TERM=dumb`, `GIT_TERMINAL_PROMPT=0`, `GCM_INTERACTIVE=never`, `SSH_ASKPASS` set to the resolved `false` executable or `"false"`, `NO_COLOR=1`, `CI=true` unless `PI_BASH_NO_CI`/`CLAUDE_BASH_NO_CI` is set),
-- `PYTHONUNBUFFERED=2`, so Python output reaches the preview as it is written. `2` marks the value as the agent's: the shell passes it only to a Python launcher it starts (`python`, `python3`, `python3.N`, `pypy3`, `py`, `uv`, `uvx`, or a script whose `#!` line runs one), and omp's Python hooks (the file-change hook's `sitecustomize`, a warm interpreter) drop it from that program's environment, so the processes it starts do not inherit it. A value the command sets itself (`PYTHONUNBUFFERED=1 make`) reaches every program; after `unset PYTHONUNBUFFERED`, none does,
+- `PYTHONUNBUFFERED=2`, so Python output reaches the preview as it is written. `2` marks the value as the agent's: the shell passes it only to a Python launcher it starts (`python`, `python3`, `python3.N`, `pypy3`, `py`, `uv`, `uvx`, or a script whose `#!` line runs one), and Scient Agent's Python hooks (the file-change hook's `sitecustomize`, a warm interpreter) drop it from that program's environment, so the processes it starts do not inherit it. A value the command sets itself (`PYTHONUNBUFFERED=1 make`) reaches every program; after `unset PYTHONUNBUFFERED`, none does,
 - package-manager/tooling automation flags for non-interactive behavior (npm/pnpm/yarn/pip/cargo/terraform/gh, …),
 - locale pinned to `LANG=C.UTF-8`/`LC_ALL=C.UTF-8` (byte-order collation, `C` numbers and messages, UTF-8 text) over any inherited locale, unless the caller or direnv env sets `LANG` or an `LC_*` variable; macOS ships no `C.UTF-8`, so there `LANG` and every `LC_*` category are `C` except `LC_CTYPE=en_US.UTF-8`, under an empty `LC_ALL`; user `!` commands keep the inherited locale, with the UTF-8 default applied on Windows only when none is set,
 - on Windows, Python UTF-8 stdio defaults (`PYTHONIOENCODING`, `PYTHONUTF8`) are added when neither is inherited or passed.
@@ -330,9 +330,9 @@ In the embedded shell, `a & b & echo started` returns the launcher’s output an
 
 An omitted `timeout` limits the root command to 300 s by default. Surviving children are observed without a run hold, subject only to a positive `tools.maxTimeout`. A positive explicit timeout gives each child the time remaining on the launching command. Strict workers (cannot hand off their jobs) give all survivors the finite command budget and reject explicitly unbounded unnamed work. Other workers can hand their running bash jobs to the parent. Quick, unattended successes need not start a turn; `wait` and `proc://` still expose the outcome.
 
-On an interactive host, unregistered children survive turns but end with the session, `nohup` included. A non-interactive host does not issue leftover notices or kill children at disconnect, and no shell child keeps its final answer open. An external program started with `&` can keep running after omp exits; it does not need `nohup`. Redirect its output to a file if it will keep writing.
+On an interactive host, unregistered children survive turns but end with the session, `nohup` included. A non-interactive host does not issue leftover notices or kill children at disconnect, and no shell child keeps its final answer open. An external program started with `&` can keep running after Scient Agent exits; it does not need `nohup`. Redirect its output to a file if it will keep writing.
 
-Shell loops and bare `sh -c` normally run inside omp’s embedded shell and stop when omp exits. To keep a loop running on POSIX, launch a separate OS shell, for example `/bin/sh -c 'while ./step; do sleep 1; done' >run.log 2>&1 &`. Use `name` for a supervised service in a durable workspace.
+Shell loops and bare `sh -c` normally run inside Scient Agent’s embedded shell and stop when Scient Agent exits. To keep a loop running on POSIX, launch a separate OS shell, for example `/bin/sh -c 'while ./step; do sleep 1; done' >run.log 2>&1 &`. Use `name` for a supervised service in a durable workspace.
 
 ### Pipe streams (`proc://<id>/streams`)
 
@@ -388,7 +388,7 @@ Built-in tool wrapping appends the model-facing recovery notice automatically, f
 
 This component is wired by `CommandController.handleBashCommand()` and fed from `AgentSession.executeBash()`.
 
-Interactive `!` calls request configured user-shell execution. zsh/fish commands can run on a headless PTY and replay ANSI output in the component; bash uses the snapshot/embedded-shell path. A simple successful `cd` command runs through the persistent shell and can relocate the OMP session cwd; this relocation is refused while an agent response is streaming. `!!` excludes the execution message from model context.
+Interactive `!` calls request configured user-shell execution. zsh/fish commands can run on a headless PTY and replay ANSI output in the component; bash uses the snapshot/embedded-shell path. A simple successful `cd` command runs through the persistent shell and can relocate the Scient Agent session cwd; this relocation is refused while an agent response is streaming. `!!` excludes the execution message from model context.
 
 ## Mode-specific behavior differences
 

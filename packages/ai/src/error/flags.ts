@@ -1215,7 +1215,7 @@ export function isOpenCodeFreeTierGateMessage(errorMessage: string | undefined):
  * outage is omp-wide, not the account's: refreshing, rotating siblings, signing
  * in again, or disabling the credential cannot help.
  */
-const CLIENT_ACCESS_DISABLED_PATTERN = /\bhas turned off [^\n]{0,60}\baccess for omp's sign-in\b/i;
+const CLIENT_ACCESS_DISABLED_PATTERN = /\bhas turned off [^\n]{0,60}\baccess for Scient Agent's sign-in\b/i;
 
 /** Whether `errorMessage` is a transport's client-disabled copy (see {@link CLIENT_ACCESS_DISABLED_PATTERN}). */
 export function isClientAccessDisabledMessage(errorMessage: string | undefined): boolean {

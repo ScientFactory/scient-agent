@@ -136,7 +136,7 @@ describe("write tool read projection guard", () => {
 	it.each([
 		["header\nold body\n", "header\n[Some lines truncated to explain the format\n"],
 		["header\nlonger old body line\n", "header\n[Some lines truncated to explain the format]\n"],
-		["old\n", `Example omp output:\n${continuation}\n`],
+		["old\n", `Example Scient Agent output:\n${continuation}\n`],
 	])("writes literal notice-like text (%#)", async (original, content) => {
 		const file = path.join(tmpDir, "notes.txt");
 		await Bun.write(file, original);

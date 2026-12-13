@@ -2344,7 +2344,7 @@ export class InputController {
 			this.ctx.showStatus(`Press ${actionKey("app.exit", this.ctx.keybindings)} again to exit`, feedback.hint);
 			return true;
 		}
-		this.ctx.showHookConfirm("Exit omp?", "This ends the session and its running work.").then(
+		this.ctx.showHookConfirm("Exit Scient Agent?", "This ends the session and its running work.").then(
 			confirmed => {
 				if (confirmed) void this.ctx.shutdown();
 			},

@@ -53,7 +53,7 @@ function skill(id: string, disabled: readonly string[]): Extension {
 		name: id,
 		displayName: id,
 		path: `/skills/${id}/SKILL.md`,
-		source: { provider: "native", providerName: "OMP", level: "user" },
+		source: { provider: "native", providerName: "Scient Agent", level: "user" },
 		...(disabled.includes(id) ? { state: "disabled", disabledReason: "item-disabled" } : { state: "active" }),
 		raw: {},
 	};
@@ -67,7 +67,7 @@ function mcpOff(name: string): Extension {
 		name,
 		displayName: name,
 		path: "/home/u/.scient-agent/agent/mcp.json",
-		source: { provider: "native", providerName: "OMP", level: "user" },
+		source: { provider: "native", providerName: "Scient Agent", level: "user" },
 		state: "disabled",
 		disabledReason: "item-disabled",
 		raw: {},

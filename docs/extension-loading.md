@@ -37,7 +37,7 @@ Native `extension-module` discovery comes from:
 - User directory: the active agent directory's `extensions/` (default `~/.scient-agent/agent/extensions`)
 - Native legacy/settings JSON entries: `<cwd>/.scient-agent/settings.json#extensions` and the active agent directory's `settings.json#extensions`
 
-The project root is the native provider's `.scient-agent` directory (`SOURCE_PATHS.native.projectDir`), cwd-only; it does not walk ancestors. Native discovery uses its `LoadContext.agentDir` when supplied, otherwise `getAgentDir()`. With the default user config root, `omp --profile <name>` selects `~/.scient-agent/profiles/<name>/agent/extensions`. `SCIENT_AGENT_CONFIG_DIR` changes that user config root; `SCIENT_AGENT_DIR` overrides the agent directory only in the default profile, not named profiles. See [Profiles](./config-usage.md#profiles).
+The project root is the native provider's `.scient-agent` directory (`SOURCE_PATHS.native.projectDir`), cwd-only; it does not walk ancestors. Native discovery uses its `LoadContext.agentDir` when supplied, otherwise `getAgentDir()`. With the default user config root, `scient-agent --profile <name>` selects `~/.scient-agent/profiles/<name>/agent/extensions`. `SCIENT_AGENT_CONFIG_DIR` changes that user config root; `SCIENT_AGENT_DIR` overrides the agent directory only in the default profile, not named profiles. See [Profiles](./config-usage.md#profiles).
 
 Notes:
 
@@ -118,7 +118,7 @@ Behavior split:
 - CLI: `--no-extensions` follows the same explicit-only contract. Explicit
   `-e/--extension` and `--hook` paths still load, and only sibling capability
   roots from explicitly named extension packages remain eligible. Project/user
-  `extensions:` settings and installed OMP extension packages are excluded from
+  `extensions:` settings and installed Scient Agent extension packages are excluded from
   that sibling surface.
 - Executable custom tool and custom command modules follow the same
   explicit-only contract: ambient `.scient-agent/tools`,
@@ -127,7 +127,7 @@ Behavior split:
   `tools/` directories still load.
 
 This flag governs extension factories, executable custom tool/command modules,
-and OMP extension-package sibling roots; it is not a whole-process
+and Scient Agent extension-package sibling roots; it is not a whole-process
 capability-isolation switch. Skills, MCP servers, prompts, rules, and the
 launch directory's `.env` retain their own controls.
 
@@ -180,7 +180,7 @@ sessions (`--no-extensions` / `disableExtensionDiscovery`) also omit the setting
 disable list entirely.
 
 `/extensions` lists every module this filter governs — native modules, installed-plugin
-entries, and entries expanded from configured directories (under OMP Extension
+entries, and entries expanded from configured directories (under Scient Agent Extension
 Packages) — and toggles the same ids. Configured file paths have no row because
 the list cannot disable them.
 

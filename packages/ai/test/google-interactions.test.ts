@@ -287,7 +287,7 @@ describe("Gemini Interactions request", () => {
 		expect(captured.headers[0]!.get("user-agent")).toMatch(/^scient-agent\//);
 	});
 
-	it("keeps omp's User-Agent when caller headers try to replace it", async () => {
+	it("keeps Scient Agent's User-Agent when caller headers try to replace it", async () => {
 		const { fetch, captured } = scripted([() => sse(SUMMARY_TURN)]);
 
 		await streamGoogleInteractions(hydrogen, userTurn, {
@@ -661,21 +661,26 @@ describe("Gemini Interactions errors", () => {
 			"an unauthorized OAuth client",
 			JSON.stringify({ error: { code: 403, message: "The OAuth client is not authorized to use this API." } }),
 		],
-	])("treats %s as omp's client being off: one request, no refresh or rotation, no upgrade link", async (_, body) => {
-		const { fetch, captured } = scripted([
-			() => new Response(body, { status: 403, headers: { "content-type": "application/json" } }),
-		]);
+	])(
+		"treats %s as Scient Agent's client being off: one request, no refresh or rotation, no upgrade link",
+		async (_, body) => {
+			const { fetch, captured } = scripted([
+				() => new Response(body, { status: 403, headers: { "content-type": "application/json" } }),
+			]);
 
-		const message = await streamGoogleInteractions(hydrogen, userTurn, { apiKey: "k", fetch, ...noWait }).result();
+			const message = await streamGoogleInteractions(hydrogen, userTurn, { apiKey: "k", fetch, ...noWait }).result();
 
-		expect(captured.bodies).toHaveLength(1);
-		expect(message.errorMessage).toContain("Google has turned off Gemini access for omp's sign-in");
-		expect(message.errorMessage).toContain("signing in again will not help");
-		expect(message.errorMessage).not.toContain("one.google.com");
-		expect(AIError.isAuthRetryableError(message)).toBe(false);
-		expect(AIError.isAuthRetryableError(new AIError.ProviderHttpError(message.errorMessage ?? "", 403))).toBe(false);
-		expect(AIError.isAccountPolicyError(message)).toBe(false);
-	});
+			expect(captured.bodies).toHaveLength(1);
+			expect(message.errorMessage).toContain("Google has turned off Gemini access for Scient Agent's sign-in");
+			expect(message.errorMessage).toContain("signing in again will not help");
+			expect(message.errorMessage).not.toContain("one.google.com");
+			expect(AIError.isAuthRetryableError(message)).toBe(false);
+			expect(AIError.isAuthRetryableError(new AIError.ProviderHttpError(message.errorMessage ?? "", 403))).toBe(
+				false,
+			);
+			expect(AIError.isAccountPolicyError(message)).toBe(false);
+		},
+	);
 
 	it("spends exactly the transport's two retries on a persistent 503 and forbids any later replay", async () => {
 		const { fetch, captured } = scripted([() => jsonError(503, "The model is overloaded.", "unavailable")]);

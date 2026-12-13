@@ -183,7 +183,7 @@ describe("precise-stop-classifier pure contracts", () => {
 		const middle = "m".repeat(3000);
 		const closing = "I didn't measure the 92s scan or touch pruneStaleToolResults. Want me to fix it?";
 		const state = buildPreciseStopState({
-			userRequest: "why did omp mv take 92s?",
+			userRequest: "why did scient-agent mv take 92s?",
 			assistantReply: `${opening}\n${middle}\n${closing}`,
 			prediction: "why the fk did it take 92s? profile it",
 			turnFacts: {

@@ -332,7 +332,7 @@ describe("RelayBridge tab grouping", () => {
 		// What holds the tab, and what to do about it.
 		[
 			"Another debugger is already attached to the tab with id: 9.",
-			/already attached to the tab with id: 9\. The omp extension already debugs this tab for another omp session.*Reload the omp extension.*app: "own"/,
+			/already attached to the tab with id: 9\. The Scient Agent extension already debugs this tab for another Scient Agent session.*Reload the Scient Agent extension.*app: "own"/,
 		],
 	])(
 		"fails Target.createTarget and closes the new tab when Chrome refuses its attach: %s",
@@ -361,7 +361,7 @@ describe("RelayBridge tab grouping", () => {
 		if (!("active" in selection)) expect(create).not.toHaveProperty("active");
 	});
 
-	it("never re-groups a tab the user pulled out of the omp group", async () => {
+	it("never re-groups a tab the user pulled out of the Scient Agent group", async () => {
 		const { bridge, ext } = relay([tab({ tabId: 1 })], GROUP);
 		await driveTab(bridge, ext, 1);
 		await ack(bridge, ext, "group", { grouped: { "1": 42 } });
@@ -872,12 +872,15 @@ describe("RelayBridge command deadlines", () => {
 		["Runtime.callFunctionOn", { functionDeclaration: "() => new Promise(() => {})", awaitPromise: true }],
 		["Runtime.awaitPromise", { promiseObjectId: "1" }],
 		["Page.navigate", { url: "https://example.com/slow" }],
-	])("keeps waiting on %s, whose answer waits on the page, until omp's own client gave up", async (method, params) => {
-		expect(await unansweredFor(method, params, clientGivesUpMs)).toBeUndefined();
-		expect(JSON.stringify(await unansweredFor(method, params, pageBoundMs))).toContain(
-			`${method} on tab 1: Chrome sent no answer within ${pageBoundMs}ms`,
-		);
-	});
+	])(
+		"keeps waiting on %s, whose answer waits on the page, until Scient Agent's own client gave up",
+		async (method, params) => {
+			expect(await unansweredFor(method, params, clientGivesUpMs)).toBeUndefined();
+			expect(JSON.stringify(await unansweredFor(method, params, pageBoundMs))).toContain(
+				`${method} on tab 1: Chrome sent no answer within ${pageBoundMs}ms`,
+			);
+		},
+	);
 
 	it("fails a command Chrome answers at once after 20 s, naming the command and the tab", async () => {
 		expect(
@@ -1750,7 +1753,7 @@ describe("RelayBridge auto-attach gating", () => {
 	});
 });
 
-describe("RelayBridge front app on a window omp's input opens", () => {
+describe("RelayBridge front app on a window Scient Agent's input opens", () => {
 	/**
 	 * A relay reading the front app as `n` (the read count) and recording each app it holds in front, and for how
 	 * long; `hold` stands in for the native hold.
@@ -1790,7 +1793,7 @@ describe("RelayBridge front app on a window omp's input opens", () => {
 		await windowOpen(bridge, ext, 1);
 	}
 
-	it("holds the app that was in front at omp's input to a tab in front once that tab's page opens a window", async () => {
+	it("holds the app that was in front at Scient Agent's input to a tab in front once that tab's page opens a window", async () => {
 		const { bridge, ext, holds } = frontAppRelay([
 			tab({ tabId: 1 }),
 			tab({ tabId: 2 }),
@@ -1822,9 +1825,9 @@ describe("RelayBridge front app on a window omp's input opens", () => {
 	});
 
 	it.each([
-		{ case: "no input of omp's came before it", inputTab: null, after: 0 },
-		{ case: "omp's last input to its tab was over a second before it", inputTab: 1, after: 1_001 },
-		{ case: "omp's input went to another of its tabs", inputTab: 2, after: 0 },
+		{ case: "no input of Scient Agent's came before it", inputTab: null, after: 0 },
+		{ case: "Scient Agent's last input to its tab was over a second before it", inputTab: 1, after: 1_001 },
+		{ case: "Scient Agent's input went to another of its tabs", inputTab: 2, after: 0 },
 	])("holds no app in front for a window when $case", async ({ inputTab, after }) => {
 		jest.useFakeTimers();
 		try {
@@ -1840,7 +1843,7 @@ describe("RelayBridge front app on a window omp's input opens", () => {
 		}
 	});
 
-	it("reads the front app only on omp's inputs that can open a window, not on moves, key-ups or inserted text", async () => {
+	it("reads the front app only on Scient Agent's inputs that can open a window, not on moves, key-ups or inserted text", async () => {
 		const { bridge, ext, holds } = frontAppRelay([tab({ tabId: 1 })]);
 		const [, connId, sessionId] = await openPage(bridge, ext, 1);
 		const send = (method: string, params: Record<string, unknown>) => {
@@ -1859,7 +1862,7 @@ describe("RelayBridge front app on a window omp's input opens", () => {
 		expect(holds).toEqual([{ app: 1, ms: 500 }]);
 	});
 
-	it("still forwards omp's input when reading the front app throws, and stops reading it", async () => {
+	it("still forwards Scient Agent's input when reading the front app throws, and stops reading it", async () => {
 		let reads = 0;
 		const bridge = new RelayBridge();
 		bridge.keepFrontAppWith(() => {
@@ -2183,7 +2186,7 @@ describe("RelayBridge foreign extension frames", () => {
 		expect(flags(2)).toEqual(new Set([false]));
 	});
 
-	it("takes the claim an older omp worker sends on its page session", async () => {
+	it("takes the claim an older Scient Agent worker sends on its page session", async () => {
 		const { bridge, ext } = relay([tab({ tabId: 1 })]);
 		const cdp = new FakeCdpSocket();
 		// An older worker connects without `?claim=` and claims the page once it is attached.
@@ -2256,7 +2259,7 @@ describe("RelayBridge downloads", () => {
 		expect(events(mail, "OMP.download")).toEqual([]);
 		expect(events(mail, "OMP.downloadSeen")[0]?.params).toMatchObject({
 			targetId: pageId(2),
-			reason: "it started in another tab omp drives",
+			reason: "it started in another tab Scient Agent drives",
 		});
 	});
 
@@ -2286,7 +2289,7 @@ describe("RelayBridge downloads", () => {
 		expect(events(first, "OMP.download")).toHaveLength(1);
 		expect(events(second, "OMP.download")).toEqual([]);
 		expect(events(second, "OMP.downloadSeen").at(-1)?.params).toMatchObject({
-			reason: "it fits 2 tabs omp drives (this one included), so omp gave it to none",
+			reason: "it fits 2 tabs Scient Agent drives (this one included), so Scient Agent gave it to none",
 		});
 	});
 
@@ -2324,7 +2327,7 @@ describe("RelayBridge downloads", () => {
 		const id = await arm(bridge, connId, 1, { wait: true });
 		expect(ext.rpcs("allowDownloads")).toEqual([]);
 		expect(cdp.reply(id)).toMatchObject({
-			error: { message: expect.stringContaining("run `omp browser-relay install`") },
+			error: { message: expect.stringContaining("run `scient-agent browser-relay install`") },
 		});
 	});
 });

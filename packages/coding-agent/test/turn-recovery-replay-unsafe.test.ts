@@ -823,7 +823,7 @@ describe("TurnRecovery replay-unsafe output classification", () => {
 		expect(continues).toEqual(["stream-stall-continue"]);
 	});
 
-	it("continues a Codex turn the native lane dropped over omp's steer after committed text", () => {
+	it("continues a Codex turn the native lane dropped over Scient Agent's steer after committed text", () => {
 		const astra = bundled("openai-codex", "gpt-6-astra");
 		const message = msg(
 			[{ type: "text", text: "RoboOMP's attribution is already in. I'll squash" }],

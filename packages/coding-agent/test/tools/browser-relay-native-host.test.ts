@@ -384,7 +384,7 @@ describe("native host relay link", () => {
 		expect(await waitForRelayExtension(cdpUrl)).toBe("unreachable");
 	}, 20_000);
 
-	it("gives way only to a newer omp's restart, and then exits so Chrome starts the next host", async () => {
+	it("gives way only to a newer Scient Agent's restart, and then exits so Chrome starts the next host", async () => {
 		const port = await findFreeCdpPort();
 		const cdpUrl = relayURL(port);
 		const host = await linkedHost(port, "browser");

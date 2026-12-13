@@ -314,7 +314,7 @@ test("does not replace an existing folder or its saved session bucket", async ()
 	expect(await Bun.file(path.join(source, "nested", "keep.txt")).text()).toBe("workspace data");
 });
 
-test("virtual move rebases OMP state for a directory the caller already moved", async () => {
+test("virtual move rebases Scient Agent state for a directory the caller already moved", async () => {
 	const cwd = path.join(source, "nested");
 	const newCwd = path.join(destination, "nested");
 	const id = crypto.randomUUID();
