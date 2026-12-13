@@ -279,7 +279,7 @@ export function App({ worker, windowId }: { worker: WorkerClient; windowId: numb
 	const view = snapshot ?? EMPTY_SNAPSHOT;
 	const working = view.working;
 	const title =
-		session === null ? "New chat" : (view.state?.sessionName ?? view.header?.title ?? session.title) || "omp";
+		session === null ? "New chat" : (view.state?.sessionName ?? view.header?.title ?? session.title) || "Scient Agent";
 	const conversation = session === null ? undefined : conversations[session.id];
 
 	const notify = useCallback((level: Notice["level"], message: string): void => {

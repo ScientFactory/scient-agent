@@ -98,7 +98,7 @@ export class Presence {
 		this.#stop.addEventListener("click", () => this.#pressStop());
 		this.#live.append(this.#liveText);
 		this.#tag.setAttribute("role", "group");
-		this.#tag.setAttribute("aria-label", "omp");
+		this.#tag.setAttribute("aria-label", "Scient Agent");
 		this.#tag.append(
 			ompMark(),
 			el("span", "tag-label", el("span", "tag-title", "Scient Agent is working"), this.#live),
@@ -110,7 +110,7 @@ export class Presence {
 		const dot = el("span", "dot");
 		dot.setAttribute("aria-hidden", "true");
 		this.#ask.setAttribute("role", "group");
-		this.#ask.setAttribute("aria-label", "omp");
+		this.#ask.setAttribute("aria-label", "Scient Agent");
 		this.#ask.append(dot, "Scient Agent needs you", this.#openButton());
 
 		const open = button("", "Open Scient Agent", panelIcon(), el("span", "tip", "Open Scient Agent"));
@@ -124,7 +124,7 @@ export class Presence {
 		const rule = el("span", "rule");
 		rule.setAttribute("aria-hidden", "true");
 		this.#pill.setAttribute("role", "group");
-		this.#pill.setAttribute("aria-label", "omp");
+		this.#pill.setAttribute("aria-label", "Scient Agent");
 		this.#pill.append(this.#pillLead, this.#pillText, rule, open, dismiss);
 
 		this.#toast.setAttribute("role", "status");
