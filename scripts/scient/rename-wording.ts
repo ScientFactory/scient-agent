@@ -390,6 +390,13 @@ const LABELS: Record<string, WordingPair[]> = {
 		['"name": "omp"', `"name": "${PRODUCT}"`],
 		['"default_title": "omp"', `"default_title": "${PRODUCT}"`],
 	],
+	// Chrome reads these labels aloud. The panel uses the product name for untitled sessions.
+	"packages/browser-relay/extension/overlay/presence.ts": [
+		['setAttribute("aria-label", "omp")', `setAttribute("aria-label", "${PRODUCT}")`],
+	],
+	"packages/browser-relay/extension/panel/app.tsx": [['|| "omp";', `|| "${PRODUCT}";`]],
+	"packages/browser-relay/extension/panel/sessions/collab.ts": [['|| "omp";', `|| "${PRODUCT}";`]],
+	"packages/browser-relay/extension/panel/sessions/rpc.ts": [['"omp"', `"${PRODUCT}"`]],
 	// An escaped newline hides this word from the rules; the test's other strings are rewritten.
 	"packages/ai/test/cursor-system-prompt-history.test.ts": [
 		["<rules>\\nomp base prompt", `<rules>\\n${PRODUCT} base prompt`],
