@@ -270,7 +270,7 @@ export class RpcPanelSession implements PanelSession {
 			this.#rpcState?.sessionName ||
 			this.#info.title ||
 			this.#info.cwd.split(/[\\/]/).filter(Boolean).at(-1) ||
-			"omp"
+			"Scient Agent"
 		);
 	}
 
