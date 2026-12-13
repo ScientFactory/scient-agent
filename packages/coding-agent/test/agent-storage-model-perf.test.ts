@@ -33,15 +33,15 @@ function isolatedProfile() {
 	const agentDir = harnessDir().join("agent");
 	return {
 		agentDb: path.join(agentDir, "agent.db"),
-		statsDb: path.join(home, ".omp", "stats.db"),
+		statsDb: path.join(home, ".scient-agent", "stats.db"),
 		env: {
 			...Bun.env,
 			HOME: home,
 			USERPROFILE: home,
-			OMP_PROFILE: "",
-			PI_PROFILE: "",
-			PI_CODING_AGENT_DIR: agentDir,
-			PI_CONFIG_DIR: ".omp",
+			SCIENT_AGENT_PROFILE: "",
+			SCIENT_AGENT_PROFILE_FALLBACK: "",
+			SCIENT_AGENT_DIR: agentDir,
+			SCIENT_AGENT_CONFIG_DIR: ".scient-agent",
 		},
 	};
 }

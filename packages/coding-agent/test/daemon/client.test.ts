@@ -43,7 +43,7 @@ afterEach(async () => {
 	await harness.dispose();
 });
 
-/** Read per call: the harness points `OMP_DAEMON_DIR` at its own dir. */
+/** Read per call: the harness points `SCIENT_AGENT_DAEMON_DIR` at its own dir. */
 function parentEnv(): Record<string, string> {
 	const env: Record<string, string> = {};
 	for (const name in process.env) {
@@ -169,7 +169,7 @@ it("a daemon declining a lease handoff does not block saving a session or moving
 		const source = path.join(root, "before");
 		const destination = path.join(root, "after");
 		await fs.mkdir(source);
-		const env = { ...parentEnv(), PI_CODING_AGENT_DIR: path.join(harness.dir, "profile") };
+		const env = { ...parentEnv(), SCIENT_AGENT_DIR: path.join(harness.dir, "profile") };
 		const writer = Bun.spawn(
 			[
 				process.execPath,
@@ -209,7 +209,7 @@ it("a daemon declining a lease handoff does not block saving a session or moving
 		]);
 		expect(moved, stderr).toBe(0);
 		expect(stdout.trim()).toBe(destination);
-		const bucket = sessionDirForCwd(destination, getSessionsDir(env.PI_CODING_AGENT_DIR));
+		const bucket = sessionDirForCwd(destination, getSessionsDir(env.SCIENT_AGENT_DIR));
 		const file = (await fs.readdir(bucket)).find(name => name.endsWith(`_${id}.jsonl`));
 		if (!file) throw new Error(`Moved journal missing for ${id}`);
 		expect(await Bun.file(path.join(bucket, file)).text()).toContain("saved-on-old-daemon");

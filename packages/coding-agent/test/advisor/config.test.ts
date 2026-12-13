@@ -22,7 +22,7 @@ let file: string;
 beforeEach(async () => {
 	tmp = await fsp.mkdtemp(path.join(os.tmpdir(), "omp-advisor-config-"));
 	await fsp.mkdir(path.join(tmp, ".git"));
-	// Empty agent dir so the user-level search path can't pick up a real ~/.omp/WATCHDOG.yml.
+	// Empty agent dir so the user-level search path can't pick up a real ~/.scient-agent/WATCHDOG.yml.
 	agentDir = await fsp.mkdtemp(path.join(os.tmpdir(), "omp-advisor-agentdir-"));
 	file = path.join(tmp, "WATCHDOG.yml");
 });
@@ -314,9 +314,9 @@ describe("WATCHDOG.yml file round-trip", () => {
 	});
 
 	it("resolves project and user scope paths", () => {
-		const dirs = { projectDir: "/repo", agentDir: "/home/.omp" };
+		const dirs = { projectDir: "/repo", agentDir: "/home/.scient-agent" };
 		expect(advisorConfigFilePath("project", dirs)).toBe(path.join("/repo", "WATCHDOG.yml"));
-		expect(advisorConfigFilePath("user", dirs)).toBe(path.join("/home/.omp", "WATCHDOG.yml"));
+		expect(advisorConfigFilePath("user", dirs)).toBe(path.join("/home/.scient-agent", "WATCHDOG.yml"));
 	});
 });
 

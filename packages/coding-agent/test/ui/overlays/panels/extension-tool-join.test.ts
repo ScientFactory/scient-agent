@@ -31,7 +31,7 @@ describe("/extensions tool rows", () => {
 	it("joins live tools by source file without re-resolving paths as the selection moves", () => {
 		const root = fs.mkdtempSync(path.join(os.tmpdir(), "omp-ext-tool-join-"));
 		try {
-			const toolsDir = path.join(root, "real", ".omp", "tools");
+			const toolsDir = path.join(root, "real", ".scient-agent", "tools");
 			fs.mkdirSync(toolsDir, { recursive: true });
 			const linked = path.join(root, "linked");
 			fs.symlinkSync(path.join(root, "real"), linked, "junction");
@@ -42,7 +42,7 @@ describe("/extensions tool rows", () => {
 				["a", "b", "c"].map(suffix => ({
 					name: `tool${i}_${suffix}`,
 					source: "extension" as const,
-					sourcePath: path.join(linked, ".omp", "tools", path.basename(file)),
+					sourcePath: path.join(linked, ".scient-agent", "tools", path.basename(file)),
 				})),
 			);
 			const model = new ExtensionListModel(files.map(toolExt), {
@@ -89,7 +89,7 @@ describe("/extensions tool rows", () => {
 			listLiveTools: () => listLiveToolRecords(session),
 		};
 		const skills: Extension[] = Array.from({ length: 20 }, (_, i) => ({
-			...toolExt(`/proj/.omp/skills/skill${i}.ts`),
+			...toolExt(`/proj/.scient-agent/skills/skill${i}.ts`),
 			id: `skill:skill${i}`,
 			kind: "skill",
 		}));
@@ -100,7 +100,7 @@ describe("/extensions tool rows", () => {
 		skillsOnly.pickerView();
 		expect(listings).toBe(0);
 
-		const mixed = new ExtensionListModel([toolExt("/proj/.omp/tools/live0.ts"), ...skills], { toolSource });
+		const mixed = new ExtensionListModel([toolExt("/proj/.scient-agent/tools/live0.ts"), ...skills], { toolSource });
 		const rows = listRows(mixed, 120, theme, 30);
 		expect(listings).toBe(1);
 		expect(rows.some(line => line.includes("hidden"))).toBe(true);

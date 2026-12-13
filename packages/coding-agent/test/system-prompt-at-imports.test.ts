@@ -34,11 +34,11 @@ describe("system prompt file @-imports", () => {
 		cwd = tempDir.join("project");
 		previousHome = process.env.HOME;
 		previousUserProfile = process.env.USERPROFILE;
-		previousAgentDirEnv = process.env.PI_CODING_AGENT_DIR;
+		previousAgentDirEnv = process.env.SCIENT_AGENT_DIR;
 		homedirSpy = spyOn(os, "homedir").mockReturnValue(home);
 		process.env.HOME = home;
 		process.env.USERPROFILE = home;
-		restoreEnvValue("PI_CODING_AGENT_DIR", undefined);
+		restoreEnvValue("SCIENT_AGENT_DIR", undefined);
 		__resetDirsFromEnvForTests();
 		clearFsCache();
 		await Bun.write(path.join(home, "shared", "style.md"), "Shared style rule.");
@@ -51,7 +51,7 @@ describe("system prompt file @-imports", () => {
 		else process.env.HOME = previousHome;
 		if (previousUserProfile === undefined) delete process.env.USERPROFILE;
 		else process.env.USERPROFILE = previousUserProfile;
-		restoreEnvValue("PI_CODING_AGENT_DIR", previousAgentDirEnv);
+		restoreEnvValue("SCIENT_AGENT_DIR", previousAgentDirEnv);
 		__resetDirsFromEnvForTests();
 		clearFsCache();
 		tempDir.removeSync();

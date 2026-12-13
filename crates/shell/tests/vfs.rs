@@ -589,15 +589,15 @@ async fn omp_receives_its_url_arguments_as_written() {
 	fs::create_dir(&docs).expect("provider directory");
 	fs::write(docs.join("a.txt"), b"alpha\n").expect("document");
 	let bin = tempfile::tempdir().expect("program directory");
-	let omp = bin.path().join("omp");
+	let omp = bin.path().join("scient-agent");
 	omp_shell::testkit::program::write(
 		&omp,
 		"#!/bin/sh\nprintf '%s\\n' \"$@\" \"ref=$REF\"\n",
 		0o755,
 	);
 	let script = format!(
-		"PATH='{bin}':$PATH; REF=virtual://docs/a.txt omp read virtual://docs/a.txt:1-2 \
-		 --from=virtual://docs/a.txt; nice omp read virtual://docs; '{omp}' read \
+		"PATH='{bin}':$PATH; REF=virtual://docs/a.txt scient-agent read virtual://docs/a.txt:1-2 \
+		 --from=virtual://docs/a.txt; nice scient-agent read virtual://docs; '{omp}' read \
 		 @virtual://docs/a.txt",
 		bin = bin.path().display(),
 		omp = omp.display(),

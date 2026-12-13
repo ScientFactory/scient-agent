@@ -73,7 +73,7 @@ function ownedElsewhere(ownedId: string | undefined): FileSessionStorage {
 }
 
 describe("SessionManager.continueRecent relocation", () => {
-	const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+	const originalAgentDir = process.env.SCIENT_AGENT_DIR;
 	const originalTmuxPane = process.env.TMUX_PANE;
 
 	beforeEach(async () => {
@@ -91,7 +91,7 @@ describe("SessionManager.continueRecent relocation", () => {
 		if (originalTmuxPane === undefined) delete process.env.TMUX_PANE;
 		else process.env.TMUX_PANE = originalTmuxPane;
 		setAgentDir(originalAgentDir ?? path.join(getConfigRootDir(), "agent"));
-		if (!originalAgentDir) delete process.env.PI_CODING_AGENT_DIR;
+		if (!originalAgentDir) delete process.env.SCIENT_AGENT_DIR;
 		await fsp.rm(root, { recursive: true, force: true });
 	});
 

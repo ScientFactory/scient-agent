@@ -208,7 +208,7 @@ describe("ModelRegistry runtime discovery", () => {
 
 	beforeEach(async () => {
 		resetSettingsForTest();
-		// The developer's shell or ~/.omp/agent/.env must not redirect discovery probes.
+		// The developer's shell or ~/.scient-agent/agent/.env must not redirect discovery probes.
 		savedEnv = ISOLATED_ENV.map(name => [name, Bun.env[name]]);
 		for (const name of ISOLATED_ENV) delete Bun.env[name];
 		tempDir = path.join(os.tmpdir(), `pi-test-model-registry-${Snowflake.next()}`);

@@ -36,7 +36,7 @@ export class DaemonStartError extends Error {
 	}
 }
 
-/** Where the daemon listens: `OMP_DAEMON_TCP=host:port`, else its local endpoint. */
+/** Where the daemon listens: `SCIENT_AGENT_DAEMON_TCP=host:port`, else its local endpoint. */
 export function daemonAddress(): string {
 	return daemonTcpAddress() ? `${DAEMON_TCP_ENV}=${process.env[DAEMON_TCP_ENV]}` : daemonEndpoint();
 }

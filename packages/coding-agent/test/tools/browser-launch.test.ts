@@ -33,7 +33,13 @@ function probeEnv(): Record<string, string | undefined> {
 	for (const key in env) {
 		if (key.startsWith("XDG_") || key.startsWith("PUPPETEER_")) delete env[key];
 	}
-	for (const key of ["PI_CODING_AGENT_DIR", "PI_CONFIG_DIR", "OMP_PROFILE", "PI_PROFILE"]) delete env[key];
+	for (const key of [
+		"SCIENT_AGENT_DIR",
+		"SCIENT_AGENT_CONFIG_DIR",
+		"SCIENT_AGENT_PROFILE",
+		"SCIENT_AGENT_PROFILE_FALLBACK",
+	])
+		delete env[key];
 	return env;
 }
 

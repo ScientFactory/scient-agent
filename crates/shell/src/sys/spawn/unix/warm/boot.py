@@ -327,8 +327,8 @@ def _omp_warm():
 
     models = (sys.stdin, sys.stdout, sys.stderr)
     ctl = _socket.socket(fileno=3)
-    retitle([b"omp: idle interpreter"])
-    rename(b"omp-spare")
+    retitle([b"scient-agent: idle interpreter"])
+    rename(b"scient-spare")
 
     def receive():
         """The job's bytes after the length prefix, its descriptors, and whether any were lost."""

@@ -27,16 +27,16 @@ describe("disabledExtensions runtime filtering", () => {
 		const claude = dashboard.find(row => row.path === path.join(project, ".claude", "CLAUDE.md"));
 		return { agents, claude, states: [agents?.state, claude?.state] };
 	};
-	/** Replaces .omp/AGENTS.md with a lower-priority root AGENTS.md competing against .claude/CLAUDE.md. */
+	/** Replaces .scient-agent/AGENTS.md with a lower-priority root AGENTS.md competing against .claude/CLAUDE.md. */
 	const useClaudeCompetitor = async () => {
-		await fs.rm(path.join(project, ".omp", "AGENTS.md"));
+		await fs.rm(path.join(project, ".scient-agent", "AGENTS.md"));
 		await writeFiles(project, { "AGENTS.md": "# agents\n", ".claude/CLAUDE.md": "# claude\n" });
 	};
 
 	beforeEach(async () => {
 		resetSettingsForTest();
 		project = path.join(ctx.home, "project");
-		await Bun.write(path.join(project, ".omp", "AGENTS.md"), "# project instructions\n");
+		await Bun.write(path.join(project, ".scient-agent", "AGENTS.md"), "# project instructions\n");
 		const overrides = { disabledExtensions: ["context-file:project:AGENTS.md"] };
 		initializeWithSettings(await Settings.init({ inMemory: true, cwd: project, overrides }));
 	});
@@ -69,12 +69,12 @@ describe("disabledExtensions runtime filtering", () => {
 	});
 
 	test("marks a disabled lower-priority row shadowed when an enabled higher-priority item owns the key", async () => {
-		// Enabled .omp/AGENTS.md (priority 100) owns project depth 0; disable a lower-priority CLAUDE.md there.
+		// Enabled .scient-agent/AGENTS.md (priority 100) owns project depth 0; disable a lower-priority CLAUDE.md there.
 		await Bun.write(path.join(project, ".claude", "CLAUDE.md"), "# disabled lower-priority instructions\n");
 		const disabledIds = ["context-file:project:CLAUDE.md"];
 		initializeWithSettings(Settings.isolated({ disabledExtensions: disabledIds }));
 
-		const { claude, states } = await dashboardStates(disabledIds, path.join(".omp", "AGENTS.md"));
+		const { claude, states } = await dashboardStates(disabledIds, path.join(".scient-agent", "AGENTS.md"));
 		expect(states).toEqual(["active", "disabled"]);
 		// Stays shadowed so the dashboard does not offer it as an independently toggleable row.
 		expect(claude && isShadowedExtension(claude)).toBe(true);
@@ -126,7 +126,7 @@ describe("disabledExtensions runtime filtering", () => {
 			"fleet/hooks/pre/guard.ts": "export default function guard() {}\n",
 		});
 		// The loader's hook discovery reads configured package roots from disk.
-		await Bun.write(path.join(ctx.home, ".omp", "agent", "config.yml"), `extensions:\n  - ${fleet}\n`);
+		await Bun.write(path.join(ctx.home, ".scient-agent", "agent", "config.yml"), `extensions:\n  - ${fleet}\n`);
 		const roots: EffectiveExtensionRoots = {
 			explicit: [],
 			mode: "merge",

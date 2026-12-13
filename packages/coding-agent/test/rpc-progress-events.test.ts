@@ -8,7 +8,7 @@ test("manual RPC compaction opens and closes its own progress events on success 
 	const rpc = new RpcClient({
 		command: [process.execPath, `${import.meta.dir}/fixtures/progress-events-rpc-agent.ts`],
 		cwd: dir.path(),
-		env: { PI_CODING_AGENT_DIR: dir.path(), PI_NO_TITLE: "1" },
+		env: { SCIENT_AGENT_DIR: dir.path(), PI_NO_TITLE: "1" },
 	});
 	const events: AgentSessionEvent[] = [];
 	rpc.onSessionEvent(event => {

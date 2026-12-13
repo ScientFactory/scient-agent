@@ -8,10 +8,10 @@ import { TempDir } from "@oh-my-pi/pi-utils";
 import { withEnv } from "./helpers";
 
 const BROKER_ENV_KEYS = [
-	"OMP_AUTH_BROKER_URL",
-	"OMP_AUTH_BROKER_TOKEN",
-	"OMP_AUTH_BROKER_ACCOUNT_POOL_FILE",
-	"OMP_AUTH_ENCRYPT",
+	"SCIENT_AGENT_AUTH_BROKER_URL",
+	"SCIENT_AGENT_AUTH_BROKER_TOKEN",
+	"SCIENT_AGENT_AUTH_BROKER_ACCOUNT_POOL_FILE",
+	"SCIENT_AGENT_AUTH_ENCRYPT",
 ];
 const EMPTY_POLICY_CONFIG = { accountPolicies: [], defaultReservePct: DEFAULT_USAGE_RESERVE_PCT };
 
@@ -77,7 +77,7 @@ describe("resolveAuthBrokerConfig config discovery", () => {
 	});
 
 	test("never evaluates configured values masked by env", async () => {
-		await withEnv({ OMP_AUTH_BROKER_TOKEN: "env-token" }, async () => {
+		await withEnv({ SCIENT_AGENT_AUTH_BROKER_TOKEN: "env-token" }, async () => {
 			const resolver = vi.fn(async (_config: string) => "https://resolved.example");
 			const persistedSettings = { url: "!url", token: "!must-not-run" };
 			expect(await resolveAuthBrokerConfig({ agentDir, persistedSettings, configValueResolver: resolver })).toEqual({
@@ -190,7 +190,7 @@ describe("resolveAuthBrokerConfig config discovery", () => {
 				],
 			},
 		});
-		await withEnv({ OMP_AUTH_BROKER_URL: url, OMP_AUTH_BROKER_TOKEN: token }, async () => {
+		await withEnv({ SCIENT_AGENT_AUTH_BROKER_URL: url, SCIENT_AGENT_AUTH_BROKER_TOKEN: token }, async () => {
 			const storage = await discoverAuthStorage({ agentDir, cachePath });
 			try {
 				expect(storage.keys.source("anthropic")).not.toBeUndefined();
@@ -203,13 +203,13 @@ describe("resolveAuthBrokerConfig config discovery", () => {
 	test("rejects unreadable or malformed account-pool files before connecting", async () => {
 		const poolPath = temp.join("account-pool.json");
 		const brokerEnv = {
-			OMP_AUTH_BROKER_URL: "http://127.0.0.1:1",
-			OMP_AUTH_BROKER_TOKEN: "test-token",
-			OMP_AUTH_BROKER_ACCOUNT_POOL_FILE: poolPath,
+			SCIENT_AGENT_AUTH_BROKER_URL: "http://127.0.0.1:1",
+			SCIENT_AGENT_AUTH_BROKER_TOKEN: "test-token",
+			SCIENT_AGENT_AUTH_BROKER_ACCOUNT_POOL_FILE: poolPath,
 		};
 		await withEnv(brokerEnv, async () => {
 			await expect(discoverAuthStorage({ agentDir })).rejects.toThrow(
-				"Unable to read OMP_AUTH_BROKER_ACCOUNT_POOL_FILE",
+				"Unable to read SCIENT_AGENT_AUTH_BROKER_ACCOUNT_POOL_FILE",
 			);
 			for (const [content, expectedError] of [
 				["[]", "must contain a JSON object"],

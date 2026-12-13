@@ -69,7 +69,7 @@ describe("read → edit round-trip for out-of-cwd files", () => {
 	});
 
 	it("round-trips a home-relative path through read and edit", async () => {
-		const homeFile = path.join(await tempDir(os.homedir(), ".omp-read-edit-"), "settings.txt");
+		const homeFile = path.join(await tempDir(os.homedir(), ".scient-agent-read-edit-"), "settings.txt");
 		await Bun.write(homeFile, "alpha\nbeta\n");
 		const header = await readHeader(`~/${path.relative(os.homedir(), homeFile)}`);
 		const result = await hashlineEdit(`${header}\n${PUT_ALPHA}`);

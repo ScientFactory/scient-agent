@@ -57,9 +57,9 @@ async function cli(...args: string[]): Promise<{ code: number; stdout: string; s
 		env: {
 			...process.env,
 			NO_COLOR: "1",
-			PI_CODING_AGENT_DIR: agentDir,
-			OMP_DAEMON_DIR: daemonDir,
-			OMP_DAEMON_TCP: "",
+			SCIENT_AGENT_DIR: agentDir,
+			SCIENT_AGENT_DAEMON_DIR: daemonDir,
+			SCIENT_AGENT_DAEMON_TCP: "",
 		},
 		stdout: "pipe",
 		stderr: "pipe",
@@ -237,7 +237,12 @@ test("a live RPC host keeps its session and writes the next turn only at the mov
 	const client = new RpcClient({
 		command: [process.execPath, path.join(import.meta.dir, "fixtures/fork-rpc-agent.ts"), source],
 		cwd: source,
-		env: { PI_CODING_AGENT_DIR: agentDir, OMP_DAEMON_DIR: daemonDir, OMP_DAEMON_TCP: "", PI_NO_TITLE: "1" },
+		env: {
+			SCIENT_AGENT_DIR: agentDir,
+			SCIENT_AGENT_DAEMON_DIR: daemonDir,
+			SCIENT_AGENT_DAEMON_TCP: "",
+			PI_NO_TITLE: "1",
+		},
 	});
 	try {
 		await client.start();

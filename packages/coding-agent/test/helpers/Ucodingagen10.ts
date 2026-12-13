@@ -110,7 +110,7 @@ export function yieldEnd(data: unknown, id = "yield", type?: string[]): AgentSes
 	return toolEnd("yield", id, "Result submitted.", { status: "success", data, ...(type ? { type } : {}) });
 }
 
-const envKeys = ["HOME", "PI_CODING_AGENT_DIR", "OMP_PROFILE", "PI_PROFILE"] as const;
+const envKeys = ["HOME", "SCIENT_AGENT_DIR", "SCIENT_AGENT_PROFILE", "SCIENT_AGENT_PROFILE_FALLBACK"] as const;
 
 function setEnv(key: string, value: string | undefined) {
 	if (value === undefined) {
@@ -141,7 +141,7 @@ export function useMockWorkspace(
 		await fs.mkdir(temp.join("artifacts"));
 		setEnv("HOME", home);
 		vi.spyOn(os, "homedir").mockReturnValue(home);
-		setAgentDir(path.join(home, ".omp", "agent"));
+		setAgentDir(path.join(home, ".scient-agent", "agent"));
 		AgentRegistry.resetGlobalForTests();
 		AgentLifecycleManager.resetGlobalForTests();
 		if (options?.irc) IrcBus.resetGlobalForTests();

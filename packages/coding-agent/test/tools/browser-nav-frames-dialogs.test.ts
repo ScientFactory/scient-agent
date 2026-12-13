@@ -143,9 +143,9 @@ test("hands any waitUntil other than load/domcontentloaded to Puppeteer unchange
 
 test("lists a file: frame by its home-relative path, unescaped", () => {
 	// A space the file URL escapes as %20, in a directory under the home directory the row shortens to ~.
-	const url = pathToFileURL(path.join(os.homedir(), ".omp frame test", "child-one.html")).href;
+	const url = pathToFileURL(path.join(os.homedir(), ".scient-agent frame test", "child-one.html")).href;
 	const refusal = noFrameError("child", [{ name: "", url }]).message;
-	expect(refusal).toMatch(/~[\\/]\.omp frame test[\\/]child-one\.html/);
+	expect(refusal).toMatch(/~[\\/]\.scient-agent frame test[\\/]child-one\.html/);
 	expect(refusal).not.toContain(os.homedir());
 });
 

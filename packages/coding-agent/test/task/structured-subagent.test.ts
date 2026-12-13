@@ -362,11 +362,11 @@ describe("structured subagent policy", () => {
 	it("reloads project task, retry, and service-tier policy before each launch", async () => {
 		await using live = await liveSettings("task:\n  enableEffort: true\nretry:\n  modelFallback: true\n");
 		await Bun.write(
-			path.join(live.projectDir, ".omp", "config.yml"),
+			path.join(live.projectDir, ".scient-agent", "config.yml"),
 			"task:\n  agentModelOverrides:\n    hot-worker: xai-oauth/grok-4.6:medium\n  enableEffort: false\nretry:\n  modelFallback: false\n",
 		);
 		await Bun.write(
-			path.join(live.projectDir, ".omp", "agents", "hot-worker.md"),
+			path.join(live.projectDir, ".scient-agent", "agents", "hot-worker.md"),
 			"---\nname: hot-worker\ndescription: Newly added worker.\nmodel: openai/gpt-4o\n---\n\nInspect the assignment.\n",
 		);
 		const liveSession = session({ cwd: live.projectDir, settings: live.settings });

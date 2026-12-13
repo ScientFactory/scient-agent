@@ -23,7 +23,7 @@ test("discovers MCP servers from session-provided extension roots", async () => 
 		restoreEnvValue("HOME", home);
 		restoreEnvValue("CLAUDE_CONFIG_DIR", undefined);
 		vi.spyOn(os, "homedir").mockReturnValue(home);
-		setAgentDir(dir.join("home", ".omp", "agent"));
+		setAgentDir(dir.join("home", ".scient-agent", "agent"));
 		await Bun.write(
 			dir.join("extension", ".mcp.json"),
 			JSON.stringify({ mcpServers: { extensionserver: { command: "extension-mcp" } } }),

@@ -43,7 +43,7 @@ describe("TaskTool.create discovery memo", () => {
 
 	it.each([
 		["/tmp", [], 1, "General-purpose task agent"],
-		["/tmp/omp-memo-other", [], 2, "Refreshed task agent"],
+		["/tmp/scient-agent-memo-other", [], 2, "Refreshed task agent"],
 		["/tmp", ["/extensions/other"], 2, "Refreshed task agent"],
 	] as const)("keys discovery by cwd %s and extensions %j", async (cwd, extensions, scans, description) => {
 		const spy = discoverySequence();
@@ -69,7 +69,7 @@ describe("TaskTool.create discovery memo", () => {
 
 	it("reflects a runtime settings override through the live provider (no stale snapshot)", async () => {
 		const spy = discoverySequence();
-		const session = createSession("/tmp/omp-memo-live");
+		const session = createSession("/tmp/scient-agent-memo-live");
 
 		const before = await TaskTool.create(session);
 		expect(before.description).toContain("General-purpose task agent");
@@ -81,7 +81,7 @@ describe("TaskTool.create discovery memo", () => {
 	});
 
 	it("does not advertise a pending scan's agents after the discovery provider settings change", async () => {
-		const session = createSession("/tmp/omp-memo-provider-switch");
+		const session = createSession("/tmp/scient-agent-memo-provider-switch");
 		const release = initializeWithSettings(session.settings);
 		try {
 			const earlier = Promise.withResolvers<discoveryModule.DiscoveryResult>();
@@ -109,7 +109,7 @@ describe("TaskTool.create discovery memo", () => {
 
 	it("publishes refreshed definitions to existing and future tools", async () => {
 		const spy = discoverySequence();
-		const session = createSession("/tmp/omp-memo-refresh");
+		const session = createSession("/tmp/scient-agent-memo-refresh");
 		const existing = await TaskTool.create(session);
 
 		expect(existing.description).toContain("General-purpose task agent");

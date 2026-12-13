@@ -21,10 +21,10 @@ describe("`..` range selector alias", () => {
 
 it.each([
 	["/tmp/tools/systemd.ts", true],
-	["C:\\repo\\.omp\\tools\\systemd.ts", true],
-	["C:/.omp/tools/systemd.ts", true],
-	["\\\\server\\share\\.omp\\tools\\systemd.ts", true],
-	["//server/share/.omp/tools/systemd.ts", true],
+	["C:\\repo\\.scient-agent\\tools\\systemd.ts", true],
+	["C:/.scient-agent/tools/systemd.ts", true],
+	["\\\\server\\share\\.scient-agent\\tools\\systemd.ts", true],
+	["//server/share/.scient-agent/tools/systemd.ts", true],
 	["systemd.ts", false],
 	["<extension:systemd>", false],
 	["mcp:gog", false],

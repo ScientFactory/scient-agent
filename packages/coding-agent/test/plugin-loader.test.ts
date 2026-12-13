@@ -29,7 +29,7 @@ async function plantRoot(
 	tempRoots.push(root);
 	const home = path.join(root, "home");
 	const cwd = path.join(root, "project");
-	const pluginsDir = path.join(home, ".omp", "plugins");
+	const pluginsDir = path.join(home, ".scient-agent", "plugins");
 	await fs.mkdir(cwd, { recursive: true });
 
 	const declaredDir = path.join(pluginsDir, "node_modules", "declared-plugin");
@@ -77,7 +77,7 @@ describe("project plugin overrides", () => {
 		["disabled", JSON.stringify({ disabled: ["declared-plugin"] }), []],
 	] as const)("handles %s overrides during discovery", async (scenario, contents, names) => {
 		const { home, cwd } = await plantRoot("omp-plugin-overrides-");
-		const overrides = path.join(cwd, ".omp", "plugin-overrides.json");
+		const overrides = path.join(cwd, ".scient-agent", "plugin-overrides.json");
 		if (contents !== undefined) await Bun.write(overrides, contents);
 		const warn = spyOn(logger, "warn").mockImplementation(() => {});
 		expect((await getEnabledPlugins(cwd, { home })).map(plugin => plugin.name)).toEqual([...names]);
@@ -91,7 +91,7 @@ describe("project plugin overrides", () => {
 
 	test("diagnoses a malformed override when reading settings directly", async () => {
 		const { cwd, pluginsDir } = await plantRoot("omp-plugin-overrides-settings-");
-		const overrides = path.join(cwd, ".omp", "plugin-overrides.json");
+		const overrides = path.join(cwd, ".scient-agent", "plugin-overrides.json");
 		await Bun.write(overrides, "{ not valid json");
 		spyOn(piUtils, "getPluginsLockfile").mockReturnValue(path.join(pluginsDir, "omp-plugins.lock.json"));
 		const warn = spyOn(logger, "warn").mockImplementation(() => {});

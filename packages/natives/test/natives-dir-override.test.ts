@@ -6,7 +6,7 @@ import { initLoaderContext, prepareNativeVersionDir } from "../native/loader-sta
 import packageJson from "../package.json" with { type: "json" };
 import { useTempDirs } from "./helpers/tnatives1";
 
-const ENV_KEYS = ["HOME", "USERPROFILE", "PI_NATIVES_DIR", "XDG_DATA_HOME"];
+const ENV_KEYS = ["HOME", "USERPROFILE", "SCIENT_AGENT_NATIVES_DIR", "XDG_DATA_HOME"];
 const tempDir = useTempDirs();
 const versionedDir = () => initLoaderContext({ isCompiledBinary: true }).versionedDir;
 
@@ -25,7 +25,7 @@ describe("native addon directory override", () => {
 		home = path.join(tempRoot, "home");
 		xdgData = path.join(tempRoot, "data");
 		await fs.mkdir(home);
-		await fs.mkdir(path.join(xdgData, "omp"), { recursive: true });
+		await fs.mkdir(path.join(xdgData, "scient-agent"), { recursive: true });
 		process.env.HOME = home;
 		process.env.USERPROFILE = home;
 		vi.spyOn(os, "homedir").mockReturnValue(home);
@@ -41,7 +41,7 @@ describe("native addon directory override", () => {
 
 	it("places the versioned cache outside a fresh HOME and takes precedence over initialized XDG", async () => {
 		const shared = path.join(tempRoot, "shared");
-		process.env.PI_NATIVES_DIR = ` ${shared} `;
+		process.env.SCIENT_AGENT_NATIVES_DIR = ` ${shared} `;
 		const dir = versionedDir();
 		prepareNativeVersionDir(dir);
 
@@ -50,14 +50,14 @@ describe("native addon directory override", () => {
 		expect(versionedDir()).toBe(dir);
 		expect(await fs.readdir(shared)).toEqual([packageJson.version]);
 		expect(await fs.readdir(home)).toEqual([]);
-		expect(await fs.readdir(path.join(xdgData, "omp"))).toEqual([]);
+		expect(await fs.readdir(path.join(xdgData, "scient-agent"))).toEqual([]);
 	});
 
 	it.each([
 		["~", []],
 		[" ~/unused/../shared ", ["shared"]],
 	])("expands the home-relative override %p before appending the package version", (override, segments) => {
-		process.env.PI_NATIVES_DIR = override;
+		process.env.SCIENT_AGENT_NATIVES_DIR = override;
 		expect(versionedDir()).toBe(path.join(home, ...segments, packageJson.version));
 	});
 
@@ -67,7 +67,7 @@ describe("native addon directory override", () => {
 		["relative", "relative/natives"],
 	])("falls back to XDG when the override is %s", (_label, override) => {
 		process.env.XDG_DATA_HOME = xdgData;
-		process.env.PI_NATIVES_DIR = override;
-		expect(versionedDir()).toBe(path.join(xdgData, "omp", "natives", packageJson.version));
+		process.env.SCIENT_AGENT_NATIVES_DIR = override;
+		expect(versionedDir()).toBe(path.join(xdgData, "scient-agent", "natives", packageJson.version));
 	});
 });
