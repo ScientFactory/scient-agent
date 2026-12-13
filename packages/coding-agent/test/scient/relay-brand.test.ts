@@ -7,6 +7,15 @@ it("packages the Scient symbol and keeps the old glyph out of every relay surfac
 	expect(files["scient/symbol.svg"]).toBe(SCIENT_AGENT_SYMBOL_SVG);
 	expect(files["scient/desktop.html"]).toContain('src="symbol.svg"');
 	expect(files["panel.js"]).toContain("scient/symbol.svg");
+	expect(files["offscreen.js"]).toContain("scient/symbol.svg");
+
+	const icon = files["icons/omp-32.png"];
+	if (!Buffer.isBuffer(icon)) throw new Error("Missing relay toolbar icon");
+	const dataUrl = `data:image/png;base64,${icon.toBase64()}`;
+	for (const name of ["overlay.js", "panel.css"]) {
+		const surface = files[name];
+		expect(typeof surface === "string" && surface.includes(dataUrl), name).toBe(true);
+	}
 
 	// The upstream mark is drawn separately in SVG, CSS masks and on the GIF canvas.
 	const oldGlyph = "M10 14h44v9H43v33h-9V23h-9v22h-9V23H10z";
