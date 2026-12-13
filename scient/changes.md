@@ -85,7 +85,7 @@ changing commands or events. Preserve optional fields for older hosts.
 - `SA-BRAND` covers the sign-in page, dashboard, Chrome relay and Windows executable.
   The relay uses the Scient symbol for sharing, the toolbar, notifications, the
   working tab and overlay, the side panel and GIF exports. Keep the icon filenames
-  stable for extension updates. Restore the page's favicon when work stops.
+  stable for extension updates.
   `SA-HOST-PAGES` lets a host open the dashboard itself with `SCIENT_AGENT_HOST_PAGES=1`.
   `SA-EXPORT` embeds the branded viewer in compiled HTML exports.
 - For repository policy, native builds and publication see `SA-POLICY`, `SA-SECURITY`,

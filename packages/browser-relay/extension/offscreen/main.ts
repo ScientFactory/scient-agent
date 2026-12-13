@@ -7,7 +7,7 @@ const CYAN = "#5ad8e6";
 const PINK = "#ed4abf";
 // scient(SA-BRAND): begin - Decode the packaged icon once for all frames.
 const mark = new Image();
-mark.src = "icons/omp-48.png";
+mark.src = "scient/symbol.svg";
 // scient(SA-BRAND): end
 
 function drawClick(ctx: CanvasRenderingContext2D, point: Point): void {
@@ -105,8 +105,11 @@ async function decode({ image }: GifFrame): Promise<ImageBitmap> {
 async function encode(frames: GifFrame[]): Promise<string> {
 	const first = frames[0];
 	if (!first) throw new Error("There are no screenshots to export");
-	// scient(SA-BRAND): begin - Wait for the watermark before the first frame.
-	await mark.decode();
+	// scient(SA-BRAND): begin - A missing watermark must not prevent exporting the recording.
+	const showMark = await mark.decode().then(
+		() => true,
+		() => false,
+	);
 	// scient(SA-BRAND): end
 	const encoder = GIFEncoder();
 	let firstImage: ImageBitmap | undefined = await decode(first);
@@ -130,7 +133,9 @@ async function encode(frames: GifFrame[]): Promise<string> {
 			}
 			ctx.setTransform(layout.scale, 0, 0, layout.scale, 0, 0);
 			if (frame.action) drawAction(ctx, layout, frame.action);
-			drawMark(ctx, layout.mark);
+			// scient(SA-BRAND): begin - Skip the entire tile if the image failed to load.
+			if (showMark) drawMark(ctx, layout.mark);
+			// scient(SA-BRAND): end
 			const gradient = ctx.createLinearGradient(0, 0, layout.width, 0);
 			gradient.addColorStop(0, CYAN);
 			gradient.addColorStop(1, PINK);
