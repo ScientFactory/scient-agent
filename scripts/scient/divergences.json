@@ -311,9 +311,16 @@
 				"packages/utils/src/scient/scient-agent-symbol.svg.txt",
 				"packages/utils/src/scient/scient-agent-favicon.ico",
 				"packages/ai/src/scient/callback-page.ts",
-				"packages/ai/test/scient/callback-page.test.ts"
+				"packages/ai/test/scient/callback-page.test.ts",
+				"packages/coding-agent/test/scient/relay-brand.test.ts"
 			],
 			"upstream": [
+				"packages/browser-relay/extension/offscreen/main.ts",
+				"packages/browser-relay/extension/overlay/dom.ts",
+				"packages/browser-relay/extension/overlay/favicon.ts",
+				"packages/browser-relay/extension/panel/app.tsx",
+				"packages/browser-relay/extension/panel/header.tsx",
+				"packages/browser-relay/extension/panel/panel.css",
 				"packages/browser-relay/scripts/build-extension.ts",
 				"packages/ai/src/registry/oauth/callback-server.ts",
 				"packages/coding-agent/scripts/compile-binary.ts",
@@ -329,7 +336,7 @@
 			"verification": [
 				"bun --cwd=packages/ai test test/scient/callback-page.test.ts",
 				"bun --cwd=packages/browser-relay run build",
-				"bun test packages/coding-agent/test/tools/browser-relay-self-update.test.ts"
+				"bun test packages/coding-agent/test/scient/relay-brand.test.ts packages/coding-agent/test/tools/browser-relay-self-update.test.ts"
 			]
 		},
 		"SA-POLICY": {

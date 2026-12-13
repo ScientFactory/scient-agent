@@ -1,14 +1,10 @@
+// scient(SA-BRAND): begin - Show the same icon in the tab and the overlay.
 /**
- * Swaps the tab's icon for the omp mark while a conversation works in it, by rewriting the page's own icon links
- * and putting every one back afterwards. It only touches `<head>` when the working state changes or the page
- * navigates in place, never in response to input.
+ * Swap the page's icon links while a conversation works in the tab and restore them afterwards.
+ * Only touch the head on working-state changes and in-place navigation, never in response to input.
  */
-import { OMP_MARK_PATH } from "./dom";
-
-/** The mark as a data-SVG; hex stops because a favicon renderer may predate `oklch()`. */
-const MARK_HREF = `data:image/svg+xml,${encodeURIComponent(
-	`<svg xmlns="http://www.w3.org/2000/svg" viewBox="6 9 52 52"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f84fcc"/><stop offset=".5" stop-color="#9362f4"/><stop offset="1" stop-color="#00dbe4"/></linearGradient></defs><path fill="url(#g)" d="${OMP_MARK_PATH}"/></svg>`,
-)}`;
+import { MARK_HREF } from "./dom";
+// scient(SA-BRAND): end
 
 /** Single-page apps rewrite their icon links as they navigate; the mark goes back on this long after. */
 const REAPPLY_AFTER_MS = 50;
@@ -49,7 +45,9 @@ export class Favicon {
 		);
 	}
 
-	/** Show the omp mark (`true`) or the page's own icon. */
+	// scient(SA-BRAND): begin - Reflect the new icon.
+	/** Show the Scient mark (`true`) or the page's own icon. */
+	// scient(SA-BRAND): end
 	set(working: boolean): void {
 		if (working === this.#wanted) return;
 		this.#wanted = working;

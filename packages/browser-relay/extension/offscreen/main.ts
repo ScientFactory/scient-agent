@@ -5,7 +5,10 @@ import type { EncodeGifRequest, EncodeGifResult } from "./messages";
 
 const CYAN = "#5ad8e6";
 const PINK = "#ed4abf";
-const OMP_MARK = new Path2D("M10 14h44v9H43v33h-9V23h-9v22h-9V23H10z");
+// scient(SA-BRAND): begin - Decode the packaged icon once for all frames.
+const mark = new Image();
+mark.src = "icons/omp-48.png";
+// scient(SA-BRAND): end
 
 function drawClick(ctx: CanvasRenderingContext2D, point: Point): void {
 	ctx.lineWidth = 2;
@@ -88,12 +91,9 @@ function drawMark(ctx: CanvasRenderingContext2D, { x, y, size }: Point & { size:
 	ctx.beginPath();
 	ctx.roundRect(0, 0, 64, 64, 16);
 	ctx.fill();
-	const gradient = ctx.createLinearGradient(10, 14, 54, 56);
-	gradient.addColorStop(0, "oklch(0.7 0.24 340)");
-	gradient.addColorStop(0.5, "oklch(0.62 0.21 295)");
-	gradient.addColorStop(1, "oklch(0.81 0.14 200)");
-	ctx.fillStyle = gradient;
-	ctx.fill(OMP_MARK);
+	// scient(SA-BRAND): begin - Keep the watermark inside its original padded tile.
+	ctx.drawImage(mark, 10, 10, 44, 44);
+	// scient(SA-BRAND): end
 	ctx.restore();
 }
 
@@ -105,6 +105,9 @@ async function decode({ image }: GifFrame): Promise<ImageBitmap> {
 async function encode(frames: GifFrame[]): Promise<string> {
 	const first = frames[0];
 	if (!first) throw new Error("There are no screenshots to export");
+	// scient(SA-BRAND): begin - Wait for the watermark before the first frame.
+	await mark.decode();
+	// scient(SA-BRAND): end
 	const encoder = GIFEncoder();
 	let firstImage: ImageBitmap | undefined = await decode(first);
 	try {

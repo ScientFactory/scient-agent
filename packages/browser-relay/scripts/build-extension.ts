@@ -139,7 +139,16 @@ async function bundle(outDir: string, entry: string, name: string, format: "iife
 		format,
 		naming: { entry: `${name}.[ext]` },
 		minify: name === "panel",
-		define: { "process.env.NODE_ENV": JSON.stringify("production") },
+		// scient(SA-BRAND): begin - Page icons need a data URL without exposing extension files to websites.
+		define: {
+			"process.env.NODE_ENV": JSON.stringify("production"),
+			...(name === "overlay" && {
+				SCIENT_RELAY_ICON: JSON.stringify(
+					`data:image/png;base64,${(await Bun.file(path.join(source, "icons/omp-32.png")).bytes()).toBase64()}`,
+				),
+			}),
+		},
+		// scient(SA-BRAND): end
 	});
 	if (!result.success) throw new AggregateError(result.logs, `Failed to bundle ${entry}`);
 	if (!(await Bun.file(path.join(outDir, `${name}.js`)).exists())) {
