@@ -1,5 +1,17 @@
 import { describe, expect, it } from "bun:test";
-import { assistantWording, missingKept, researchWording } from "./rename-wording";
+import { applyLabels, assistantWording, missingKept, researchWording } from "./rename-wording";
+
+it("renames the relay title fallback without rewriting protocol keys", () => {
+	const file = "packages/browser-relay/extension/panel/sessions/rpc.ts";
+	const protocol = 'if ("omp" in message) return message.omp;';
+	const missing: string[] = [];
+	const renamed = applyLabels(file, `${protocol}\n  "omp"`, missing);
+	expect(renamed).toBe(`${protocol}\n  "Scient Agent"`);
+	expect(applyLabels(file, renamed, missing)).toBe(renamed);
+	expect(missing).toEqual([]);
+	applyLabels(file, protocol, missing);
+	expect(missing).toHaveLength(1);
+});
 
 describe("kept sentences", () => {
 	const KEPT = {
