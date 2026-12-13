@@ -90,6 +90,12 @@ async function bundleExtension(outDir: string): Promise<void> {
 	];
 	await Promise.all([
 		...staticFiles.map(name => Bun.write(path.join(outDir, name), Bun.file(path.join(source, name)))),
+		// scient(SA-BRAND): begin - Use the same vector mark as the Scient Agent sign-in page.
+		Bun.write(
+			path.join(outDir, "scient/symbol.svg"),
+			Bun.file(path.resolve(root, "../utils/src/scient/scient-agent-symbol.svg.txt")),
+		),
+		// scient(SA-BRAND): end
 		Bun.write(path.join(outDir, "LICENSE"), Bun.file(path.resolve(root, "../../LICENSE"))),
 	]);
 	for (const name of ["panel.css", "icons/omp-16.png", "icons/omp-32.png", "icons/omp-48.png", "icons/omp-128.png"]) {

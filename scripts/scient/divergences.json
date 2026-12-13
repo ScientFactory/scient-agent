@@ -305,7 +305,7 @@
 		},
 		"SA-BRAND": {
 			"status": "active",
-			"contract": "Pages a person sees (the sign-in result page, the stats dashboard) carry Scient Agent's symbol and colors. The compiled Windows executable carries Scient Agent's symbol as its icon, Scient as its publisher and copyright holder, and Scient Agent's release as its file and product version.",
+			"contract": "Pages a person sees (the sign-in result page, the Chrome relay, the stats dashboard) carry Scient Agent's symbol and colors. The compiled Windows executable carries Scient Agent's symbol as its icon, Scient as its publisher and copyright holder, and Scient Agent's release as its file and product version.",
 			"owned": [
 				"packages/utils/src/scient/brand.ts",
 				"packages/utils/src/scient/scient-agent-symbol.svg.txt",
@@ -314,12 +314,23 @@
 				"packages/ai/test/scient/callback-page.test.ts"
 			],
 			"upstream": [
+				"packages/browser-relay/scripts/build-extension.ts",
 				"packages/ai/src/registry/oauth/callback-server.ts",
 				"packages/coding-agent/scripts/compile-binary.ts",
 				"packages/stats/build.ts",
 				"packages/stats/src/client/app/Shell.tsx"
 			],
-			"verification": ["bun --cwd=packages/ai test test/scient/callback-page.test.ts"]
+			"unmarked": {
+				"packages/browser-relay/extension/icons/omp-16.png": "Scient toolbar icon. Keep the upstream binary path for relay updates.",
+				"packages/browser-relay/extension/icons/omp-32.png": "Scient toolbar icon. Keep the upstream binary path for relay updates.",
+				"packages/browser-relay/extension/icons/omp-48.png": "Scient extension icon. Keep the upstream binary path for relay updates.",
+				"packages/browser-relay/extension/icons/omp-128.png": "Scient extension and notification icon. Keep the upstream binary path for relay updates."
+			},
+			"verification": [
+				"bun --cwd=packages/ai test test/scient/callback-page.test.ts",
+				"bun --cwd=packages/browser-relay run build",
+				"bun test packages/coding-agent/test/tools/browser-relay-self-update.test.ts"
+			]
 		},
 		"SA-POLICY": {
 			"status": "active",

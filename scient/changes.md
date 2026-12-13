@@ -82,7 +82,10 @@ changing commands or events. Preserve optional fields for older hosts.
 - `SA-MAC-GRANT` picks up newly granted macOS permissions. `SA-AX-QUIET` avoids
   Accessibility calls before trust. `SA-RELAY-BLANK-FRAME` handles a browser relay
   navigation race. `SA-VISION-REQUEST-ORDER` preserves image request order.
-- `SA-BRAND` covers the sign-in page, dashboard and Windows executable.
+- `SA-BRAND` covers the sign-in page, dashboard, Chrome relay and Windows executable.
+  The profile sharing page uses the shared SVG. The relay keeps the upstream icon
+  filenames for updates. The 16, 32 and 48 px PNGs come from the Scient Agent
+  favicon. The 128 px icon scales its 256 px image down by half.
   `SA-HOST-PAGES` lets a host open the dashboard itself with `SCIENT_AGENT_HOST_PAGES=1`.
   `SA-EXPORT` embeds the branded viewer in compiled HTML exports.
 - For repository policy, native builds and publication see `SA-POLICY`, `SA-SECURITY`,
