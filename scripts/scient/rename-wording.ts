@@ -381,7 +381,7 @@ const BROWSER_RELAY_TABS: WordingPair = ["omp-opened relay tabs", "relay tabs th
  * service (`originator`, `User-Agent`, the terminal handshake, Warp's agent
  * name), ids of built-in images and icons, and names of stored things.
  */
-const LABELS: Record<string, WordingPair[]> = {
+const LABELS: Record<string, [...WordingPair, match?: "line"][]> = {
 	"packages/coding-agent/test/system-prompt-personality.test.ts": [
 		["Evidence-first terse engineer", "Evidence-first, clear and concise"],
 	],
@@ -396,7 +396,7 @@ const LABELS: Record<string, WordingPair[]> = {
 	],
 	"packages/browser-relay/extension/panel/app.tsx": [['|| "omp";', `|| "${PRODUCT}";`]],
 	"packages/browser-relay/extension/panel/sessions/collab.ts": [['|| "omp";', `|| "${PRODUCT}";`]],
-	"packages/browser-relay/extension/panel/sessions/rpc.ts": [['"omp"', `"${PRODUCT}"`]],
+	"packages/browser-relay/extension/panel/sessions/rpc.ts": [['"omp"', `"${PRODUCT}"`, "line"]],
 	// An escaped newline hides this word from the rules; the test's other strings are rewritten.
 	"packages/ai/test/cursor-system-prompt-history.test.ts": [
 		["<rules>\\nomp base prompt", `<rules>\\n${PRODUCT} base prompt`],
@@ -496,13 +496,14 @@ export function researchWording(read: (file: string) => string | undefined): Map
 const isCommentLine = (line: string): boolean => /^\s*(?:\/\/|\/\*|\*)/.test(line);
 
 /** Applies a file's listed labels. `missing` collects the ones found in neither form. */
-function applyLabels(file: string, source: string, missing: string[]): string {
+export function applyLabels(file: string, source: string, missing: string[]): string {
 	const lines = source.split("\n");
-	for (const [from, to] of LABELS[file] ?? []) {
+	for (const [from, to, match] of LABELS[file] ?? []) {
 		let seen = false;
 		for (let index = 0; index < lines.length; index += 1) {
 			const line = lines[index];
 			if (isCommentLine(line)) continue;
+			if (match === "line" && line.trim() !== from && line.trim() !== to) continue;
 			if (line.includes(from)) {
 				lines[index] = line.replaceAll(from, to);
 				seen = true;
