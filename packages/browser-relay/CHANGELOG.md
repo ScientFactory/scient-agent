@@ -8,6 +8,12 @@
 - Retry clearing a Chrome password manager's save card when its original document stays loaded.
 <!-- scient(SA-RELAY-BLANK-FRAME): end -->
 
+## [19.6.0] - 2026-12-12
+
+### Added
+
+- Use `/fast` and `/ultrafast` in panel-owned chats to toggle speed, or add `on` or `off` to set it explicitly.
+
 ## [19.4.9] - 2026-12-08
 
 ### Fixed

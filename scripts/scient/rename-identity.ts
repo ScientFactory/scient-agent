@@ -417,6 +417,9 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 		['path.join(await makeTempDir(), "omp")', `path.join(await makeTempDir(), "${COMMAND}")`],
 		['path.join(first, "omp")', `path.join(first, "${COMMAND}")`],
 		['path.join(second, "omp")', `path.join(second, "${COMMAND}")`],
+		// A Homebrew keg holds the executable under its own name (19.6.0's keg reclamation).
+		['path.join(rack, version, "bin", "omp")', `path.join(rack, version, "bin", "${COMMAND}")`],
+		['path.join(rack, versions[0], "bin", "omp")', `path.join(rack, versions[0], "bin", "${COMMAND}")`],
 		["restored previous omp binary", `restored previous ${COMMAND} binary`],
 		["restored previous omp launcher", `restored previous ${COMMAND} launcher`],
 		['omp: "#!/bin/sh', `"${COMMAND}": "#!/bin/sh`],
