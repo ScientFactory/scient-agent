@@ -72,6 +72,31 @@ export class DesktopTabs<P extends Profile> {
 	}
 	async command(client: Client, method: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
 		const profiles = [...this.profiles()].filter(p => p.socket && p.info?.desktopSession);
+		// Settings receives an opaque handle for this browser run. No grants or tab metadata.
+		if (method === "Scient.profiles" || method === "Scient.options") {
+			const choices = profiles.map(profile => {
+				const session = profile.info!.desktopSession!;
+				const identity = profile.instanceId;
+				return { profile, identity, session, id: profileId(JSON.stringify([identity, session])) };
+			});
+			if (method === "Scient.options") {
+				const choice = choices.find(row => row.id === params.id);
+				if (!choice) throw new Error("Chrome profile changed. Refresh the list.");
+				const { profile, identity, session } = choice;
+				await this.rpc({ op: "desktop", action: "options", identity, session }, profile);
+				return { opened: true };
+			}
+			const rows = await Promise.all(
+				choices.map(async ({ profile, identity, session, id }) => {
+					const result = (await this.rpc({ op: "desktop", action: "profile", identity, session }, profile).catch(
+						() => null,
+					)) as { name: string | null } | null;
+					if (!result || !profile.socket || profile.info?.desktopSession !== session) return [];
+					return [{ id, name: result.name }];
+				}),
+			);
+			return { profiles: rows.flat() };
+		}
 		if (method === "Scient.list") {
 			const listed = await Promise.all(
 				profiles.map(async profile => {
