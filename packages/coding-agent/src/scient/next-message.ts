@@ -10,24 +10,26 @@
  */
 import type { AgentMessage } from "@oh-my-pi/pi-agent-core";
 import type { AssistantMessage } from "@oh-my-pi/pi-ai";
-import { logger, prompt } from "@oh-my-pi/pi-utils";
-import { parseComposerPrediction } from "../modes/controllers/composer-prediction-controller";
-import composerPredictionPrompt from "../prompts/system/composer-prediction-user.md" with { type: "text" };
+import { logger } from "@oh-my-pi/pi-utils";
 import type { AgentSession } from "../session/agent-session";
+import {
+	COMPOSER_PREDICTION_MAX_TOKENS,
+	COMPOSER_PREDICTION_SKIP_REPLY,
+	COMPOSER_PREDICTION_USAGE_PURPOSE,
+	composerPredictionCapFits,
+	parseComposerPrediction,
+	renderComposerPredictionPrompt,
+} from "../session/composer-prediction";
 import { isAdvisorCard } from "../session/queued-messages";
 
 /** The reply Oh My Pi's prediction prompt asks for without a confident guess; its parser drops it. */
-export const SKIP_REPLY = "NO_PREDICTION";
-/** Oh My Pi's output cap for the prediction, sent only where it leaves the cached request unchanged. */
-const MAX_TOKENS = 1024;
+export const SKIP_REPLY = COMPOSER_PREDICTION_SKIP_REPLY;
 /** A prediction that has not arrived by then is no longer worth paying for or showing. */
 const DEADLINE_MS = 15_000;
-/** The usage-ledger purpose Oh My Pi's composer predictions record under. */
-const USAGE_PURPOSE = "composer-prediction";
-
 type PredictionSession = Pick<
 	AgentSession,
 	| "model"
+	| "thinkingLevel"
 	| "messages"
 	| "isStreaming"
 	| "isCompacting"
@@ -93,8 +95,8 @@ export class RpcNextMessagePredictor {
 		const owner = { sessionId: session.sessionManager.getSessionId(), parentId: session.sessionManager.getLeafId() };
 		try {
 			const { replyText, assistantMessage } = await session.runEphemeralTurn({
-				promptText: prompt.render(composerPredictionPrompt, { skip: SKIP_REPLY }),
-				maxTokens: session.ephemeralMaxTokensPreservesRequest() ? MAX_TOKENS : undefined,
+				promptText: renderComposerPredictionPrompt(),
+				maxTokens: composerPredictionCapFits(session) ? COMPOSER_PREDICTION_MAX_TOKENS : undefined,
 				minimizeEffort: true,
 				signal: AbortSignal.any([abort.signal, deadline]),
 			});
@@ -114,7 +116,7 @@ export class RpcNextMessagePredictor {
 		try {
 			this.#session.sessionManager.appendModelUsage(
 				{
-					purpose: USAGE_PURPOSE,
+					purpose: COMPOSER_PREDICTION_USAGE_PURPOSE,
 					api: message.api,
 					provider: message.provider,
 					model: message.model,

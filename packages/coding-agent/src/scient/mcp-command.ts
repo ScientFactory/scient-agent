@@ -85,6 +85,10 @@ function connectionFailure(config: MCPServerConfig | undefined, failure: string)
 	return "The server could not be connected.";
 }
 
+/** The text of upstream's `MCPOAuthLoginRequiredError`, which reaches `MCPLoadResult.errors` only as its message. */
+const MCP_LOGIN_REQUIRED =
+	/\bMCP OAuth login (?:was refused by its authorization server on refresh|expired at \S+ and )/;
+
 /** One server's status once the startup window closed, for `list`. */
 export function serverStatusLine(manager: MCPManager, name: string, loaded: MCPLoadResult): McpServerStatusLine {
 	const source = manager.getSource(name);
@@ -102,7 +106,14 @@ export function serverStatusLine(manager: MCPManager, name: string, loaded: MCPL
 	const failure = loaded.errors.get(name);
 	if (failure === undefined) return base;
 	const url = config && (config.type === "http" || config.type === "sse") ? config.url : undefined;
-	if (url && config && /^HTTP (401|403)\b/.test(failure) && analyzeAuthError(new Error(failure), url).requiresAuth) {
+	// A stored login the server no longer accepts (expired with no way to renew it, or refused on refresh)
+	// needs a new sign-in as much as a refused anonymous call does.
+	const loginRequired = MCP_LOGIN_REQUIRED.test(failure);
+	if (
+		url &&
+		config &&
+		(loginRequired || (/^HTTP (401|403)\b/.test(failure) && analyzeAuthError(new Error(failure), url).requiresAuth))
+	) {
 		const signIn = canSignIn(config) && addressIsPublic(url);
 		return {
 			...base,

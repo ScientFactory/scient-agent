@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { AuthStorage, SqliteAuthCredentialStore } from "@oh-my-pi/pi-ai";
 import type { SourceMeta } from "@oh-my-pi/pi-coding-agent/capability/types";
 import { type MCPLoadResult, MCPManager } from "@oh-my-pi/pi-coding-agent/mcp/manager";
+import { MCPOAuthLoginRequiredError } from "@oh-my-pi/pi-coding-agent/mcp/errors";
 import { MCP_PROTOCOL_VERSION } from "@oh-my-pi/pi-coding-agent/mcp/protocol";
 import { mcpOAuthCredentialId } from "@oh-my-pi/pi-coding-agent/mcp/oauth-flow";
 import { McpReauthRefusalError } from "@oh-my-pi/pi-coding-agent/mcp/oauth-reauth";
@@ -93,6 +94,31 @@ describe("scient-agent mcp list", () => {
 		expect(serverStatusLine(manager, "header", loaded)).not.toHaveProperty("canStartSignIn");
 		// A key in the server's address would ride along as the sign-in's resource: no button for it.
 		expect(serverStatusLine(manager, "keyed", loaded)).not.toHaveProperty("canStartSignIn");
+	});
+
+	it("offers a new sign-in when a stored login can no longer authorize the server", () => {
+		const { manager } = fakeManager({
+			expired: { config: httpServer() },
+			refused: { config: httpServer() },
+			"own-token": { config: httpServer({ type: "bearer" } as unknown as MCPServerConfig["auth"]) },
+		});
+		const expired = new MCPOAuthLoginRequiredError({
+			reason: "expired_without_refresh",
+			expires: Date.now() - 1_000,
+			missing: "refresh_token",
+		}).message;
+		const refused = new MCPOAuthLoginRequiredError({ reason: "refresh_rejected" }).message;
+		const loaded = loadResult([], { expired, refused, "own-token": refused });
+		for (const name of ["expired", "refused"]) {
+			expect(serverStatusLine(manager, name, loaded)).toEqual({
+				name,
+				status: "needs-auth",
+				error: "Sign-in needed.",
+				canStartSignIn: true,
+			});
+		}
+		expect(serverStatusLine(manager, "own-token", loaded)).toMatchObject({ status: "needs-auth" });
+		expect(serverStatusLine(manager, "own-token", loaded)).not.toHaveProperty("canStartSignIn");
 	});
 
 	it("never prints what a server sent back, which can echo a token", () => {

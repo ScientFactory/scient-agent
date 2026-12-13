@@ -158,7 +158,8 @@ For the bash tool specifically:
 
 Use [Scient's checks](SCIENT.md#checks). In a fresh worktree or after lockfile
 changes run `bun install --frozen-lockfile`. Its prepare step generates the
-export viewer and browser relay assets. A linked `node_modules` can resolve
+export viewer and browser relay assets; Bun skips it when an `.npmrc` sets
+`ignore-scripts=true`. A linked `node_modules` can resolve
 workspace packages in another checkout and silently test the wrong code.
 
 Use `bun check` for types and `bun run test:rs` for Rust. The latter covers
