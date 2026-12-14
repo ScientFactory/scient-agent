@@ -680,9 +680,10 @@ export abstract class OAuthCallbackFlow {
 
 		return new Response(
 			// scient(SA-BRAND): begin - The sign-in result page shows Scient Agent's symbol and colors.
-			brandCallbackPage(templateHtml as unknown as string).replaceAll("__OAUTH_STATE__", () =>
-				serializeCallbackState(resultState),
-			),
+			brandCallbackPage(
+				templateHtml as unknown as string,
+				resultState.ok ? process.env.SCIENT_AGENT_DESKTOP_RETURN : undefined,
+			).replaceAll("__OAUTH_STATE__", () => serializeCallbackState(resultState)),
 			// scient(SA-BRAND): end
 			{
 				status: resultState.ok || canceled ? 200 : 500,
