@@ -75,7 +75,18 @@ export type RelayRpcRequest =
 	| { op: "desktop"; action: "options"; identity: string; session: string }
 	| { op: "desktop"; action: "list" }
 	| { op: "desktop"; action: "borrow"; token: string; tabId: number; identity: string; session: string; grant: string }
-	| { op: "desktop"; action: "release"; token: string; tabId: number }
+	| {
+			op: "desktop";
+			action: "create";
+			token: string;
+			identity: string;
+			session: string;
+			grant: string;
+			url: string;
+			active: boolean;
+	  }
+	| { op: "desktop"; action: "navigate"; token: string; tabId: number }
+	| { op: "desktop"; action: "release"; token: string; tabId?: number; close?: boolean; abort?: boolean }
 	| ({ op: "desktop"; action: "send"; token: string } & CdpMessage)
 	// scient(SA-DESKTOP-TABS): end
 	/** `clearForeignFrames`: the tab is one omp drives, so another extension's frames may be emptied past a refusal. */
@@ -226,6 +237,11 @@ export const DEBUGGER_ALREADY_ATTACHED = /Another debugger is already attached/i
  * the bridge arbitrates between its clients, the extension between the relay links holding the tab.
  */
 // scient(SA-DESKTOP-TABS): begin - A loan is temporary, never a Chrome refusal.
+export function desktopWebUrl(value: unknown): string {
+	if (typeof value !== "string" || !/^https?:\/\//i.test(value) || !URL.canParse(value))
+		throw new Error("Expected an HTTP(S) URL.");
+	return new URL(value).href;
+}
 export const DESKTOP_BUSY = "Scient Desktop controls this tab. Release it first.";
 // scient(SA-DESKTOP-TABS): end
 export const TAB_WIDE_SWITCHES = ["Page.setInterceptFileChooserDialog", "Emulation.setFocusEmulationEnabled"] as const;
@@ -319,6 +335,7 @@ export type ExtToRelayMessage =
 			t: "hello";
 			// scient(SA-DESKTOP-TABS): begin - Only opted-in extension builds understand Desktop.
 			desktopSharing?: boolean;
+			desktopCreate?: boolean;
 			// scient(SA-DESKTOP-TABS): end
 			userAgent: string;
 			browserVersion: string;

@@ -116,6 +116,9 @@ interface TargetInfo {
 }
 
 class CdpConnection {
+	// scient(SA-DESKTOP-TABS): begin - A pending target request can still acquire a session or claim.
+	pendingTargets = 0;
+	// scient(SA-DESKTOP-TABS): end
 	discover = false;
 	autoAttach = false;
 	/** Minted pseudo-sessions owned by this connection. */
@@ -196,6 +199,7 @@ interface ExtInstance {
 	info: {
 		// scient(SA-DESKTOP-TABS): begin - Bind to the current browser run.
 		desktopSession?: string;
+		desktopCreate?: boolean;
 		// scient(SA-DESKTOP-TABS): end
 		userAgent: string;
 		browserVersion: string;
@@ -566,6 +570,7 @@ export class RelayBridge {
 			);
 		},
 		key => this.#log("Desktop tab release failed", { key }),
+		(tab, inst) => this.#onTabUpsert(tab, inst.instanceId),
 	);
 	// scient(SA-DESKTOP-TABS): end
 	#connSeq = 0;
@@ -1019,7 +1024,9 @@ export class RelayBridge {
 		inst.busy = false;
 		inst.info = {
 			// scient(SA-DESKTOP-TABS): begin - Exclude older extensions without consent.
-			...(msg.desktopSharing && msg.browserSession ? { desktopSession: msg.browserSession } : {}),
+			...(msg.desktopSharing && msg.browserSession
+				? { desktopSession: msg.browserSession, desktopCreate: msg.desktopCreate === true }
+				: {}),
 			// scient(SA-DESKTOP-TABS): end
 			userAgent: msg.userAgent,
 			browserVersion: msg.browserVersion,
@@ -1368,10 +1375,10 @@ export class RelayBridge {
 	async #handleCdpCommand(conn: CdpConnection, msg: CdpCommand): Promise<void> {
 		// scient(SA-DESKTOP-TABS): begin - Use a dedicated connection per loan.
 		if (
-			msg.method === "Scient.borrow" &&
-			(conn.autoAttach || conn.discover || conn.sessions.size || conn.claims.size)
+			(msg.method === "Scient.borrow" || msg.method === "Scient.create") &&
+			(conn.autoAttach || conn.discover || conn.sessions.size || conn.claims.size || conn.pendingTargets)
 		)
-			throw new Error("Borrow requires a dedicated connection.");
+			throw new Error("A Chrome loan requires a dedicated connection.");
 		if (this.#desktop.active(conn) && !msg.method.startsWith("Scient.")) {
 			const parsed = typeof msg.params?.targetId === "string" ? parseTargetId(msg.params.targetId) : null;
 			if (msg.method !== "OMP.armDownloads" || !parsed || !this.#desktop.owns(conn, parsed.key))
@@ -1384,6 +1391,16 @@ export class RelayBridge {
 		// scient(SA-DESKTOP-TABS): end
 		const sessionId = msg.sessionId;
 		if (!sessionId) {
+			// scient(SA-DESKTOP-TABS): begin - Do not mix in-flight target acquisition with a Desktop loan.
+			if (msg.method === "Target.attachToTarget" || msg.method === "Target.createTarget") {
+				conn.pendingTargets++;
+				try {
+					return await this.#handleBrowserCommand(conn, msg);
+				} finally {
+					conn.pendingTargets--;
+				}
+			}
+			// scient(SA-DESKTOP-TABS): end
 			await this.#handleBrowserCommand(conn, msg);
 			return;
 		}

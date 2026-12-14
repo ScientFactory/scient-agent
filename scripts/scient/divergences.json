@@ -695,11 +695,12 @@
 		},
 		"SA-DESKTOP-TABS": {
 			"status": "active",
-			"contract": "A named, locally shared Chrome profile can lend a running web tab to one dedicated local relay connection. Losing the owner, user takeover or revocation releases control without closing the tab. No sharing by default.",
+			"contract": "A named, locally shared Chrome profile can lend an existing web tab or open a new one for one dedicated local relay connection. Only the creator may explicitly close its own tab while it holds the loan. Losing the owner, user takeover or revocation leaves the tab open. No sharing by default.",
 			"owned": [
 				"packages/browser-relay/extension/scient/desktop.html",
 				"packages/browser-relay/extension/scient/desktop.ts",
 				"packages/browser-relay/extension/scient/options.ts",
+				"packages/browser-relay/test/scient/desktop.test.ts",
 				"packages/coding-agent/src/scient/desktop-tabs.ts",
 				"packages/coding-agent/test/scient/desktop-tabs.test.ts"
 			],
@@ -719,6 +720,7 @@
 			},
 			"verification": [
 				"bun test packages/coding-agent/test/scient/desktop-tabs.test.ts",
+				"bun --cwd=packages/browser-relay test test/scient/desktop.test.ts test/attachments.test.ts",
 				"bun --cwd=packages/browser-relay run build"
 			]
 		},
