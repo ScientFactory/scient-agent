@@ -120,6 +120,7 @@ jobs:
               group natives bun --cwd=packages/natives test --parallel --only-failures --preload "$GITHUB_WORKSPACE/scripts/scient/macos-spelling-ready.ts"
               group agent bun --cwd=packages/agent test --only-failures test/scient
               group ai bun --cwd=packages/ai test --only-failures test/scient
+              group browser-relay bun --cwd=packages/browser-relay test --only-failures test/scient
               group coding-agent bun --cwd=packages/coding-agent test --only-failures test/scient
               exit "$failed"
 
