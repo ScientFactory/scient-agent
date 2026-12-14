@@ -78,6 +78,16 @@ changing commands or events. Preserve optional fields for older hosts.
   The profile stays private to this feature until the user shares it in extension
   options. This grant covers local relay clients. It does not authenticate a
   particular executable or change standalone Agent access.
+  `Scient.profiles` keeps a per-run `id` for options and adds the stable
+  `Scient.list` ID as `profileId` only for shared profiles. A shared profile
+  with `canCreate: true` supports `Scient.create({profileId, grant, url, active})`
+  even if its tab list is empty. The extension opens a blank tab in a normal,
+  non-private window, attaches the debugger and starts HTTP(S) navigation
+  once the relay reserves the target. The dedicated connection receives
+  `{targetId, url, title, userAgent}` and holds the same exclusive loan as
+  `Scient.borrow`. Only that creator can close the tab with
+  `Scient.release({close: true})` while it still holds the loan. Ordinary
+  release, disconnect, user takeover and revocation leave the tab open.
 
 - `SA-MAC-GRANT` picks up newly granted macOS permissions. `SA-AX-QUIET` avoids
   Accessibility calls before trust. `SA-RELAY-BLANK-FRAME` handles a browser relay

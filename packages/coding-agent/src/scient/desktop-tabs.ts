@@ -1,4 +1,9 @@
-import type { ExtToRelayMessage, RelayRpcRequest } from "../tools/browser/relay/protocol";
+import {
+	desktopWebUrl,
+	type ExtToRelayMessage,
+	type RelayRpcRequest,
+	type TabSnapshot,
+} from "../tools/browser/relay/protocol";
 
 type Request = Extract<RelayRpcRequest, { op: "desktop" }>;
 interface Client {
@@ -9,13 +14,14 @@ interface Profile {
 	instanceId: string;
 	code: string;
 	socket: unknown;
-	info: { desktopSession?: string; userAgent: string } | null;
+	info: { desktopSession?: string; desktopCreate?: boolean; userAgent: string } | null;
 }
 interface Loan<P> {
 	client: Client;
 	profile: P;
-	tabId: number;
-	key: string;
+	tabId?: number;
+	key?: string;
+	created: boolean;
 	token: string;
 	ready: boolean;
 }
@@ -31,17 +37,19 @@ const profileId = (identity: string) => "chrome-" + Bun.SHA256.hash(identity, "h
 /** A socket holds at most one loan. The worker arbitrates with other native links for that tab. */
 export class DesktopTabs<P extends Profile> {
 	readonly #loans = new Map<number, Loan<P>>();
+	readonly #releasing = new Set<string>();
 	constructor(
 		private readonly profiles: () => Iterable<P>,
 		private readonly rpc: (request: Request, profile: P) => Promise<unknown>,
 		private readonly claimed: (key: string) => boolean,
 		private readonly onReleaseError: (key: string) => void = () => {},
+		private readonly register: (tab: TabSnapshot, profile: P) => void = () => {},
 	) {}
 	active(client: Client) {
 		return this.#loans.has(client.id);
 	}
 	busy(key: string) {
-		return [...this.#loans.values()].some(loan => loan.key === key);
+		return this.#releasing.has(key) || [...this.#loans.values()].some(loan => loan.key === key);
 	}
 	owns(client: Client, key: string) {
 		return this.#loans.get(client.id)?.key === key;
@@ -59,16 +67,33 @@ export class DesktopTabs<P extends Profile> {
 			loan.client.socket.close();
 		}
 	}
-	#release(loan: Loan<P>) {
-		return this.rpc({ op: "desktop", action: "release", token: loan.token, tabId: loan.tabId }, loan.profile).catch(
-			() => this.onReleaseError(loan.key),
-		);
+	async #release(loan: Loan<P>, close = false, abort = false) {
+		const { token, tabId, key, created } = loan;
+		if (key) this.#releasing.add(key);
+		try {
+			await this.rpc(
+				{
+					op: "desktop",
+					action: "release",
+					token,
+					tabId,
+					...(created && close ? { close: true } : {}),
+					...(created && abort ? { abort: true } : {}),
+				},
+				loan.profile,
+			);
+		} catch (error) {
+			this.onReleaseError(key ?? "pending");
+			if (created && close) throw error;
+		} finally {
+			if (key) this.#releasing.delete(key);
+		}
 	}
 	disconnect(client: Client) {
 		const loan = this.#loans.get(client.id);
 		if (!loan) return;
 		this.#loans.delete(client.id);
-		if (loan.ready) void this.#release(loan);
+		if (loan.ready || loan.created) void this.#release(loan);
 	}
 	async command(client: Client, method: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
 		const profiles = [...this.profiles()].filter(p => p.socket && p.info?.desktopSession);
@@ -92,7 +117,7 @@ export class DesktopTabs<P extends Profile> {
 						() => null,
 					)) as { name: string | null } | null;
 					if (!result || !profile.socket || profile.info?.desktopSession !== session) return [];
-					return [{ id, name: result.name }];
+					return [{ id, name: result.name, ...(result.name?.trim() ? { profileId: profileId(identity) } : {}) }];
 				}),
 			);
 			return { profiles: rows.flat() };
@@ -117,6 +142,7 @@ export class DesktopTabs<P extends Profile> {
 							id: profileId(profile.instanceId),
 							name: result.name,
 							grant: result.grant,
+							...(profile.info?.desktopCreate === true ? { canCreate: true } : {}),
 							tabs: result.tabs.map(({ id, ...tab }) => ({
 								...tab,
 								targetId: "PAGE" + profile.code + "." + id,
@@ -127,45 +153,74 @@ export class DesktopTabs<P extends Profile> {
 			);
 			return { profiles: listed.flat() };
 		}
-		if (method === "Scient.borrow") {
-			if (this.#loans.has(client.id)) throw new Error("This connection already has a tab.");
+		if (method === "Scient.borrow" || method === "Scient.create") {
+			if (this.active(client)) throw new Error("This connection already has a tab.");
 			const profile = profiles.find(p => profileId(p.instanceId) === params.profileId);
 			const session = profile?.info?.desktopSession;
-			const target = typeof params.targetId === "string" ? /^PAGE([\w-]+)\.(\d+)$/.exec(params.targetId) : null;
-			if (typeof params.grant !== "string" || !target || !profile || !session || target[1] !== profile.code)
-				throw new Error("Chrome target changed. List shared tabs again.");
-			const tabId = Number(target[2]);
-			const key = profile.code + ":" + tabId;
-			if (this.claimed(key) || this.busy(key)) throw new Error("Another agent is using this tab.");
-			const loan = { client, profile, tabId, key, token: crypto.randomUUID(), ready: false };
+			const grant = params.grant;
+			if (typeof grant !== "string" || !grant || !profile || !session)
+				throw new Error("Chrome profile changed. List shared tabs again.");
+			const token = crypto.randomUUID();
+			const auth = { token, identity: profile.instanceId, session, grant };
+			const loan: Loan<P> = { client, profile, token, ready: false, created: method === "Scient.create" };
+			let request: Request;
+			if (loan.created) {
+				if (!profile.info?.desktopCreate) throw new Error("This Chrome extension cannot create shared tabs.");
+				if (typeof params.active !== "boolean") throw new Error("Expected active to be a boolean.");
+				request = {
+					op: "desktop",
+					action: "create",
+					...auth,
+					url: desktopWebUrl(params.url),
+					active: params.active,
+				};
+			} else {
+				const target = typeof params.targetId === "string" ? /^PAGE([\w-]+)\.(\d+)$/.exec(params.targetId) : null;
+				if (!target || target[1] !== profile.code)
+					throw new Error("Chrome target changed. List shared tabs again.");
+				loan.tabId = Number(target[2]);
+				loan.key = profile.code + ":" + loan.tabId;
+				if (this.claimed(loan.key) || this.busy(loan.key)) throw new Error("Another agent is using this tab.");
+				request = { op: "desktop", action: "borrow", ...auth, tabId: loan.tabId };
+			}
 			this.#loans.set(client.id, loan);
+			const current = () => this.#loans.get(client.id) === loan && profile.info?.desktopSession === session;
 			try {
-				const tab = (await this.rpc(
-					{
-						op: "desktop",
-						action: "borrow",
-						tabId,
-						token: loan.token,
-						identity: profile.instanceId,
-						grant: params.grant,
-						session,
-					},
-					profile,
-				)) as { title: string; url: string };
-				if (this.#loans.get(client.id) !== loan || this.claimed(key)) throw new Error("Chrome control changed.");
+				let result = await this.rpc(request, profile);
+				if (loan.created) {
+					const { tab } = result as { tab: TabSnapshot };
+					if (!current() || !Number.isSafeInteger(tab?.tabId) || tab.tabId < 0)
+						throw new Error("Chrome control changed.");
+					const key = profile.code + ":" + tab.tabId;
+					if (this.busy(key)) throw new Error("Another agent is using this tab.");
+					loan.tabId = tab.tabId;
+					loan.key = key;
+					// Reserve before publishing the target to the bridge or starting navigation.
+					this.register(tab, profile);
+					if (this.claimed(key)) throw new Error("Another agent is using this tab.");
+					result = await this.rpc({ op: "desktop", action: "navigate", token, tabId: tab.tabId }, profile);
+				}
+				if (!current() || !loan.key || this.claimed(loan.key)) throw new Error("Chrome control changed.");
+				const tab = result as { title: string; url: string };
 				loan.ready = true;
-				return { title: tab.title, url: tab.url, userAgent: profile.info?.userAgent };
+				return {
+					...(loan.created ? { targetId: "PAGE" + profile.code + "." + loan.tabId } : {}),
+					title: tab.title,
+					url: tab.url,
+					userAgent: profile.info?.userAgent,
+				};
 			} catch (error) {
-				if (this.#loans.get(client.id) === loan) this.#loans.delete(client.id);
-				await this.#release(loan);
+				const owned = this.#loans.get(client.id) === loan;
+				if (owned) this.#loans.delete(client.id);
+				if (owned || !loan.created) await this.#release(loan, false, owned);
 				throw error;
 			}
 		}
 		const loan = this.#loans.get(client.id);
-		if (!loan?.ready) throw new Error("No borrowed Chrome tab.");
+		if (!loan?.ready || loan.tabId === undefined) throw new Error("No borrowed Chrome tab.");
 		if (method === "Scient.release") {
 			this.#loans.delete(client.id);
-			await this.#release(loan);
+			await this.#release(loan, params.close === true);
 			return {};
 		}
 		if (method !== "Scient.send" || typeof params.method !== "string") throw new Error("Unknown Desktop command.");

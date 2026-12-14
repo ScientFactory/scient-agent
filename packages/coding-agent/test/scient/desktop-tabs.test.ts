@@ -104,7 +104,7 @@ it("disconnect releases only the caller's tab and never requests a close", async
 	expect(calls).toEqual(["list", "borrow", "release"]);
 });
 
-function bridgeFixture() {
+function bridgeFixture(canCreate = false) {
 	const bridge = new RelayBridge();
 	const profileId = "chrome-" + Bun.SHA256.hash("p", "hex").slice(0, 32);
 	const targetId =
@@ -112,11 +112,36 @@ function bridgeFixture() {
 	const params = { profileId, targetId, grant: "g" };
 	let fail = false;
 	const ops: string[] = [];
+	const requests: Record<string, unknown>[] = [];
+	const create = { profileId, grant: "g", active: false, url: "https://journal.example/" };
+	const createdId = targetId.replace(/\.42$/, ".43");
 	const ext = {
 		send(raw: string) {
 			const rpc = JSON.parse(raw);
 			if (rpc.t !== "rpc") return;
 			ops.push(rpc.op);
+			requests.push(rpc);
+			const result =
+				rpc.action === "profile"
+					? { name: "Lab" }
+					: rpc.action === "list"
+						? { name: "Lab", identity: "p", session: "s", grant: "g", tabs: [] }
+						: rpc.action === "create"
+							? {
+									tab: {
+										tabId: 43,
+										windowId: 1,
+										url: "about:blank",
+										active: false,
+										pinned: false,
+										groupId: -1,
+										discarded: false,
+										title: "",
+									},
+								}
+							: rpc.action === "navigate"
+								? { url: create.url, title: "" }
+								: { url: "https://example.org", title: "Lab" };
 			const ok = !fail;
 			queueMicrotask(() =>
 				bridge.extMessage(
@@ -125,7 +150,7 @@ function bridgeFixture() {
 						t: "rpcResult",
 						id: rpc.id,
 						ok,
-						result: { url: "https://example.org", title: "Lab" },
+						result,
 						error: DESKTOP_BUSY,
 					}),
 				),
@@ -142,6 +167,7 @@ function bridgeFixture() {
 				instanceId: "p",
 				browserSession: "s",
 				desktopSharing: true,
+				...(canCreate ? { desktopCreate: true } : {}),
 				userAgent: "test",
 				browserVersion: "Chrome/151",
 				discardedTabsProtocol: 1,
@@ -179,6 +205,7 @@ function bridgeFixture() {
 		let seq = 0;
 		return {
 			closed: () => closed,
+			disconnect: () => bridge.cdpClosed(id),
 			messages,
 			async call(method: string, params: Record<string, unknown> = {}) {
 				const number = ++seq;
@@ -192,6 +219,9 @@ function bridgeFixture() {
 	}
 	return {
 		connect,
+		create,
+		createdId,
+		requests,
 		params,
 		ops,
 		fail(value: boolean) {
@@ -237,4 +267,99 @@ it("an extension busy reply never becomes a permanent refusal or a close on reco
 	expect((await agent.call("Target.attachToTarget", params)).error).toBeUndefined();
 	reconnect();
 	expect(ops.filter(op => op === "removeTab")).toHaveLength(1);
+});
+
+it("advertises creation without open tabs only for capable extensions and keeps options session scoped", async () => {
+	for (const supported of [false, true]) {
+		const { connect, create, requests } = bridgeFixture(supported);
+		const client = connect();
+		expect((await client.call("Scient.list")).result).toEqual({
+			profiles: [
+				{ id: create.profileId, grant: "g", name: "Lab", tabs: [], ...(supported ? { canCreate: true } : {}) },
+			],
+		});
+		const result = (await client.call("Scient.profiles")).result as {
+			profiles: [{ id: string; profileId: string; name: string }];
+		};
+		const id = result.profiles[0].id;
+		expect(id).not.toBe(create.profileId);
+		expect(result.profiles).toEqual([{ id, profileId: create.profileId, name: "Lab" }]);
+		expect((await client.call("Scient.options", { id: create.profileId })).error).toBeDefined();
+		if (!supported) {
+			expect((await client.call("Scient.create", create)).error).toBeDefined();
+			expect(requests.map(req => req.action)).toEqual(["list", "profile"]);
+		}
+	}
+});
+
+it("reserves a fresh target before navigation, even with auto-attach, and only its creator can request close", async () => {
+	const { connect, create, createdId, requests, params } = bridgeFixture(true);
+	const agent = connect();
+	await agent.call("Target.setAutoAttach", { autoAttach: true, flatten: true });
+	expect((await agent.call("Scient.create", create)).error).toBeDefined();
+	const creator = connect();
+	const creating = creator.call("Scient.create", create);
+	const concurrent = creator.call("Scient.create", create);
+	expect((await creating).result).toEqual({ targetId: createdId, url: create.url, title: "", userAgent: "test" });
+	expect((await concurrent).error).toBeDefined();
+	expect(connect(createdId).closed()).toBe(true);
+	expect((await agent.call("Target.closeTarget", { targetId: createdId })).error).toBeDefined();
+	expect((await connect().call("Scient.borrow", { ...params, targetId: createdId })).error).toBeDefined();
+	expect((await creator.call("Scient.send", { method: "Page.enable" })).error).toBeUndefined();
+	expect((await creator.call("Scient.release", { close: true })).result).toEqual({});
+	const calls = requests.filter(req => req.op === "desktop");
+	expect(calls.map(req => req.action)).toEqual(["create", "navigate", "send", "release"]);
+	expect(calls[0]).toMatchObject({ identity: "p", session: "s", grant: "g", active: false, url: create.url });
+	expect(calls.slice(1).every(req => req.token === calls[0]!.token && req.tabId === 43)).toBe(true);
+	expect(calls.at(-1)?.close).toBe(true);
+	expect(requests.filter(req => req.op !== "desktop" && req.tabId === 43)).toEqual([]);
+});
+
+it("never forwards close for an existing tab, an implicit release or a disconnected creator", async () => {
+	for (const mode of ["existing", "implicit", "disconnect", "pending"]) {
+		const { connect, requests, create, params } = bridgeFixture(true);
+		const client = connect();
+		if (mode === "pending") {
+			const pending = client.call("Scient.create", create);
+			client.disconnect();
+			await pending;
+			expect(requests.map(req => req.action)).toEqual(["create", "release"]);
+		} else {
+			const response =
+				mode === "existing"
+					? await client.call("Scient.borrow", params)
+					: await client.call("Scient.create", create);
+			expect(response.error).toBeUndefined();
+			if (mode === "disconnect") client.disconnect();
+			else await client.call("Scient.release", { close: mode === "existing" });
+		}
+		expect(requests.at(-1)?.action).toBe("release");
+		expect(requests.at(-1)?.close).toBeUndefined();
+		expect(requests.at(-1)?.abort).toBeUndefined();
+	}
+});
+
+it("rejects an invalid create before contacting any extension", async () => {
+	const { connect, create, requests } = bridgeFixture(true);
+	for (const invalid of [
+		{ profileId: "other" },
+		{ grant: "" },
+		{ url: "file:///tmp" },
+		{ url: "https://" },
+		{ active: 1 },
+		{ active: undefined },
+	]) {
+		expect((await connect().call("Scient.create", { ...create, ...invalid })).error).toBeDefined();
+	}
+	expect(requests).toEqual([]);
+});
+
+it("refuses a pipelined creation while the same connection is acquiring a normal debugger session", async () => {
+	const { connect, create, params, requests } = bridgeFixture(true);
+	const client = connect();
+	const attach = client.call("Target.attachToTarget", params);
+	const loan = client.call("Scient.create", create);
+	expect((await attach).error).toBeUndefined();
+	expect((await loan).error).toBeDefined();
+	expect(requests.map(req => req.op)).toEqual(["attach"]);
 });

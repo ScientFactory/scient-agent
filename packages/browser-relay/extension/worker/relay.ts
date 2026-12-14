@@ -25,7 +25,7 @@ import {
 } from "../../../coding-agent/src/tools/browser/relay/protocol";
 import { ownedDebuggerTabs } from "../debugger-ownership";
 // scient(SA-DESKTOP-TABS): begin - Retire disconnected loans.
-import { borrowed, endLoans } from "../scient/desktop";
+import { borrowed, deferBlank, endLoans } from "../scient/desktop";
 // scient(SA-DESKTOP-TABS): end
 import { adoptOrphans, releaseLink } from "./attachments";
 import {
@@ -176,6 +176,7 @@ async function buildHello(origin: Link): Promise<ExtToRelayMessage> {
 		t: "hello",
 		// scient(SA-DESKTOP-TABS): begin - Signal support to the local native host.
 		desktopSharing: origin === link,
+		desktopCreate: origin === link,
 		// scient(SA-DESKTOP-TABS): end
 		instanceId: await ensureInstanceId(),
 		browserSession: await ensureBrowserSession(),
@@ -252,6 +253,10 @@ const chatLinks = new Set<(message: ExtToRelayMessage) => void>();
 
 /** Forward browser lifecycle events to each bridge tracking this Chrome profile. */
 export function broadcastRelayEvent(message: ExtToRelayMessage): void {
+	// scient(SA-DESKTOP-TABS): begin - Reserve a fresh blank before other links can attach.
+	if ((message.t === "tabCreated" || message.t === "tabUpdated") &&
+		deferBlank(message.tab.tabId, message.tab.url, () => broadcastRelayEvent(message))) return;
+	// scient(SA-DESKTOP-TABS): end
 	post(message);
 	// scient(SA-DESKTOP-TABS): begin - Only the local terminal relay accepts Desktop loans.
 	if (message.t === "cdpEvent" && borrowed(message.tabId)) return;
