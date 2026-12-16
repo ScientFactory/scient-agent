@@ -30,13 +30,15 @@ import { acquireFileLock, type FileLockHandle, isBunTestRuntime, logger } from "
 // scient(SA-CREDENTIAL-VAULT): end
 
 // scient(SA-CREDENTIAL-VAULT): begin - Derive the vault entry from the credential database.
-import { credentialVaultEntry, credentialVaultLockPath } from "../scient/credential-vault-scope";
+import { CREDENTIAL_HKDF_INFO, credentialVaultEntry, credentialVaultLockPath } from "../scient/credential-vault-scope";
 // scient(SA-CREDENTIAL-VAULT): end
 const KEY_BYTES = 32;
 const SALT_BYTES = 16;
 const NONCE_BYTES = 12;
 const TAG_BYTES = 16;
-const HKDF_INFO = Buffer.from("Scient Agent credential v1");
+// scient(SA-CREDENTIAL-VAULT): begin - Stored rows were sealed with these exact bytes; no generator may change them.
+const HKDF_INFO = Buffer.from(CREDENTIAL_HKDF_INFO);
+// scient(SA-CREDENTIAL-VAULT): end
 /** Tests and the CLIs they spawn (which inherit `NODE_ENV=test`) never reach the real vault. */
 const TEST_PROCESS = isBunTestRuntime() || Bun.env.NODE_ENV === "test" || Bun.env.BUN_ENV === "test";
 /** `CS_OPS_TEAMID`: the running process's signing Team ID; fails with `ENOENT` when the signature has none. */

@@ -4,7 +4,22 @@ import * as path from "node:path";
 import { TempDir } from "@oh-my-pi/pi-utils";
 import * as vault from "../../src/auth/credential-cipher";
 import { SqliteAuthCredentialStore } from "../../src/auth/sqlite-credential-store";
-import { credentialVaultEntry, credentialVaultLockPath } from "../../src/scient/credential-vault-scope";
+import {
+	CREDENTIAL_HKDF_INFO,
+	credentialVaultEntry,
+	credentialVaultLockPath,
+} from "../../src/scient/credential-vault-scope";
+
+test("opens a row sealed by earlier releases, whose key derivation never changes", () => {
+	// Sealed with the derivation every released Scient Agent used, under the master key 0x00..0x1f.
+	const sealed = {
+		data: "sN2aPOHWaOMyY5kTgPnEIH3UJfFC9NFmyQTWjWCsG0/SsQc1siC4aPRjpiPHmlizHZHtKqY=",
+		salt: "CnGRE31p40i23Eox6nqhBg==",
+	};
+	const cipher = new vault.CredentialCipher(Uint8Array.from({ length: 32 }, (_, index) => index));
+	expect(CREDENTIAL_HKDF_INFO).toBe("Scient Agent credential v1");
+	expect(cipher.open(sealed)).toBe(JSON.stringify({ type: "api_key", key: "sk-fixture" }));
+});
 
 test("keeps credential keys separate through simultaneous opens and a one-profile key change", async () => {
 	await using temp = await TempDir.create("scient-vault-");

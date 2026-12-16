@@ -34,6 +34,7 @@ before replaying a fix. The ledger also records retired and upstreamed work.
   still fails. `SA-AUTH` reports shared stores and sign-in status, keeps broker
   credentials under broker control and rechecks sign-ins for missing models.
   `SA-CREDENTIAL-VAULT` scopes each persistent database’s vault key by canonical path.
+  Its key derivation text is fixed in Scient’s code, out of the generators’ reach.
 - `SA-AUTH-BROKER-UNIX` lets a host supply `SCIENT_AGENT_DEV_CHATGPT_BROKER_URL`
   at launch. The client shares only ChatGPT through this default. Other providers
   stay local. Explicit broker configuration wins. Check `authBrokerTransports` first.
