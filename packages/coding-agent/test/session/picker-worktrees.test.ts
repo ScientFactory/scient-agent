@@ -33,7 +33,7 @@ describe.skipIf(process.platform === "win32")("resume picker across git worktree
 			GIT_AUTHOR_EMAIL: "test@example.com",
 			GIT_COMMITTER_NAME: "Test",
 			GIT_COMMITTER_EMAIL: "test@example.com",
-			OMP_WORKTREE_DIR: path.join(root, "wt-base"),
+			SCIENT_AGENT_WORKTREE_DIR: path.join(root, "wt-base"),
 		});
 		repo = path.join(root, "repo");
 		fs.mkdirSync(path.join(repo, "pkg"), { recursive: true });

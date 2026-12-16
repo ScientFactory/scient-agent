@@ -29,9 +29,12 @@ describe("describeAuthBrokerStartupError", () => {
 		// Both recovery routes: start it, or disable it.
 		expect(message).toContain("omp auth-broker serve");
 		expect(message).toContain("omp config reset auth.broker.url");
-		expect(message).toContain("OMP_AUTH_BROKER_URL");
+		expect(message).toContain("SCIENT_AGENT_AUTH_BROKER_URL");
 		// A missing-token message passes through unchanged; unrelated errors return null so the caller rethrows.
-		const err = new MissingApiKeyError(undefined, "OMP_AUTH_BROKER_URL is set but no bearer token is available.");
+		const err = new MissingApiKeyError(
+			undefined,
+			"SCIENT_AGENT_AUTH_BROKER_URL is set but no bearer token is available.",
+		);
 		expect(await describeAuthBrokerStartupError(err)).toBe(err.message);
 		expect(await describeAuthBrokerStartupError(new TypeError("nope"))).toBeNull();
 	});

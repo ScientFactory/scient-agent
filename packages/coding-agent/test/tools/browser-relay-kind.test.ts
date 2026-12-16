@@ -14,9 +14,9 @@ describe("resolveRelayKind", () => {
 		["enabled by settings", { settingEnabled: true }, {}, ""],
 		["trimmed URL", { settingEnabled: true, url: "http://127.0.0.1:9333///" }, {}, "http://127.0.0.1:9333"],
 		["blank URL", { settingEnabled: true, url: "   " }, {}, ""],
-		["disabled by env", { settingEnabled: true }, { PI_BROWSER_RELAY: "0" }, null],
-		["required by env", { settingEnabled: false }, { PI_BROWSER_RELAY: "only" }, ""],
-		["enabled by env", { settingEnabled: false }, { PI_BROWSER_RELAY: "1" }, ""],
+		["disabled by env", { settingEnabled: true }, { SCIENT_AGENT_BROWSER_RELAY: "0" }, null],
+		["required by env", { settingEnabled: false }, { SCIENT_AGENT_BROWSER_RELAY: "only" }, ""],
+		["enabled by env", { settingEnabled: false }, { SCIENT_AGENT_BROWSER_RELAY: "1" }, ""],
 	] as const)("resolves the relay when %s", async (_, options, env, endpoint) => {
 		const expected: RelayKind | null =
 			endpoint === null ? null : { kind: "relay", cdpUrl: endpoint || (await discoverRelayEndpoints())[0] || "" };
@@ -95,7 +95,7 @@ describe("Windows relay acquisition", () => {
 
 describe("browser prelude relay guidance", () => {
 	const ENV_KEYS = [
-		"PI_BROWSER_RELAY",
+		"SCIENT_AGENT_BROWSER_RELAY",
 		"PI_BROWSER_TERN",
 		"PI_BROWSER_CMUX",
 		"TERN_PANE_SOCKET",
@@ -122,8 +122,8 @@ describe("browser prelude relay guidance", () => {
 			[{ "browser.relay": true }, "0"],
 			[{ "browser.relay": false }, "1"],
 		] as const) {
-			if (env === undefined) delete process.env.PI_BROWSER_RELAY;
-			else process.env.PI_BROWSER_RELAY = env;
+			if (env === undefined) delete process.env.SCIENT_AGENT_BROWSER_RELAY;
+			else process.env.SCIENT_AGENT_BROWSER_RELAY = env;
 			const session = sessionWith(settings);
 			const onRelay = (await resolveBrowserKind({ action: "open" }, session)).kind === "relay";
 			const guidance = createBrowserPrelude(session).guidance;
@@ -184,7 +184,8 @@ describe("resolveBrowserKind in a subagent", () => {
 			"headless",
 		);
 		expect(
-			(await resolveBrowserKind({ action: "open" }, subagent({}), { ...pane, PI_BROWSER_RELAY: "1" })).kind,
+			(await resolveBrowserKind({ action: "open" }, subagent({}), { ...pane, SCIENT_AGENT_BROWSER_RELAY: "1" }))
+				.kind,
 		).toBe("headless");
 		expect(
 			(
@@ -223,24 +224,29 @@ describe("resolveBrowserKind in a subagent", () => {
 		expect((await resolveBrowserKind({ action: "open", app: "tern" }, session, pane)).kind).toBe("tern");
 		expect((await resolveBrowserKind({ action: "open", target: "docs" }, session, pane)).kind).toBe("tern");
 		expect(
-			(await resolveBrowserKind({ action: "open", app: "relay" }, session, { ...pane, PI_BROWSER_RELAY: "0" })).kind,
+			(
+				await resolveBrowserKind({ action: "open", app: "relay" }, session, {
+					...pane,
+					SCIENT_AGENT_BROWSER_RELAY: "0",
+				})
+			).kind,
 		).toBe("headless");
 	});
 
 	it("gets no relay guidance, since its open without app stays out of the user's Chrome", () => {
-		const saved = process.env.PI_BROWSER_RELAY;
-		delete process.env.PI_BROWSER_RELAY;
+		const saved = process.env.SCIENT_AGENT_BROWSER_RELAY;
+		delete process.env.SCIENT_AGENT_BROWSER_RELAY;
 		try {
 			const guidance = createBrowserPrelude(subagent({ "browser.relay": true })).guidance;
 			expect(guidance).toBe(createBrowserPrelude(subagent({ "browser.relay": false })).guidance);
 		} finally {
-			if (saved !== undefined) process.env.PI_BROWSER_RELAY = saved;
+			if (saved !== undefined) process.env.SCIENT_AGENT_BROWSER_RELAY = saved;
 		}
 	});
 });
 
-describe("relay-only sessions (PI_BROWSER_RELAY=only)", () => {
-	const only = { PI_BROWSER_RELAY: "only" };
+describe("relay-only sessions (SCIENT_AGENT_BROWSER_RELAY=only)", () => {
+	const only = { SCIENT_AGENT_BROWSER_RELAY: "only" };
 	const sessionAt = (taskDepth: number) => sessionWith({}, taskDepth);
 
 	it("sends every open to the relay, a subagent's included", async () => {
@@ -258,8 +264,8 @@ describe("relay-only sessions (PI_BROWSER_RELAY=only)", () => {
 	});
 
 	it("tells the model the user's Chrome is the only browser", () => {
-		const saved = process.env.PI_BROWSER_RELAY;
-		process.env.PI_BROWSER_RELAY = "only";
+		const saved = process.env.SCIENT_AGENT_BROWSER_RELAY;
+		process.env.SCIENT_AGENT_BROWSER_RELAY = "only";
 		try {
 			for (const depth of [0, 1]) {
 				const guidance = createBrowserPrelude(sessionAt(depth)).guidance;
@@ -268,8 +274,8 @@ describe("relay-only sessions (PI_BROWSER_RELAY=only)", () => {
 				expect(guidance).not.toContain('app: "auto"');
 			}
 		} finally {
-			if (saved === undefined) delete process.env.PI_BROWSER_RELAY;
-			else process.env.PI_BROWSER_RELAY = saved;
+			if (saved === undefined) delete process.env.SCIENT_AGENT_BROWSER_RELAY;
+			else process.env.SCIENT_AGENT_BROWSER_RELAY = saved;
 		}
 	});
 });

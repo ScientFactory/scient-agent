@@ -655,6 +655,7 @@ fn volatile(name: &[u8]) -> bool {
 	matches!(name, b"_" | b"PWD" | b"OLDPWD" | b"COLUMNS" | b"LINES")
 		|| name.starts_with(b"PI_")
 		|| name.starts_with(b"OMP_")
+		|| name.starts_with(b"SCIENT_AGENT_")
 }
 
 /// Whether `env` asks for start-up output a spare already spent (`-v`,

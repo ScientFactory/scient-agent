@@ -33,7 +33,7 @@ const LIST_HINT = `\nRun '${APP_NAME} config list' to see available keys`;
 /** Messages for layers that shadow the global config; `env` is handled separately. */
 const LAYER_OVERRIDES: Partial<Record<string, string>> = {
 	project: "Project settings override this value here; edit or remove it there for the saved value to apply.",
-	overlay: "A --config / PI_CONFIG_FILES overlay overrides this value for this process.",
+	overlay: "A --config / SCIENT_AGENT_CONFIG_FILES overlay overrides this value for this process.",
 	runtime: "A runtime override supplies the effective value for this process.",
 };
 

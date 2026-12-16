@@ -41,7 +41,7 @@ function imageDataIn(value: unknown, found: string[] = []): string[] {
 describe("lazy snapcompact frame resolution", () => {
 	let tempDir: string;
 	const originalAgentDir = getAgentDir();
-	const originalAgentEnv = process.env.PI_CODING_AGENT_DIR;
+	const originalAgentEnv = process.env.SCIENT_AGENT_DIR;
 
 	beforeEach(() => {
 		tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "omp-lazy-frames-"));
@@ -51,8 +51,8 @@ describe("lazy snapcompact frame resolution", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
 		setAgentDir(originalAgentDir);
-		if (originalAgentEnv === undefined) delete process.env.PI_CODING_AGENT_DIR;
-		else process.env.PI_CODING_AGENT_DIR = originalAgentEnv;
+		if (originalAgentEnv === undefined) delete process.env.SCIENT_AGENT_DIR;
+		else process.env.SCIENT_AGENT_DIR = originalAgentEnv;
 		fs.rmSync(tempDir, { recursive: true, force: true });
 	});
 

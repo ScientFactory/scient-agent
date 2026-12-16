@@ -133,7 +133,7 @@ panelSuite({
 						};
 					},
 				},
-				configPathLabel: scope => (scope === "user" ? "~/.omp/agent/mcp.json" : ".omp/mcp.json"),
+				configPathLabel: scope => (scope === "user" ? "~/.scient-agent/agent/mcp.json" : ".scient-agent/mcp.json"),
 			},
 		);
 		const run = (act: (d: Driver) => void) => async (d: Driver) => {

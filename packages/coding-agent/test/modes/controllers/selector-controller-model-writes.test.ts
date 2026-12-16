@@ -124,7 +124,7 @@ describe("SelectorController model selector writes", () => {
 
 	/** The global settings instance (the hub's status text reads it) over a project config of `project`. */
 	async function projectSettings(project?: Record<string, unknown>, configFiles?: string[]): Promise<Settings> {
-		if (project) await Bun.write(tempDir.join(".omp", "config.yml"), YAML.stringify(project));
+		if (project) await Bun.write(tempDir.join(".scient-agent", "config.yml"), YAML.stringify(project));
 		return Settings.init({ agentDir: tempDir.join("agent"), cwd: tempDir.path(), configFiles });
 	}
 

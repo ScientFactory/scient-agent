@@ -46,7 +46,7 @@ describe("MCP scope filtering precedes connection-equivalence deduplication", ()
 			"user",
 		],
 	] as const)("%s", async (_name, enableProjectConfig, project, user, winner, level) => {
-		await writeMcpJson(path.join(dirs.project, ".omp"), project);
+		await writeMcpJson(path.join(dirs.project, ".scient-agent"), project);
 		await writeMcpJson(dirs.agent, user);
 		const result = await loadAllMCPConfigs(dirs.project, { enableProjectConfig, filterExa: false });
 		expect(Object.keys(result.configs)).toEqual([winner]);
@@ -56,7 +56,7 @@ describe("MCP scope filtering precedes connection-equivalence deduplication", ()
 	test.each(["{ not valid json", "null", "42", '"mcp"', "[]"])(
 		"ignores a malformed user config: %s",
 		async content => {
-			await writeMcpJson(path.join(dirs.project, ".omp"), { project: enabled });
+			await writeMcpJson(path.join(dirs.project, ".scient-agent"), { project: enabled });
 			await fs.mkdir(dirs.agent, { recursive: true });
 			await Bun.write(path.join(dirs.agent, "mcp.json"), content);
 			const result = await loadAllMCPConfigs(dirs.project, { enableProjectConfig: true, filterExa: false });

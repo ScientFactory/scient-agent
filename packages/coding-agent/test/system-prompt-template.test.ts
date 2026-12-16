@@ -35,11 +35,11 @@ async function withDiscoveryHome<T>(fn: (paths: DiscoveryPaths) => Promise<T>): 
 	const previous = {
 		HOME: process.env.HOME,
 		USERPROFILE: process.env.USERPROFILE,
-		PI: process.env.PI_CODING_AGENT_DIR,
+		PI: process.env.SCIENT_AGENT_DIR,
 	};
 	process.env.HOME = home;
 	process.env.USERPROFILE = home;
-	restoreEnvValue("PI_CODING_AGENT_DIR", undefined);
+	restoreEnvValue("SCIENT_AGENT_DIR", undefined);
 	__resetDirsFromEnvForTests();
 	try {
 		const cwd = tempDir.join("project");
@@ -48,7 +48,7 @@ async function withDiscoveryHome<T>(fn: (paths: DiscoveryPaths) => Promise<T>): 
 		homedirSpy.mockRestore();
 		restoreEnvValue("HOME", previous.HOME);
 		restoreEnvValue("USERPROFILE", previous.USERPROFILE);
-		restoreEnvValue("PI_CODING_AGENT_DIR", previous.PI);
+		restoreEnvValue("SCIENT_AGENT_DIR", previous.PI);
 		__resetDirsFromEnvForTests();
 	}
 }

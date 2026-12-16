@@ -61,7 +61,7 @@ import { FakeWebSocket, installInMemoryRelay, uninstallInMemoryRelay } from "./h
 const restoreTheme = currentTheme();
 afterAll(() => setCurrentTheme(restoreTheme));
 
-const ENV_KEYS = ["PI_CODING_AGENT_DIR", "PI_PROFILE", "OMP_PROFILE"] as const;
+const ENV_KEYS = ["SCIENT_AGENT_DIR", "SCIENT_AGENT_PROFILE_FALLBACK", "SCIENT_AGENT_PROFILE"] as const;
 const originalEnv = ENV_KEYS.map(key => [key, process.env[key]] as const);
 const WEB_URL = "https://collab.example";
 const CWD = "/tmp/collab-controller-test";

@@ -77,7 +77,9 @@ await Bun.sleep(300_000);
 		}
 		expect(leftoverPid).toBeGreaterThan(0);
 		if (process.platform === "linux") {
-			expect(fs.readFileSync(`/proc/${leftoverPid}/environ`, "utf8")).toContain(`OMP_BASH_SESSION=${sessionId}`);
+			expect(fs.readFileSync(`/proc/${leftoverPid}/environ`, "utf8")).toContain(
+				`SCIENT_AGENT_BASH_SESSION=${sessionId}`,
+			);
 		}
 		/** Resume interactively with the same session id and no registered services. */
 		const disposeSession = async () => {

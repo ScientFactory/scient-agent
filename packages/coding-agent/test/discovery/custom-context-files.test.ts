@@ -35,7 +35,7 @@ describe("contextFiles.extra", () => {
 		process.env.HOME = home.path();
 		process.env.USERPROFILE = home.path();
 		vi.spyOn(os, "homedir").mockReturnValue(home.path());
-		agentDir = home.join(".omp", "agent");
+		agentDir = home.join(".scient-agent", "agent");
 		setAgentDir(agentDir);
 	});
 

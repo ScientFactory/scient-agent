@@ -2,7 +2,7 @@
  * Claude Code Marketplace Plugin Provider
  *
  * Loads Claude Code-format plugins (`.claude-plugin/` layout) installed through OMP's
- * marketplace registries (`~/.omp/plugins/installed_plugins.json`, the project registry)
+ * marketplace registries (`~/.scient-agent/plugins/installed_plugins.json`, the project registry)
  * or passed via `--plugin-dir`.
  * Priority: 70 (below claude.ts at 80, so project overrides in .claude/ take precedence)
  */
