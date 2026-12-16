@@ -59,6 +59,19 @@ an immutable annotated `omp-sync/v<version>` tag. End the message with
 The import copies a tree. The new upstream commit is an ancestor of the replay,
 but the import alone does not add it to `main`’s ancestry.
 
+## Known traps
+
+- When `rust-toolchain.toml` moves, install the new nightly with its `rustfmt` component
+  and put its `bin` first on `PATH` before running the generators. Another `rustfmt`
+  changes generated Rust files, and the local check regenerates with it too.
+- After rebuilding the replay's final commits (autosquash, dropping commits, regenerating),
+  verify the result: keep a backup branch and compare its tree with the new one.
+- A session test that expects a warm prompt cache needs a mock reply that names the model
+  and reports positive cache usage. Otherwise the cache counts as cold and the head folds.
+  Since 19.7.0 a test forces a fold with `forceHeadFold()`; `forcePromptRefresh` is gone.
+- Desktop's live suites can fail locally for the previous release too. Run them against
+  that release before blaming the candidate.
+
 ## Assistant guidance
 
 The [wording generator](../scripts/scient/rename-wording.ts) replays Scient’s
