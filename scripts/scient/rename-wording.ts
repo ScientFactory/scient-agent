@@ -479,9 +479,7 @@ export function researchWording(read: (file: string) => string | undefined): Map
 	for (const { file, from, to } of RESEARCH_WORDING) {
 		const source = read(file);
 		if (source === undefined) throw new Error(`${file} (no such file): ${from}`);
-		// Also accept the opener generated before the general-purpose role.
-		let text = rewriteProse(file, source);
-		if (from === OPENER[0]) text = text.replaceAll("You are Scient's trusted research and coding assistant.", from);
+		const text = rewriteProse(file, source);
 		const count = text.split(from).length - 1 + text.split(to).length - 1;
 		if (count !== 1) {
 			throw new Error(
