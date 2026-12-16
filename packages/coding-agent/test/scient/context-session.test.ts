@@ -126,13 +126,19 @@ it("keeps external tool names out of the initial SDK prompt and eval description
 		expect(JSON.stringify(late)).not.toContain("per-tool summary");
 		const all = session.getEnabledToolNames();
 		const mounts = session.getMountedToolCommandNames();
-		await session.setActiveToolPresentation(all.filter(name => name !== "read"), mounts);
+		await session.setActiveToolPresentation(
+			all.filter(name => name !== "read"),
+			mounts,
+		);
 		await session.forceHeadFold();
 		const noReader = session.systemPrompt.join("\n");
 		expect(noReader).not.toContain("help://services/service");
 		expect(noReader).toContain(lastCommand);
 		expect(noReader).toContain("MCP Tool Commands");
-		await session.setActiveToolPresentation(all.filter(name => name !== "bash"), mounts);
+		await session.setActiveToolPresentation(
+			all.filter(name => name !== "bash"),
+			mounts,
+		);
 		await session.forceHeadFold();
 		expect(session.getActiveToolNames()).toContain(lastCommand);
 		expect(session.getMountedToolCommandNames()).not.toContain(lastCommand);

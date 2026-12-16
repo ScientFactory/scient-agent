@@ -12,7 +12,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PLATFORM_ORG = "org-bHuLtG1fGmYk5YaOihAAXFBw";
 
 const context = (): Context => ({
-	systemPrompt: ["OMP prompt"],
+	systemPrompt: ["Scient Agent prompt"],
 	messages: [{ role: "user", content: "hello", timestamp: 1 }],
 	tools: [{ name: "Read", description: "Read a file", parameters: type({ path: "string" }) }],
 });

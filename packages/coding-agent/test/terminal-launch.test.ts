@@ -240,7 +240,7 @@ describe("terminal launch dispatcher", () => {
 	it("creates a tmux window in the current session without using TMUX_PANE as a target", async () => {
 		const { calls, launch } = harness(TMUX, ["@6\n"]);
 		const result = await launch({ ...tmux, placement: "window", command: ["scient-agent", "--resume"] });
-		expect(calls[0]!.argv).toEqual(words("tmux new-window -c /repo -P -F #{window_id} -- omp --resume"));
+		expect(calls[0]!.argv).toEqual(words("tmux new-window -c /repo -P -F #{window_id} -- scient-agent --resume"));
 		expect(result).toEqual({ multiplexer: "tmux", placement: "window", id: "@6" });
 	});
 

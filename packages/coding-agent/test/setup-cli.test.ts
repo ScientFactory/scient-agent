@@ -62,7 +62,7 @@ function hideActivePythonEnv(): () => void {
 
 const posixIt = it.skipIf(process.platform === "win32");
 
-describe("omp setup", () => {
+describe("scient-agent setup", () => {
 	let projectDir: TempDir;
 	let cwd: string;
 

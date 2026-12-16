@@ -402,7 +402,7 @@ describe("GitLab Duo Workflow provider protocol", () => {
 		).toBe("wss://duo-workflow-svc.runway.gitlab.net/");
 	});
 
-	it("advertises OMP tools under their bare names with the official GitLab MCP schema", () => {
+	it("advertises Scient Agent tools under their bare names with the official GitLab MCP schema", () => {
 		const mcpTools = buildGitLabDuoWorkflowMcpTools([...nativeTools, editTool]);
 		// The server matches tool calls under the exact wire name, so it must equal OMP's bare name.
 		expect(mcpTools.map(tool => tool.name)).toEqual(["read", "write", "grep", "glob", "bash", "lsp", "todo", "edit"]);
@@ -435,9 +435,9 @@ describe("GitLab Duo Workflow provider protocol", () => {
 		expect(payload.preapproved_tools).toEqual(payload.mcpTools.map(tool => tool.name));
 	});
 
-	it("always emits an inline flowConfig carrying the OMP system prompt with reasoning events", () => {
+	it("always emits an inline flowConfig carrying the Scient Agent system prompt with reasoning events", () => {
 		const payload = buildGitLabDuoWorkflowStartRequest("workflow-1", model, {
-			systemPrompt: ["OMP authoritative operating rules. Bridge the local tools."],
+			systemPrompt: ["Scient Agent authoritative operating rules. Bridge the local tools."],
 			messages: context.messages,
 		});
 		expect(payload.flowConfigSchemaVersion).toBe("v1");
@@ -451,7 +451,7 @@ describe("GitLab Duo Workflow provider protocol", () => {
 		expect(agentComponent?.ui_log_events).toContain("on_agent_reasoning");
 		const prompt = flow?.prompts.find(entry => entry.prompt_id === agentComponent?.prompt_id);
 		expect(prompt?.unit_primitives).toEqual(["duo_agent_platform"]);
-		expect(prompt?.prompt_template.system).toContain("OMP authoritative operating rules.");
+		expect(prompt?.prompt_template.system).toContain("Scient Agent authoritative operating rules.");
 		expect(prompt?.prompt_template.user).toBe("{{goal}}");
 		// A single-turn goal has no ChatML markers, so the history note is not appended.
 		expect(prompt?.prompt_template.system).not.toContain("written as a plain-text log");
@@ -499,7 +499,7 @@ describe("GitLab Duo Workflow provider protocol", () => {
 		const patToken = `${"glpat"}-abcdefgh12345678ijkl`;
 		const sessionCookie = "_gitlab_session=0123456789abcdef0123456789abcdef";
 		const payload = buildGitLabDuoWorkflowStartRequest("workflow-1", model, {
-			systemPrompt: [`OMP system instructions: preserve the local tool bridge. token ${patToken}`],
+			systemPrompt: [`Scient Agent system instructions: preserve the local tool bridge. token ${patToken}`],
 			messages: [
 				{
 					role: "user",
@@ -531,7 +531,7 @@ describe("GitLab Duo Workflow provider protocol", () => {
 			"<client_prompt_envelope>",
 			"<instructions>",
 			"<conversation>",
-			"OMP system instructions",
+			"Scient Agent system instructions",
 		]) {
 			expect(goal).not.toContain(absent);
 		}
@@ -556,7 +556,7 @@ describe("GitLab Duo Workflow provider protocol", () => {
 		expect(goal).not.toContain("[REDACTED]");
 
 		const system = payload.flowConfig?.prompts[0]?.prompt_template.system;
-		expect(system).toContain("OMP system instructions: preserve the local tool bridge.");
+		expect(system).toContain("Scient Agent system instructions: preserve the local tool bridge.");
 		expect(system).not.toContain(patToken);
 		expect(system).toContain("[gitlab_token_redacted]");
 	});

@@ -53,7 +53,12 @@ describe("Z.AI web search provider", () => {
 			{ type: "text", text: JSON.stringify(JSON.stringify(results)) },
 			{ type: "text", text: "Plain prose answer." },
 		]);
-		const response = await searchZai({ query: "omp z.ai search", authStorage, fetch, sessionId: "session-zai-test" });
+		const response = await searchZai({
+			query: "Scient Agent z.ai search",
+			authStorage,
+			fetch,
+			sessionId: "session-zai-test",
+		});
 
 		expect(requests.map(request => request.body.method)).toEqual([
 			"initialize",

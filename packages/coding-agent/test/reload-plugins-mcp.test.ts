@@ -77,7 +77,7 @@ describe("/reload-plugins runtime refresh", () => {
 		expect(showStatus).toHaveBeenCalledTimes(1);
 		const status = showStatus.mock.calls[0]?.[0];
 		expect(status).toContain("skills, slash commands, task agents, and MCP servers");
-		expect(status).toContain("Extension hooks and tools are unchanged; restart omp");
+		expect(status).toContain("Extension hooks and tools are unchanged; restart Scient Agent");
 	});
 
 	test("honors mcp.enableProjectConfig=false so opted-out project servers are not started on reload", async () => {

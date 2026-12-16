@@ -17,17 +17,20 @@ export default class Move extends Command {
 
 	static flags = {
 		virtual: Flags.boolean({
-			description: "You already moved the directory: relocate OMP history to DESTINATION and touch nothing",
+			description: "You already moved the directory: relocate Scient Agent history to DESTINATION and touch nothing",
 		}),
 	};
 
-	static examples = ["omp mv ~/src/old-name ~/src/new-name", "omp mv --virtual ~/src/old-name ~/src/new-name"];
+	static examples = [
+		"scient-agent mv ~/src/old-name ~/src/new-name",
+		"scient-agent mv --virtual ~/src/old-name ~/src/new-name",
+	];
 
 	async run(): Promise<void> {
 		const { args, flags } = await this.parse(Move);
 		const { source, destination } = args;
 		if (source === undefined || destination === undefined) {
-			throw new CliUsageError("Usage: omp mv <source> <destination>");
+			throw new CliUsageError("Usage: scient-agent mv <source> <destination>");
 		}
 		const moved = await moveProject(source, destination, { virtual: flags.virtual ?? false });
 		process.stdout.write(`${moved}\n`);

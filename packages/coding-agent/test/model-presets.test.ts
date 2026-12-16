@@ -746,7 +746,7 @@ describe("model presets", () => {
 		},
 	);
 
-	describe("across omp instances sharing one config", () => {
+	describe("across Scient Agent instances sharing one config", () => {
 		const box = useSettingsSandbox();
 
 		it("another instance's switch changes the preset new sessions start on, not a running session's roles", async () => {

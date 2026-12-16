@@ -306,7 +306,7 @@ describe("tool roster changes against a warm prompt cache", () => {
 			return transcript;
 		}
 
-		it("folds a head a different omp version persisted when this version renders other bytes", async () => {
+		it("folds a head a different Scient Agent version persisted when this version renders other bytes", async () => {
 			const transcript = await upgradedTranscript();
 			const resumed = await resume(transcript.sessionManager);
 			await roster(resumed);
@@ -317,7 +317,7 @@ describe("tool roster changes against a warm prompt cache", () => {
 			expect(requestText(resumed, 0)).not.toContain(NOTICE_HEADER);
 		});
 
-		it("keeps the cache of a head a different omp version persisted when the render is identical", async () => {
+		it("keeps the cache of a head a different Scient Agent version persisted when the render is identical", async () => {
 			const transcript = await upgradedTranscript();
 			const resumed = await resume(transcript.sessionManager, { forkPromptCacheKey: "parent-cache-key" });
 			await resumed.session.prompt("second");

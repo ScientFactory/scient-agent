@@ -36,7 +36,7 @@ const windowsPowerShellProfile = path.join(
 describe("profile alias installer", () => {
 	it.each([
 		{
-			label: "a bash function that forwards subcommands through omp",
+			label: "a bash function that forwards subcommands through Scient Agent",
 			options: { shellPath: "/bin/bash", platform: "linux" },
 			configPath: "/home/me/.bashrc",
 			lines: ["omp-work() {", 'command scient-agent --profile=work "$@"'],
@@ -209,7 +209,7 @@ describe("profile alias installer", () => {
 		{ options: { shellPath: "/bin/sh", platform: "linux" }, error: 'Unsupported shell "sh"' },
 		{
 			options: { profile: "work'; touch /tmp/pwn; #", shellPath: "/bin/bash", platform: "linux" },
-			error: "Invalid OMP profile",
+			error: "Invalid Scient Agent profile",
 		},
 	] as Array<{ options: Partial<ProfileAliasInstallOptions>; error: string }>)(
 		"rejects $options before writing",

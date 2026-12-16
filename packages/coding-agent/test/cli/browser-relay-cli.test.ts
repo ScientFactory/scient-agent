@@ -122,7 +122,7 @@ function runExtensionWorker(script: string, port: number, manifest: object): () 
 	};
 }
 
-describe("omp browser-relay install", () => {
+describe("scient-agent browser-relay install", () => {
 	let dir: TempDir;
 	let relay: RelayServer | undefined;
 	let stopWorker: (() => void) | undefined;
@@ -141,7 +141,7 @@ describe("omp browser-relay install", () => {
 		await dir.remove();
 	});
 
-	it("stamps the installing omp's version into the extension manifest", async () => {
+	it("stamps the installing Scient Agent's version into the extension manifest", async () => {
 		// The shared registry stays inside the test's directory, never the user's.
 		const installed = await installRelayExtension(dir.join("extension"), { registryFile: dir.join("installs.json") });
 		const registry = await Bun.file(dir.join("installs.json")).json();
@@ -196,7 +196,7 @@ describe("omp browser-relay install", () => {
 		expect(result.text()).not.toContain("Google Chrome (Chris)");
 	});
 
-	it("reports the omp that installed the running script when Chrome restarts onto a newer manifest", async () => {
+	it("reports the Scient Agent that installed the running script when Chrome restarts onto a newer manifest", async () => {
 		// After reinstalling, a Chrome restart re-reads manifest.json but keeps running the old service worker.
 		const port = await findFreeCdpPort();
 		const settled = Promise.withResolvers<void>();
@@ -215,7 +215,7 @@ describe("omp browser-relay install", () => {
 		stopWorker = runExtensionWorker(runningScript, port, manifestOnDisk);
 		await settled.promise;
 		expect(await relayExtensionNotice(`http://127.0.0.1:${port}`)).toContain(
-			`installed by omp 18.6.1; this is omp ${VERSION}`,
+			`installed by Scient Agent 18.6.1; this is Scient Agent ${VERSION}`,
 		);
 	});
 });

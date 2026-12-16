@@ -15,7 +15,7 @@ afterEach(() => {
 	});
 });
 
-test("omp usage --history reads the broker host's record, not the client's own store", async () => {
+test("scient-agent usage --history reads the broker host's record, not the client's own store", async () => {
 	const brokerStore = new SqliteAuthCredentialStore(new Database(":memory:"));
 	const handle = startAuthBroker({
 		storage: new AuthStorage(brokerStore),

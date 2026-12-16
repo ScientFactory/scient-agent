@@ -22,8 +22,8 @@ afterEach(() => {
 });
 
 test.each([
-	["omp usage --provider", undefined, "claude"],
-	["omp usage invalidate", "invalidate" as const, "nosuch"],
+	["scient-agent usage --provider", undefined, "claude"],
+	["scient-agent usage invalidate", "invalidate" as const, "nosuch"],
 ])("%s with no stored credentials names the providers that have them", async (_name, action, provider) => {
 	await runUsageCommand({ action, provider, noExtensions: true });
 	const message = Bun.stripANSI(out.stderr);
@@ -40,7 +40,7 @@ test.each([
 	["a provider with a usage endpoint but no stored credential", "anthropic"],
 	// Another process stored this credential after the snapshot was loaded.
 	["a credential missing from a stale snapshot", "xai"],
-])("omp usage invalidate accepts %s", async (_name, provider) => {
+])("scient-agent usage invalidate accepts %s", async (_name, provider) => {
 	const writer = new AuthStorage(new SqliteAuthCredentialStore(db));
 	await writer.credentials.reload();
 	await writer.credentials.set("xai", { type: "api_key", key: "xai-test" });

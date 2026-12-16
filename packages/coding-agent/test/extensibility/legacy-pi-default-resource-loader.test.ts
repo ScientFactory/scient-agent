@@ -29,7 +29,7 @@ const disabledDiscovery = (dir: string) => ({
 	noContextFiles: true,
 });
 
-it("DefaultPackageManager.resolve() enumerates configured extension paths through OMP discovery (#5658)", async () => {
+it("DefaultPackageManager.resolve() enumerates configured extension paths through Scient Agent discovery (#5658)", async () => {
 	const tmp = await mkTempCwd({ "project/configured-extension.ts": "export default function () {}\n" });
 	const cwd = path.join(tmp, "project");
 	const extensionPath = path.join(cwd, "configured-extension.ts");

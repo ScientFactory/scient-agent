@@ -109,7 +109,7 @@ export async function checkDebugTarget(pid: number, dir: string = getDebugSignal
 		text = await Bun.file(file).text();
 	} catch (error) {
 		if (!isEnoent(error)) throw error;
-		return `pid ${pid} does not advertise the omp debug handler (no ${file}): it is not an omp session, or an omp without \`omp debug\` support; not signalling it`;
+		return `pid ${pid} does not advertise the Scient Agent debug handler (no ${file}): it is not a Scient Agent session, or a Scient Agent without \`scient-agent debug\` support; not signalling it`;
 	}
 	let record: unknown;
 	try {
@@ -120,7 +120,7 @@ export async function checkDebugTarget(pid: number, dir: string = getDebugSignal
 	const startedAt = isRecord(record) && record.pid === pid ? record.startedAt : undefined;
 	if (typeof startedAt === "number" && isSameProcess(pid, startedAt)) return undefined;
 	await fs.promises.rm(file, { force: true });
-	return `pid ${pid} is not the omp that advertised the debug handler (stale ${file}, removed); not signalling it`;
+	return `pid ${pid} is not the Scient Agent that advertised the debug handler (stale ${file}, removed); not signalling it`;
 }
 
 /** Whether `value` names a {@link DebugAction}. */

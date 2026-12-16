@@ -115,7 +115,7 @@ async function invoke(tool: ToolSession, parameters: Record<string, unknown>) {
 }
 
 describe("browser targets in Tern", () => {
-	it("lists the window's browser blocks and names the omp tab holding an adopted one", async () => {
+	it("lists the window's browser blocks and names the Scient Agent tab holding an adopted one", async () => {
 		await startWindow(BLOCKS);
 		const tool = session();
 		opened.push("docs");
@@ -136,7 +136,9 @@ describe("browser targets in Tern", () => {
 		]);
 		expect(text).toStartWith("Tern browser blocks (adopt one with target set to its id):\n");
 		expect(text).toContain('- 5 "Docs A" https://docs.example/a (docked, not on screen)');
-		expect(text).toContain('- 7 "Docs C" https://docs.example/c (docked, on screen, driven by omp tab "docs")');
+		expect(text).toContain(
+			'- 7 "Docs C" https://docs.example/c (docked, on screen, driven by Scient Agent tab "docs")',
+		);
 	});
 
 	it("omits shown and driven an older Tern does not report", async () => {
@@ -289,7 +291,9 @@ describe("browser open with a mirrored WSL relay", () => {
 					return Response.json({ ompRelayVersion: "1.0.0", ompRelayInstance: replacementKind.windowsInstance });
 				},
 			});
-			await expect(invoke(tool, open)).rejects.toThrow(/bound Windows omp browser relay.*did not answer from WSL/);
+			await expect(invoke(tool, open)).rejects.toThrow(
+				/bound Windows Scient Agent browser relay.*did not answer from WSL/,
+			);
 			expect(windows).toHaveBeenCalledTimes(2);
 			windows.mockResolvedValue(replacementKind);
 			await expect(invoke(tool, open)).rejects.toThrow(/bound to a different browser/);
@@ -355,7 +359,7 @@ describe("browser targets with the relay", () => {
 			expect(methods).toEqual(["GET"]);
 			mode.mockReturnValue("nat");
 			expect(await rejectionOf(invoke(tool, { action: "targets", app: "relay" }))).toMatchObject({
-				message: expect.stringMatching(/^No omp browser relay found/),
+				message: expect.stringMatching(/^No Scient Agent browser relay found/),
 			});
 			expect(windows).toHaveBeenCalledTimes(2);
 		} finally {
@@ -372,7 +376,7 @@ describe("browser targets with the relay", () => {
 			const tool = session();
 			expect(await rejectionOf(invoke(tool, { action: "open", app: "relay" }))).toMatchObject({
 				message: expect.stringMatching(
-					/^No omp browser relay found: omp has no relay endpoint to use, and no runnable native host launcher at ~.*`omp browser-relay install --no-chrome` .*`omp browser-relay install` sets the relay up/,
+					/^No Scient Agent browser relay found: Scient Agent has no relay endpoint to use, and no runnable native host launcher at ~.*`scient-agent browser-relay install --no-chrome` .*`scient-agent browser-relay install` sets the relay up/,
 				),
 			});
 			const launcher = relayNativeHostLauncher();
@@ -388,7 +392,7 @@ describe("browser targets with the relay", () => {
 			await fs.chmod(launcher, 0o700);
 			expect(await rejectionOf(invoke(tool, { action: "open", app: "relay" }))).toMatchObject({
 				message: expect.stringMatching(
-					/^No omp browser relay found: omp has no relay endpoint to use\. Chrome may be closed.*`omp browser-relay install --no-chrome` .*`omp browser-relay install` sets the relay up/,
+					/^No Scient Agent browser relay found: Scient Agent has no relay endpoint to use\. Chrome may be closed.*`scient-agent browser-relay install --no-chrome` .*`scient-agent browser-relay install` sets the relay up/,
 				),
 			});
 		} finally {
