@@ -69,6 +69,9 @@ async function buildRelease(): Promise<void> {
 async function bundleExtension(outDir: string): Promise<void> {
 	await fs.mkdir(outDir, { recursive: true });
 	await Promise.all([
+		// scient(SA-DESKTOP-TABS): begin - Bundle profile consent.
+		bundle(outDir, "scient/options.ts", "scient/options", "iife"),
+		// scient(SA-DESKTOP-TABS): end
 		bundle(outDir, "background.ts", "background", "iife"),
 		bundle(outDir, "panel/main.tsx", "panel", "esm"),
 		bundle(outDir, "overlay/main.ts", "overlay", "iife"),
@@ -77,6 +80,9 @@ async function bundleExtension(outDir: string): Promise<void> {
 	]);
 
 	const staticFiles = [
+		// scient(SA-DESKTOP-TABS): begin - Include the extension options page.
+		"scient/desktop.html",
+		// scient(SA-DESKTOP-TABS): end
 		"manifest.json",
 		"panel.html",
 		"offscreen.html",

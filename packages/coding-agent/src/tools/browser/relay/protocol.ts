@@ -70,6 +70,25 @@ export type TabNavigation = "goto" | "back" | "forward" | "reload";
 
 /** RPCs the relay may ask the extension to perform. */
 export type RelayRpcRequest =
+	// scient(SA-DESKTOP-TABS): begin - One loan per socket and actual Chrome tab.
+	| { op: "desktop"; action: "profile"; identity: string; session: string }
+	| { op: "desktop"; action: "options"; identity: string; session: string }
+	| { op: "desktop"; action: "list" }
+	| { op: "desktop"; action: "borrow"; token: string; tabId: number; identity: string; session: string; grant: string }
+	| {
+			op: "desktop";
+			action: "create";
+			token: string;
+			identity: string;
+			session: string;
+			grant: string;
+			url: string;
+			active: boolean;
+	  }
+	| { op: "desktop"; action: "navigate"; token: string; tabId: number }
+	| { op: "desktop"; action: "release"; token: string; tabId?: number; close?: boolean; abort?: boolean }
+	| ({ op: "desktop"; action: "send"; token: string } & CdpMessage)
+	// scient(SA-DESKTOP-TABS): end
 	/** `clearForeignFrames`: the tab is one omp drives, so another extension's frames may be emptied past a refusal. */
 	| { op: "attach"; tabId: number; clearForeignFrames?: boolean }
 	| { op: "detach"; tabId: number }
@@ -241,6 +260,14 @@ export const DEBUGGER_ALREADY_ATTACHED = /Another debugger is already attached/i
  * attachment, which outlives them, so a switch stays on while any session asks for it and turns off once none does:
  * the bridge arbitrates between its clients, the extension between the relay links holding the tab.
  */
+// scient(SA-DESKTOP-TABS): begin - A loan is temporary, never a Chrome refusal.
+export function desktopWebUrl(value: unknown): string {
+	if (typeof value !== "string" || !/^https?:\/\//i.test(value) || !URL.canParse(value))
+		throw new Error("Expected an HTTP(S) URL.");
+	return new URL(value).href;
+}
+export const DESKTOP_BUSY = "Scient Desktop controls this tab. Release it first.";
+// scient(SA-DESKTOP-TABS): end
 export const TAB_WIDE_SWITCHES = ["Page.setInterceptFileChooserDialog", "Emulation.setFocusEmulationEnabled"] as const;
 /** One of {@link TAB_WIDE_SWITCHES}. */
 export type TabWideSwitch = (typeof TAB_WIDE_SWITCHES)[number];
@@ -325,8 +352,15 @@ export function stampRelayExtensionManifest(manifestJson: string, ompVersion: st
 
 /** Messages sent extension → relay. */
 export type ExtToRelayMessage =
+	// scient(SA-DESKTOP-TABS): begin - Revoke outstanding loans.
+	| { t: "desktopChanged"; tabId?: number }
+	// scient(SA-DESKTOP-TABS): end
 	| {
 			t: "hello";
+			// scient(SA-DESKTOP-TABS): begin - Only opted-in extension builds understand Desktop.
+			desktopSharing?: boolean;
+			desktopCreate?: boolean;
+			// scient(SA-DESKTOP-TABS): end
 			userAgent: string;
 			browserVersion: string;
 			tabs: TabSnapshot[];
