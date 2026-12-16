@@ -30,6 +30,11 @@ import { installSidePanel } from "./worker/side-panel";
 import { tabContext } from "./worker/tabs";
 import { installTeach } from "./worker/teach";
 
+// scient(SA-DESKTOP-TABS): begin - Let the user revoke a profile or take back a tab.
+import { installDesktopSharing } from "./scient/desktop";
+import { broadcastRelayEvent } from "./worker/relay";
+installDesktopSharing(tabId => broadcastRelayEvent({ t: "desktopChanged", ...(tabId === undefined ? {} : { tabId }) }));
+// scient(SA-DESKTOP-TABS): end
 const hub = new PanelHub((port, windowId) => {
 	hub.emitTo(port, { event: "relay", status: relayStatus() });
 	void activeTabContext(windowId).then(tab => hub.emitTo(port, { event: "activeTab", windowId, tab }));

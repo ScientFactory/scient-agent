@@ -1,5 +1,6 @@
 {
 	"manifest_version": 3,
+	"options_page": "scient/desktop.html",
 	"name": "omp",
 	"version": "0.2.0",
 	"description": "omp in Chrome: a side panel for omp sessions that drive your real tabs through the local omp relay.",

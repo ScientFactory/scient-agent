@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scient Desktop · Chrome access</title>
+<style>
+:root { color-scheme: light dark; font: 16px/1.55 system-ui; color:light-dark(#172727,#edf6f2); background:light-dark(#f4f7f6,#15201f) }
+body { max-width:32rem; margin:10vh auto; padding:1.75rem }
+header { display:flex; align-items:center; gap:.65rem; font-weight:600 }
+h1 { font-size:1.65rem; letter-spacing:-.03em; margin:1.5rem 0 .5rem }
+p { margin:0 0 1.25rem; color:light-dark(#485958,#b5c9c6) }
+label { font-weight:550 }
+input,button { font:inherit; border:1px solid light-dark(#a4b6b1,#617774); border-radius:.5rem; padding:.55rem .85rem }
+input { display:block; box-sizing:border-box; width:100%; margin:.35rem 0 1.2rem }
+button { cursor:pointer; font-weight:550; background:light-dark(#00695c,#8ce5cb); color:light-dark(white,#102523); border:0 }
+button:disabled { opacity:.6 }
+output { display:block; margin-top:1rem }
+small { display:block; margin-top:1.5rem; font-size:.875rem }
+</style></head><body>
+<header><img src="symbol.svg" width="30" height="30" alt="">Scient Desktop</header>
+<h1>Share this Chrome profile</h1>
+<p>Agents on this computer can list your open web tabs, open new tabs, read and change pages, upload files and download results using your sign-ins. Private windows stay separate.</p>
+<form><label for="name">Profile name in Scient</label><input id="name" placeholder="University" required maxlength="40" autocomplete="off">
+<button disabled>Allow access</button></form>
+<output role="status"></output>
+<small>Access lasts until you turn it off here. To take back a tab, cancel debugging in Chrome. Turn access off and on to share it again. Scient can close new tabs it opened when it finishes. Taking back a tab leaves it open.</small>
+<script src="options.js"></script></body></html>
