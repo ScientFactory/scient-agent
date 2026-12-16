@@ -1,4 +1,5 @@
 import {
+	DESKTOP_BUSY,
 	desktopWebUrl,
 	type ExtToRelayMessage,
 	type RelayRpcRequest,
@@ -32,6 +33,22 @@ interface Shared {
 	name: string;
 	tabs: { id: number; title: string; url: string; active: boolean; windowId: number }[];
 }
+/** A tab Scient Desktop has on loan: temporary, so never a Chrome refusal of the tab. */
+export class DesktopBusyError extends Error {
+	constructor() {
+		super(DESKTOP_BUSY);
+		this.name = "DesktopBusyError";
+	}
+}
+
+/**
+ * The error for an extension RPC's failure reply. The extension's loan refusal arrives as exactly
+ * {@link DESKTOP_BUSY}, which every extension build sends, and becomes a {@link DesktopBusyError} here, once.
+ */
+export function relayRpcError(message: string | undefined): Error {
+	return message === DESKTOP_BUSY ? new DesktopBusyError() : new Error(message ?? "extension rpc failed");
+}
+
 const profileId = (identity: string) => "chrome-" + Bun.SHA256.hash(identity, "hex").slice(0, 32);
 
 /** A socket holds at most one loan. The worker arbitrates with other native links for that tab. */

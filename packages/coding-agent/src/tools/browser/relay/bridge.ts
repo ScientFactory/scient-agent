@@ -22,8 +22,7 @@
  *   shared root session and passed through verbatim
  */
 // scient(SA-DESKTOP-TABS): begin - Explicit access to shared Chrome profiles.
-import { DESKTOP_BUSY } from "./protocol";
-import { DesktopTabs } from "../../../scient/desktop-tabs";
+import { DesktopBusyError, DesktopTabs, relayRpcError } from "../../../scient/desktop-tabs";
 // scient(SA-DESKTOP-TABS): end
 import { isRecord } from "@oh-my-pi/pi-utils";
 import { VERSION } from "@oh-my-pi/pi-utils/dirs";
@@ -879,7 +878,9 @@ export class RelayBridge {
 				this.#pendingRpc.delete(key);
 				clearTimeout(pending.timer);
 				if (msg.ok) pending.resolve(msg.result);
-				else pending.reject(new Error(msg.error ?? "extension rpc failed"));
+				// scient(SA-DESKTOP-TABS): begin - A loan refusal keeps its type across the socket.
+				else pending.reject(relayRpcError(msg.error));
+				// scient(SA-DESKTOP-TABS): end
 				return;
 			}
 			// scient(SA-DESKTOP-TABS): begin - End an outstanding lease on takeover.
@@ -1382,7 +1383,7 @@ export class RelayBridge {
 		if (this.#desktop.active(conn) && !msg.method.startsWith("Scient.")) {
 			const parsed = typeof msg.params?.targetId === "string" ? parseTargetId(msg.params.targetId) : null;
 			if (msg.method !== "OMP.armDownloads" || !parsed || !this.#desktop.owns(conn, parsed.key))
-				throw new Error(DESKTOP_BUSY);
+				throw new DesktopBusyError();
 		}
 		if (msg.method.startsWith("Scient.")) {
 			this.#reply(conn, msg, await this.#desktop.command(conn, msg.method, msg.params ?? {}));
@@ -2916,7 +2917,7 @@ export class RelayBridge {
 			.catch(err => {
 				const error = err instanceof Error ? err.message : String(err);
 				// scient(SA-DESKTOP-TABS): begin - A loan is temporary, never a Chrome refusal.
-				if (error.includes(DESKTOP_BUSY)) return false;
+				if (err instanceof DesktopBusyError) return false;
 				// scient(SA-DESKTOP-TABS): end
 				this.#log("attach failed", { tabKey: tab.tabKey, url: tab.url, error });
 				if (!(err instanceof ExtensionReplacedError) && generation === tab.attachGeneration) {
@@ -3306,7 +3307,7 @@ export class RelayBridge {
 			// The tab stays open, so a later detach is Chrome's own again.
 			if (tab) tab.closing = false;
 			// scient(SA-DESKTOP-TABS): begin - A loan is temporary, never a Chrome refusal.
-			if (String(err).includes(DESKTOP_BUSY)) throw err;
+			if (err instanceof DesktopBusyError) throw err;
 			// scient(SA-DESKTOP-TABS): end
 			this.#closeOnHello.set(key, tab?.url ?? "");
 			throw err;

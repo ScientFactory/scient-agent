@@ -1,5 +1,5 @@
 import { expect, it } from "bun:test";
-import { DesktopTabs } from "../../src/scient/desktop-tabs";
+import { DesktopBusyError, DesktopTabs, relayRpcError } from "../../src/scient/desktop-tabs";
 import { RelayBridge } from "../../src/tools/browser/relay/bridge";
 import { DESKTOP_BUSY } from "../../src/tools/browser/relay/protocol";
 function fixture() {
@@ -267,6 +267,14 @@ it("an extension busy reply never becomes a permanent refusal or a close on reco
 	expect((await agent.call("Target.attachToTarget", params)).error).toBeUndefined();
 	reconnect();
 	expect(ops.filter(op => op === "removeTab")).toHaveLength(1);
+});
+
+it("reads only the extension's exact loan refusal as a loan, never Chrome's own errors", () => {
+	expect(relayRpcError(DESKTOP_BUSY)).toBeInstanceOf(DesktopBusyError);
+	expect(relayRpcError(DESKTOP_BUSY).message).toBe(DESKTOP_BUSY);
+	for (const message of [`Cannot attach: ${DESKTOP_BUSY}`, "Another debugger is already attached", undefined])
+		expect(relayRpcError(message)).not.toBeInstanceOf(DesktopBusyError);
+	expect(relayRpcError(undefined).message).toBe("extension rpc failed");
 });
 
 it("advertises creation without open tabs only for capable extensions and keeps options session scoped", async () => {
