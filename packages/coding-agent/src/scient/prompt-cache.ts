@@ -24,7 +24,7 @@ export interface RpcPromptCacheEntry {
 export type PromptCacheSession = Pick<AgentSession, "getPromptCacheStatus">;
 
 /** The confirmed, still-readable entry at `nowMs`; undefined when there is none or it never expires. */
-export function confirmedPromptCache(session: PromptCacheSession, nowMs = Date.now()): RpcPromptCacheEntry | undefined {
+function confirmedPromptCache(session: PromptCacheSession, nowMs = Date.now()): RpcPromptCacheEntry | undefined {
 	// The token count only describes the next request; nothing here reads it.
 	const status = session.getPromptCacheStatus(nowMs, 0);
 	if (!status || status.inferred || status.state !== "warm" || status.ttlMs === undefined) return undefined;

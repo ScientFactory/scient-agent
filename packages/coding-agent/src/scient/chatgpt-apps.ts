@@ -17,7 +17,7 @@ import { readBoundedBody } from "@oh-my-pi/pi-utils";
 import { isModelVisibleMcpTool } from "./mcp-app-only-tools";
 
 const PROVIDER = "openai-codex";
-export const CHATGPT_APPS_URL = `${CODEX_BASE_URL}/ps/mcp`;
+const CHATGPT_APPS_URL = `${CODEX_BASE_URL}/ps/mcp`;
 const ORIGINATOR = "Codex Desktop";
 const PROTOCOL_VERSION = "2025-06-18";
 /** Bounds one response: a catalog of every connected app is a few megabytes at most. */
@@ -129,12 +129,12 @@ function toolOf(
  * ChatGPT's own features (pets, safety settings, spaces, search and the like) ride on the same
  * server under `connector_openai_*` ids. They are ChatGPT's, not apps the person connected.
  */
-export function isChatGptOwnApp(id: string): boolean {
+function isChatGptOwnApp(id: string): boolean {
 	return id.startsWith("connector_openai_");
 }
 
 /** Groups a tool catalog by the app each tool belongs to, in the catalog's order. */
-export function appsFromTools(tools: readonly unknown[]): ChatGptApp[] {
+function appsFromTools(tools: readonly unknown[]): ChatGptApp[] {
 	const apps = new Map<string, { id: string; name: string; description?: string; tools: ChatGptAppTool[] }>();
 	for (const value of tools) {
 		const parsed = toolOf(value);

@@ -11,7 +11,7 @@
 import * as AIError from "@oh-my-pi/pi-ai/error";
 
 /** One label per classifier flag. A flag upstream adds fails the test until it is named here. */
-export const FAILURE_KIND_LABELS: Readonly<Record<Exclude<keyof typeof AIError.Flag, "Class">, string>> = {
+const FAILURE_KIND_LABELS: Readonly<Record<Exclude<keyof typeof AIError.Flag, "Class">, string>> = {
 	ThinkingLoop: "thinking-loop",
 	Transient: "transient",
 	RetriesExhausted: "retries-exhausted",
@@ -41,7 +41,7 @@ export const FAILURE_KIND_LABELS: Readonly<Record<Exclude<keyof typeof AIError.F
  * provider's own outage; a host tells the two apart by this label. It is Oh My Pi's network
  * diagnosis (`classifyNetworkCause`), not a classifier flag.
  */
-export const NETWORK_FAILURE_KIND = "network";
+const NETWORK_FAILURE_KIND = "network";
 
 /**
  * The sentences Oh My Pi's `networkFailureMessage` writes for a failed connection. The refused one
