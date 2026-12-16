@@ -2,6 +2,13 @@ import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import * as path from "node:path";
 
+/**
+ * The HKDF info every sealed credential row's key is derived with. Users' stored sign-ins were sealed with
+ * these exact bytes, so they never follow a product or wording change: other bytes would leave every row
+ * unopenable. Oh My Pi seals with "omp credential v1"; Scient Agent has always sealed with this value.
+ */
+export const CREDENTIAL_HKDF_INFO = "Scient Agent credential v1";
+
 function canonicalDatabasePath(dbPath: string): string {
 	const absolute = path.resolve(dbPath);
 	try {

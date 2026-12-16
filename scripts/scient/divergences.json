@@ -745,7 +745,7 @@
 		},
 		"SA-CREDENTIAL-VAULT": {
 			"status": "active",
-			"contract": "Each persistent credential database has a separate key in Scient Agent’s OS-vault service, including when one process opens several roots. The vault scope is keyed by the canonical database path. CLI import/export, SQL unlock and rekey, named secrets, and synchronous legacy extension reads use the selected database. The same rooted database opened through a symlink retains its key. Moving that database requires explicit key transfer. A database's first key is created under a file lock beside the canonical database, which every process opening it shares whatever its root, and no vault call waits while the database's write lock is held.",
+			"contract": "Each persistent credential database has a separate key in Scient Agent’s OS-vault service, including when one process opens several roots. The vault scope is keyed by the canonical database path. CLI import/export, SQL unlock and rekey, named secrets, and synchronous legacy extension reads use the selected database. The same rooted database opened through a symlink retains its key. Moving that database requires explicit key transfer. A database's first key is created under a file lock beside the canonical database, which every process opening it shares whatever its root, and no vault call waits while the database's write lock is held. Every row is sealed with the fixed HKDF info \"Scient Agent credential v1\", which no generator or product rename may change, so stored sign-ins stay readable.",
 			"owned": [
 				"packages/ai/src/scient/credential-vault-scope.ts",
 				"packages/ai/test/scient/credential-vault-scope.test.ts"
