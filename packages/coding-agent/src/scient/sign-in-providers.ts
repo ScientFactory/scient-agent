@@ -48,7 +48,7 @@ const KEY_HOOKS: ReadonlySet<string> = new Set([
 ]);
 
 /** Whether an entry signs in with an account or asks for a pasted key. */
-export function signInKind(providerId: string): RpcLoginProvider["kind"] {
+function signInKind(providerId: string): RpcLoginProvider["kind"] {
 	const login = authPolicyFor(providerId)?.login;
 	// An entry an extension registered has no auth policy: it signs in with an account.
 	if (login === undefined) return "account";
