@@ -14,7 +14,7 @@ import type { RpcPromptResultFrame } from "../../src/modes/rpc/rpc-types";
 import { AgentSession } from "../../src/session/agent-session";
 import { AuthStorage } from "../../src/session/auth-storage";
 import { SessionManager } from "../../src/session/session-manager";
-import { usageLimitStatus } from "../../src/scient/usage-reset";
+import { recordUsageReset, usageLimitStatus, usageResetAt } from "../../src/scient/usage-reset";
 
 const MOCK_API_SOURCE = "scient-usage-reset-test";
 
@@ -116,6 +116,45 @@ describe("prompt_result reset time of a usage limit", () => {
 		expect(frame.status).toBe("error");
 		expect(frame.error).toBeDefined();
 		expect(frame.error).not.toHaveProperty("resetAt");
+	});
+});
+
+// Oh My Pi's `TurnRecovery.usageLimitResetAt` reads the reset from the merged block when the error
+// gave a delay, else from the usage report, and keeps an unexpired reset its own recovery recorded
+// before. Both cases below differ from it, and a host shows the time.
+describe("reset time where Oh My Pi's own differs", () => {
+	const now = 1_800_000_000_000;
+	const failure = (errorMessage: string) =>
+		({ provider: "scient-reset", model: "m", timestamp: now, errorMessage }) as Parameters<
+			typeof recordUsageReset
+		>[0];
+
+	it("keeps a provider-stated block recorded elsewhere, such as by another session, when this failure gave no time", () => {
+		const message = failure("usage limit, no time");
+		recordUsageReset(
+			message,
+			undefined,
+			{ switched: false, priorBlockedUntilMs: now + 3_600_000, priorBlockedUntilTimed: true },
+			now,
+		);
+		expect(usageResetAt(message)).toBe(now + 3_600_000);
+	});
+
+	it("reports the stated delay, not a longer guessed block it merged with", () => {
+		const message = failure("usage limit, retry in 5 minutes");
+		recordUsageReset(
+			message,
+			300_000,
+			{
+				switched: false,
+				requestedBlockedUntilMs: now + 300_000,
+				blockedUntilMs: now + 1_800_000,
+				priorBlockedUntilMs: now + 1_800_000,
+				priorBlockedUntilTimed: false,
+			},
+			now,
+		);
+		expect(usageResetAt(message)).toBe(now + 300_000);
 	});
 });
 
