@@ -424,6 +424,10 @@ export class HybridAuthCredentialStore implements AuthCredentialStore, Credentia
 		// scient(SA-AUTH-BROKER-UNIX): end
 	}
 
+	knownUsageReport(provider: Provider, credential: OAuthCredential): UsageReport | null {
+		return this.#localProviders.has(provider) ? null : this.#broker.knownUsageReport(provider, credential);
+	}
+
 	ingestUsageReport(provider: Provider, credential: OAuthCredential, report: UsageReport): boolean {
 		// scient(SA-AUTH-BROKER-UNIX): begin - this broker does not manage local usage reports.
 		return !this.#usesLocal(provider) && this.#broker.ingestUsageReport(provider, credential, report);

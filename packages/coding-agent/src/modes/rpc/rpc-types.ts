@@ -718,13 +718,13 @@ export type RpcResponse =
 	  }
 	| { id?: string; type: "response"; command: "set_session_name"; success: true }
 	// Live voice
-	| { id?: string; type: "response"; command: "live_start"; success: true; data: { voice: string } }
+	| { id?: string; type: "response"; command: "live_start"; success: true; data: { voice?: string } }
 	| {
 			id?: string;
 			type: "response";
 			command: "live_connect";
 			success: true;
-			data: { voice: string; sdpAnswer: string };
+			data: { voice?: string; sdpAnswer: string };
 	  }
 	// scient(SA-LIVE-HOST-DELEGATION): begin - A host that runs the delegated turn reports its progress and answer.
 	| { id?: string; type: "response"; command: "live_report"; success: true }

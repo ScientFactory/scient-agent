@@ -18,7 +18,7 @@ const delegationCreated = (id: string, text: string): LiveServerEvent => ({
 });
 
 /** A controller on a stand-in transport, returning the transport's event callback. */
-async function startController(options: Partial<LiveSessionControllerOptions>) {
+async function startController(options: Partial<LiveSessionControllerOptions>, busy = false) {
 	let onEvent: ((event: LiveServerEvent) => void) | undefined;
 	let onSessionEvent: ((event: unknown) => void) | undefined;
 	const sentToModel: unknown[] = [];
@@ -42,6 +42,9 @@ async function startController(options: Partial<LiveSessionControllerOptions>) {
 		modelRegistry: { authStorage: {} },
 		settings: Settings.isolated({}),
 		sessionId: "s1",
+		messages: [],
+		isStreaming: busy,
+		sessionManager: { appendCustomEntry: () => "" },
 		subscribe: (listener: (event: unknown) => void) => {
 			onSessionEvent = listener;
 			return () => {};
@@ -120,6 +123,29 @@ describe("live host delegation", () => {
 		await controller.stop();
 	});
 
+	it("answers a request the host queued behind a running turn with that request's own turn", async () => {
+		const { controller, emit, emitSession, sentToModel } = await startController({ delegate: () => {} }, true);
+		const reply = (text: string, stopReason: string) => ({
+			role: "assistant",
+			content: [{ type: "text", text }],
+			stopReason,
+		});
+		emit(delegationCreated("d1", "list the files"));
+		emitSession({ type: "message_start", message: { role: "user", content: "list the files" } });
+		emitSession({ type: "message_start", message: reply("", "toolUse") });
+		emitSession({ type: "message_end", message: reply("Looking at the folder", "toolUse") });
+		emitSession({ type: "message_start", message: reply("", "stop") });
+		emitSession({ type: "message_end", message: reply("a.txt and b.txt", "stop") });
+		emitSession({ type: "agent_end", messages: [] });
+		await Bun.sleep(0);
+		const sent = (text: string) =>
+			sentToModel.map(message => JSON.stringify(message)).filter(json => json.includes(text));
+		// The turn's progress is commentary; only its last answer is the request's reply.
+		expect(sent("Looking at the folder")).toEqual([expect.stringContaining('"channel":"commentary"')]);
+		expect(sent("a.txt and b.txt")).toEqual([expect.not.stringContaining('"channel"')]);
+		await controller.stop();
+	});
+
 	it("speaks the host's report of a turn it ran elsewhere, and only during a delegation", async () => {
 		const { controller, emit, sentToModel } = await startController({ delegate: () => {} });
 		controller.reportHostWork("nothing is delegated yet", true);
@@ -136,6 +162,121 @@ describe("live host delegation", () => {
 		expect(spoken).not.toContain("a late report");
 		expect(controller.phase).not.toBe("working");
 		await controller.stop();
+	});
+
+	/** The texts sent to the voice model for `delegationId`, each with its channel (`final` when none). */
+	function toDelegation(sentToModel: unknown[], delegationId: string): string[] {
+		return sentToModel.flatMap(message => {
+			const json = JSON.stringify(message);
+			if (!json.includes(`"${delegationId}"`)) return [];
+			const channel = /"channel":"(\w+)"/.exec(json)?.[1] ?? "final";
+			const text = /(Loading [^"\\]*|answer [ABC]|The task was cancelled\.|[AB] progress)/.exec(json)?.[1];
+			return text ? [`${channel}: ${text}`] : [];
+		});
+	}
+
+	it("answers overlapping requests the host ran elsewhere in the order it reports them", async () => {
+		const { controller, emit, sentToModel } = await startController({ delegate: () => {} });
+		emit(delegationCreated("dA", "request A"));
+		emit(delegationCreated("dB", "request B"));
+		// The host runs A, then B, and reports each run in turn.
+		controller.reportHostWork("A progress", false);
+		controller.reportHostWork("answer A", true);
+		controller.reportHostWork("B progress", false);
+		controller.reportHostWork("answer B", true);
+		await Bun.sleep(0);
+		expect(toDelegation(sentToModel, "dA")).toEqual(["commentary: A progress", "final: answer A"]);
+		expect(toDelegation(sentToModel, "dB")).toEqual(["commentary: B progress", "final: answer B"]);
+		expect(controller.phase).not.toBe("working");
+		await controller.stop();
+	});
+
+	it("keeps an empty report from moving the host's answers onto the next request", async () => {
+		const { controller, emit, sentToModel } = await startController({ delegate: () => {} });
+		emit(delegationCreated("dA", "request A"));
+		emit(delegationCreated("dB", "request B"));
+		controller.reportHostWork("  \n ", true);
+		controller.reportHostWork("answer A", true);
+		controller.reportHostWork("answer B", true);
+		await Bun.sleep(0);
+		expect(toDelegation(sentToModel, "dA")).toEqual(["final: answer A"]);
+		expect(toDelegation(sentToModel, "dB")).toEqual(["final: answer B"]);
+		await controller.stop();
+	});
+
+	it("keeps a cancelled request's report from answering the next one", async () => {
+		const { controller, emit, sentToModel } = await startController({ delegate: () => {} });
+		emit(delegationCreated("dA", "request A"));
+		emit(delegationCreated("dB", "request B"));
+		controller.reportHostWork("The task was cancelled.", true);
+		await Bun.sleep(0);
+		// B still waits for its own run.
+		expect(controller.phase).toBe("working");
+		controller.reportHostWork("answer B", true);
+		await Bun.sleep(0);
+		expect(toDelegation(sentToModel, "dA")).toEqual(["final: The task was cancelled."]);
+		expect(toDelegation(sentToModel, "dB")).toEqual(["final: answer B"]);
+		await controller.stop();
+	});
+
+	it("answers each overlapping request in the same session from its own turn", async () => {
+		const { controller, emit, emitSession, sentToModel } = await startController({ delegate: () => {} });
+		const reply = (text: string) => ({ role: "assistant", content: [{ type: "text", text }], stopReason: "stop" });
+		emit(delegationCreated("dA", "request A"));
+		emitSession({ type: "agent_start" });
+		emitSession({ type: "message_start", message: { role: "user", content: "request A" } });
+		// B is spoken while A's turn runs; the host queues it behind A.
+		emit(delegationCreated("dB", "request B"));
+		emitSession({ type: "message_start", message: reply("") });
+		emitSession({ type: "message_end", message: reply("answer A") });
+		emitSession({ type: "agent_end", messages: [reply("answer A")] });
+		emitSession({ type: "agent_start" });
+		emitSession({ type: "message_start", message: { role: "user", content: "request B" } });
+		emitSession({ type: "message_start", message: reply("") });
+		emitSession({ type: "message_end", message: reply("answer B") });
+		emitSession({ type: "agent_end", messages: [reply("answer B")] });
+		await Bun.sleep(0);
+		expect(toDelegation(sentToModel, "dA")).toEqual(["final: answer A"]);
+		expect(toDelegation(sentToModel, "dB")).toEqual(["final: answer B"]);
+		await controller.stop();
+	});
+
+	it("keeps the host's reports in step after the call's audio moves", async () => {
+		const { controller, emit, sentToModel } = await startController({
+			delegate: () => {},
+			sdpOffer: undefined,
+			hostDevices: () => ({ inputs: [], outputs: [] }),
+			remoteAudio: { state: () => ({ endpoints: [] }) } as unknown as LiveSessionControllerOptions["remoteAudio"],
+		});
+		emit(delegationCreated("dA", "request A"));
+		emit(delegationCreated("dB", "request B"));
+		// Moving the audio retires A and B; the host still runs them, then the new request C.
+		await controller.switchRoute({ kind: "host" });
+		emit(delegationCreated("dC", "request C"));
+		controller.reportHostWork("answer A", true);
+		controller.reportHostWork("answer B", true);
+		controller.reportHostWork("Loading C", false);
+		controller.reportHostWork("answer C", true);
+		await Bun.sleep(0);
+		// Retired requests' answers reach the voice as updates, never as C's.
+		const spoken = JSON.stringify(sentToModel);
+		expect(spoken).toContain("answer A");
+		expect(spoken).toContain("answer B");
+		expect(toDelegation(sentToModel, "dC")).toEqual(["commentary: Loading C", "final: answer C"]);
+		await controller.stop();
+	});
+
+	it("sends nothing for reports that arrive after the call ends", async () => {
+		const { controller, emit, sentToModel } = await startController({ delegate: () => {} });
+		emit(delegationCreated("dA", "request A"));
+		emit(delegationCreated("dB", "request B"));
+		controller.reportHostWork("answer A", true);
+		await Bun.sleep(0);
+		await controller.stop();
+		const before = sentToModel.length;
+		controller.reportHostWork("answer B", true);
+		await Bun.sleep(0);
+		expect(sentToModel.length).toBe(before);
 	});
 
 	it("starts the turn itself when no delegate is set", async () => {

@@ -36,3 +36,16 @@ describe("log file names", () => {
 		}
 	});
 });
+
+describe("names every agent on the machine shares", () => {
+	it("keeps the desktop presenter lock, so captures and annotations of both products never overlap", () => {
+		for (const source of [
+			'.open(format!("/tmp/.omp-desktop-presenter-{uid}.lock"))?;',
+			'PathBuf::from(dir).join(".omp-desktop-presenter.lock")',
+		]) {
+			expect(applyRenames(source)).toBe(source);
+		}
+		// The config folder beside it is still the product's own.
+		expect(applyRenames('"/tmp/.omp/agent"')).toBe('"/tmp/.scient-agent/agent"');
+	});
+});

@@ -200,9 +200,9 @@ export const rpcCommands: readonly RpcCommandSpec[] = [
 	},
 	{
 		name: "live_start",
-		doc: "Start a live voice session bound to this session; returns the voice in use.",
+		doc: "Start a live voice session bound to this session; returns the voice requested, absent when the account's selected voice is used.",
 		params: { "voice?": "string", "instructions?": "string" },
-		result: { voice: "string" },
+		result: { "voice?": "string" },
 		unwrap: "voice",
 	},
 	{
@@ -216,7 +216,7 @@ export const rpcCommands: readonly RpcCommandSpec[] = [
 			"hostDelegation?": "boolean",
 		},
 		// scient(SA-LIVE-HOST-DELEGATION): end
-		result: { voice: "string", sdpAnswer: "string" },
+		result: { "voice?": "string", sdpAnswer: "string" },
 	},
 	// scient(SA-LIVE-HOST-DELEGATION): begin - A host that runs the delegated turn reports its progress and answer.
 	{

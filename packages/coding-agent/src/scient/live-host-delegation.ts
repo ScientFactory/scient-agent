@@ -42,24 +42,61 @@ function carries(text: string | undefined, request: string): boolean {
 }
 
 /**
- * Holds back a delegated request's progress and answer until the turn that carries it starts.
- * The host may queue the request behind a turn already running; that turn's answer must not be
- * spoken as this request's.
+ * The requests handed to the host, in the order it runs them. Every host queues spoken requests
+ * behind the conversation's running turn and runs them one at a time, oldest first, so each
+ * request is matched to its own turn, or to the host's reports, in that order.
+ *
+ * In the conversation's own session, a request's progress and answer are held back until the turn
+ * that carries it starts: a turn already running, or another request's, is not this request's.
  */
 export class HostTurnGate {
-	#awaiting: string | undefined;
+	/** Requests handed to the host whose turn has not started or been reported finished, oldest first. */
+	readonly #queued: { id: string; request: string }[] = [];
+	/** The delegation whose turn runs in this session. */
+	#current: string | undefined;
+	/** The current turn ended: the next event belongs to whatever comes after it. */
+	#ended = false;
 
-	/** The host was asked to send `request`; events before its turn belong to other turns. */
-	expect(request: string): void {
-		this.#awaiting = request;
+	/** The host was asked to send `request` for delegation `id`, after the ones it already has. */
+	expect(id: string, request: string): void {
+		this.#queued.push({ id, request });
 	}
 
-	/** Whether `event` comes before the awaited request's turn and must be ignored. */
+	/** The delegation whose turn this session is running, if any. */
+	get current(): string | undefined {
+		return this.#current;
+	}
+
+	/** Whether `event` comes before the next awaited request's turn and must be ignored. */
 	blocks(event: AgentSessionEvent): boolean {
-		if (this.#awaiting === undefined) return false;
-		if (event.type === "message_start" && carries(userText(event.message), this.#awaiting)) {
-			this.#awaiting = undefined;
+		if (this.#ended) {
+			this.#ended = false;
+			this.#current = undefined;
 		}
-		return true;
+		if (event.type === "message_start") {
+			// The oldest request the message carries; a request never sent ahead of it is dropped.
+			const text = userText(event.message);
+			const index = this.#queued.findIndex(entry => carries(text, entry.request));
+			if (index >= 0) {
+				this.#current = this.#queued[index]!.id;
+				this.#queued.splice(0, index + 1);
+				return false;
+			}
+		}
+		if (this.#current !== undefined) {
+			if (event.type === "agent_end") this.#ended = true;
+			return false;
+		}
+		return this.#queued.length > 0;
+	}
+
+	/**
+	 * The delegation a host's report of a turn it ran elsewhere belongs to: the oldest it has not
+	 * reported finished. A `final` report finishes it.
+	 */
+	reported(final: boolean): string | undefined {
+		const id = this.#queued[0]?.id;
+		if (final) this.#queued.shift();
+		return id;
 	}
 }

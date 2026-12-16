@@ -62,7 +62,8 @@ changing commands or events. Preserve optional fields for older hosts.
   structured questions via `set_ask_dialog`. `SA-LIVE-HOST-DELEGATION` routes spoken
   requests to the host via `live_delegation` when `hostDelegation` is enabled.
 - `SA-NEXT-MESSAGE` runs `predict_next_message` outside the turn queue.
-  `SA-PROMPT-CACHE` reports confirmed cache entries and when warming stops.
+  `SA-PROMPT-CACHE` reports confirmed cache entries and when warming stops. Over RPC,
+  tool and MCP changes reach the next request unless the configuration says otherwise.
   `SA-ANTHROPIC-COMPACTION-FIT` checks transformed input before sending it.
 - `SA-FAILURE-KIND` exposes classifier labels in `error.kinds`. `SA-ACCESS-POLICY`
   distinguishes model access refusals from authentication failures. `SA-USAGE-RESET`

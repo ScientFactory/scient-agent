@@ -10,7 +10,7 @@
 import type { Settings } from "../config/settings";
 import type { AgentSession, AgentSessionEvent } from "../session/agent-session";
 import type { PromptCacheTier } from "../session/cache-warmer";
-import { cfgCompactionIdleEnabled } from "../session/context-settings";
+import { cfgApplyToolChangesImmediately, cfgCompactionIdleEnabled } from "../session/context-settings";
 
 export interface RpcPromptCacheEntry {
 	/** Retention tier the provider wrote the entry under: `short` (minutes) or `long` (about an hour). */
@@ -53,4 +53,25 @@ export function withPromptCache(
  */
 export function leaveIdleCompactionToHost(settings: Settings, rpcHost: boolean): void {
 	if (rpcHost) cfgCompactionIdleEnabled.override(settings, false);
+}
+
+/** Whether this process serves an RPC host, whose tool changes apply at once unless configured. */
+let hostAppliesToolChanges = false;
+
+/**
+ * Applies tool and MCP changes at once in a process serving an RPC host: a person who adds a
+ * connector or signs in to an MCP server in the host expects the agent to have its tools on the next
+ * turn, at the cost of one prompt-cache break, instead of at the next context refresh.
+ */
+export function applyHostToolChangesAtOnce(rpcHost: boolean): void {
+	hostAppliesToolChanges = rpcHost;
+}
+
+/**
+ * Whether tool and MCP changes apply at once: `context.applyToolChangesImmediately` wherever a layer
+ * configures it, even after startup, and otherwise the RPC host's default.
+ */
+export function appliesToolChangesAtOnce(settings: Settings): boolean {
+	if (cfgApplyToolChangesImmediately.isConfigured(settings)) return cfgApplyToolChangesImmediately.get(settings);
+	return hostAppliesToolChanges;
 }

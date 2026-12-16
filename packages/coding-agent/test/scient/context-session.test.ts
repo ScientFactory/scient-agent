@@ -101,7 +101,12 @@ it("keeps external tool names out of the initial SDK prompt and eval description
 		const result = await bash.execute("call", { command: lastCommand + ` -j '{"query":"lab"}'` });
 		expect(result.isError).not.toBe(true);
 		expect(calls).toEqual(["lab"]);
-		session.agent.streamFn = createMockModel({ handler: { content: ["ok"] } }).stream;
+		// A reply that wrote the prompt cache: a later mount is announced instead of refolding the prompt.
+		session.agent.streamFn = createMockModel({
+			id: "gpt-4o-mini",
+			provider: "openai",
+			handler: { content: ["ok"], usage: { input: 10, cacheWrite: 100 } },
+		}).stream;
 		await session.prompt("hello");
 		const notices = session.agent.state.messages.filter(
 			m => m.role === "custom" && m.customType === "tool-command-mount-notice",
@@ -124,8 +129,8 @@ it("keeps external tool names out of the initial SDK prompt and eval description
 		await session.setActiveToolPresentation(
 			all.filter(name => name !== "read"),
 			mounts,
-			true,
 		);
+		await session.forceHeadFold();
 		const noReader = session.systemPrompt.join("\n");
 		expect(noReader).not.toContain("help://services/service");
 		expect(noReader).toContain(lastCommand);
@@ -133,8 +138,8 @@ it("keeps external tool names out of the initial SDK prompt and eval description
 		await session.setActiveToolPresentation(
 			all.filter(name => name !== "bash"),
 			mounts,
-			true,
 		);
+		await session.forceHeadFold();
 		expect(session.getActiveToolNames()).toContain(lastCommand);
 		expect(session.getMountedToolCommandNames()).not.toContain(lastCommand);
 		expect(session.systemPrompt.join("\n")).not.toContain("help://services/service");
