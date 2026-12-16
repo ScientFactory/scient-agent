@@ -16,7 +16,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { isMainThread } from "node:worker_threads";
 import { expandWindowsLongPath } from "@oh-my-pi/pi-natives/path";
-import { engines, version } from "../package.json" with { type: "json" };
+import packageJson from "../package.json" with { type: "json" };
 import { isEnoent, isEnotdir } from "./fs-error";
 import { isBunTestRuntime } from "./test-runtime";
 // scient(SA-PRODUCT): begin - Scient Agent's own release version.
@@ -39,7 +39,7 @@ export const CONFIG_DIR_NAME: string = ".scient-agent";
 export const MAIN_CONFIG_FILENAMES = ["config.yml", "config.yaml"] as const;
 
 /** Version (e.g. "1.0.0") */
-export const VERSION: string = version;
+export const VERSION: string = packageJson.version;
 
 /** Default User-Agent header string (e.g. "omp/17.2.12") */
 // scient(SA-PRODUCT): begin - The User-Agent names Scient Agent and its release.
@@ -47,7 +47,7 @@ export const USER_AGENT = `${APP_NAME}/${PRODUCT_VERSION}`;
 // scient(SA-PRODUCT): end
 
 /** Minimum Bun version */
-export const MIN_BUN_VERSION: string = engines.bun.replace(/[^0-9.]/g, "");
+export const MIN_BUN_VERSION: string = packageJson.engines.bun.replace(/[^0-9.]/g, "");
 
 const PROFILE_NAME_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const PROFILE_ENV_KEYS = ["SCIENT_AGENT_PROFILE", "SCIENT_AGENT_PROFILE_FALLBACK"] as const;

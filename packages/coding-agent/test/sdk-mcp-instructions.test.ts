@@ -30,7 +30,7 @@ import { bareSessionOptions } from "./helpers/sdk-bare-session";
 const FIXTURE_PATH = path.join(import.meta.dir, "fixtures", "instructions-mcp.ts");
 const MCP_TOOL_NAME = "mcp__instr_do_thing";
 /** Route line for the fixture's backtick-named tool: escaped label, normalized mount path. */
-const DO_THING_ROUTE = '- "do\\u0060thing" → `mcp__instr_do_thing`';
+const DO_THING_ROUTE = '- `mcp__instr_do_thing` (MCP tool "do\\u0060thing")';
 const MCP_ROUTE_SECTION = "## MCP Tool Commands";
 const INSTRUCTIONS_SECTION = "## MCP Server Instructions";
 // scient(SA-CONTEXT): begin - With read active, each MCP server is one service row instead of per-command routes.
@@ -203,16 +203,20 @@ describe("createAgentSession MCP server instructions (deferred UI)", () => {
 				text => text.includes(SERVER_INSTRUCTIONS) && text.includes(MCP_ROUTE_SECTION),
 			);
 			const lines = prompt.split("\n");
-			const renderedMappings = lines.filter(line => line.startsWith('- "row_'));
+			const renderedMappings = lines.filter(line => line.includes('(MCP tool "row_'));
 			expect(renderedMappings).toHaveLength(64);
-			expect(renderedMappings[0]).toBe('- "row_aa" → `mcp__instr_row_aa` — Bounded guidance fixture tool aa.');
-			expect(renderedMappings[63]).toBe('- "row_cl" → `mcp__instr_row_cl` — Bounded guidance fixture tool cl.');
+			expect(renderedMappings[0]).toBe(
+				'- `mcp__instr_row_aa` (MCP tool "row_aa") — Bounded guidance fixture tool aa.',
+			);
+			expect(renderedMappings[63]).toBe(
+				'- `mcp__instr_row_cl` (MCP tool "row_cl") — Bounded guidance fixture tool cl.',
+			);
 			expect(prompt).toContain("omitted");
 			// The tool the bound omits still appears once, on its catalog line.
 			const omittedLine = lines.find(
 				line => line.includes("mcp__instr_row_cm") && line.includes("Bounded guidance fixture tool cm."),
 			);
-			expect(omittedLine).not.toContain("→");
+			expect(omittedLine).not.toContain("(MCP tool");
 			const mountedRows = session
 				.getToolCommandEntries()
 				.map(entry => entry.name)

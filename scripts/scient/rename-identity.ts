@@ -37,8 +37,13 @@ const RENAMES: ReadonlyArray<readonly [RegExp, string]> = [
 	// Only where `.omp` is a path segment: after a quote, slash, paren, or tilde, or as a
 	// bare word in prose. A property access (`pkg?.omp`, the plugin manifest key) and a
 	// CSS class (`.omp-mark`) are not the directory. `.omp-plugin` also stays: it is the
-	// marketplace catalog format third-party plugins publish.
-	[/(?<=^|[/"'`(\\~])\.omp(?![A-Za-z0-9_]|-plugin)|(?<=\s)\.omp(?![A-Za-z0-9_-])/gm, ".scient-agent"],
+	// marketplace catalog format third-party plugins publish. `.omp-desktop-presenter` stays too:
+	// it is the lock every agent on the desktop takes before drawing annotations or capturing the
+	// screen, and X11 has no other way to keep one agent's capture out of another's annotations.
+	[
+		/(?<=^|[/"'`(\\~])\.omp(?![A-Za-z0-9_]|-plugin|-desktop-presenter)|(?<=\s)\.omp(?![A-Za-z0-9_-])/gm,
+		".scient-agent",
+	],
 	[/\bPI_CONFIG_DIR\b/g, "SCIENT_AGENT_CONFIG_DIR"],
 	[/\bPI_CONFIG_FILES\b/g, "SCIENT_AGENT_CONFIG_FILES"],
 	[/\bPI_NATIVES_DIR\b/g, "SCIENT_AGENT_NATIVES_DIR"],
