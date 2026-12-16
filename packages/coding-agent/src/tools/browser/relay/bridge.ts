@@ -21,6 +21,10 @@
  * - real child session ids (OOPIFs, workers) — created by Chrome under the
  *   shared root session and passed through verbatim
  */
+// scient(SA-DESKTOP-TABS): begin - Explicit access to shared Chrome profiles.
+import { DESKTOP_BUSY } from "./protocol";
+import { DesktopTabs } from "../../../scient/desktop-tabs";
+// scient(SA-DESKTOP-TABS): end
 import { isRecord } from "@oh-my-pi/pi-utils";
 import { VERSION } from "@oh-my-pi/pi-utils/dirs";
 import { type CollabHostSnapshot, listCollabHosts, resolveCollabHostLink } from "../../../collab/registry";
@@ -112,6 +116,9 @@ interface TargetInfo {
 }
 
 class CdpConnection {
+	// scient(SA-DESKTOP-TABS): begin - A pending target request can still acquire a session or claim.
+	pendingTargets = 0;
+	// scient(SA-DESKTOP-TABS): end
 	discover = false;
 	autoAttach = false;
 	/** Minted pseudo-sessions owned by this connection. */
@@ -190,6 +197,10 @@ interface ExtInstance {
 	code: string;
 	socket: RelaySocket | null;
 	info: {
+		// scient(SA-DESKTOP-TABS): begin - Bind to the current browser run.
+		desktopSession?: string;
+		desktopCreate?: boolean;
+		// scient(SA-DESKTOP-TABS): end
 		userAgent: string;
 		browserVersion: string;
 		discardedTabsProtocol?: number;
@@ -545,6 +556,23 @@ export class RelayBridge {
 	/** Tab registries keyed by `<instance code>:<chrome tabId>`; one namespace per browser instance. */
 	#tabs = new Map<string, TabState>();
 	#conns = new Map<number, CdpConnection>();
+	// scient(SA-DESKTOP-TABS): begin - Keep transport-specific control outside normal CDP.
+	readonly #desktop = new DesktopTabs<ExtInstance>(
+		() => this.#instances.values(),
+		(req, inst) => this.#rpc(req, inst),
+		key => {
+			const tab = this.#tabs.get(key);
+			return (
+				!tab ||
+				this.#claimed(key) ||
+				!!(tab.attached || tab.attaching || tab.detaching || tab.closing) ||
+				this.#closeOnHello.has(key)
+			);
+		},
+		key => this.#log("Desktop tab release failed", { key }),
+		(tab, inst) => this.#onTabUpsert(tab, inst.instanceId),
+	);
+	// scient(SA-DESKTOP-TABS): end
 	#connSeq = 0;
 	#sessionSeq = 0;
 	#rpcSeq = 0;
@@ -792,6 +820,9 @@ export class RelayBridge {
 		this.#socketInstance.delete(socket);
 		const inst = this.#instances.get(instanceId);
 		if (!inst || inst.socket !== socket) return;
+		// scient(SA-DESKTOP-TABS): begin - Do not replay actions after disconnect.
+		this.#desktop.revoke(instanceId);
+		// scient(SA-DESKTOP-TABS): end
 		inst.socket = null;
 		inst.goneSince = Date.now();
 		inst.updating = false;
@@ -851,7 +882,15 @@ export class RelayBridge {
 				else pending.reject(new Error(msg.error ?? "extension rpc failed"));
 				return;
 			}
+			// scient(SA-DESKTOP-TABS): begin - End an outstanding lease on takeover.
+			case "desktopChanged":
+				this.#desktop.revoke(instanceId, msg.tabId);
+				return;
+			// scient(SA-DESKTOP-TABS): end
 			case "cdpEvent":
+				// scient(SA-DESKTOP-TABS): begin - Deliver only the borrowed page to Desktop.
+				if (this.#desktop.busy(tabKeyOf(inst.code, msg.tabId))) return this.#desktop.event(inst, msg);
+				// scient(SA-DESKTOP-TABS): end
 				this.#onCdpEvent(tabKeyOf(inst.code, msg.tabId), msg.sessionId, msg.method, msg.params);
 				return;
 			case "detached":
@@ -956,6 +995,9 @@ export class RelayBridge {
 			for (const tab of this.#tabs.values()) {
 				if (tab.instanceId === instanceId) this.#resetRuntime(tab);
 			}
+			// scient(SA-DESKTOP-TABS): begin - A replacement link needs a new loan.
+			this.#desktop.revoke(instanceId);
+			// scient(SA-DESKTOP-TABS): end
 			this.#rejectPendingExtensionRpcs(instanceId, new ExtensionReplacedError());
 			this.#socketInstance.delete(inst.socket);
 			inst.socket.close();
@@ -981,6 +1023,11 @@ export class RelayBridge {
 		// A new socket starts idle; a busy extension says so right after its hello.
 		inst.busy = false;
 		inst.info = {
+			// scient(SA-DESKTOP-TABS): begin - Exclude older extensions without consent.
+			...(msg.desktopSharing && msg.browserSession
+				? { desktopSession: msg.browserSession, desktopCreate: msg.desktopCreate === true }
+				: {}),
+			// scient(SA-DESKTOP-TABS): end
 			userAgent: msg.userAgent,
 			browserVersion: msg.browserVersion,
 			discardedTabsProtocol: msg.discardedTabsProtocol,
@@ -1250,6 +1297,13 @@ export class RelayBridge {
 		this.#log("cdp client connected", { conn: conn.id });
 		const parsed = claim ? parseTargetId(claim) : null;
 		const tab = parsed ? this.#tabs.get(parsed.key) : undefined;
+		// scient(SA-DESKTOP-TABS): begin - Keep claims and delayed closes off borrowed tabs.
+		if (tab && this.#desktop.busy(tab.tabKey)) {
+			this.#conns.delete(conn.id);
+			socket.close();
+			return conn.id;
+		}
+		// scient(SA-DESKTOP-TABS): end
 		if (tab) {
 			// Chrome refused the tab over what its page holds: another extension's frame, which the extension may
 			// empty once the tab is claimed, or Chrome's PDF viewer, which the tab may have left meanwhile. The worker
@@ -1265,6 +1319,9 @@ export class RelayBridge {
 	cdpClosed(connId: number): void {
 		const conn = this.#conns.get(connId);
 		if (!conn) return;
+		// scient(SA-DESKTOP-TABS): begin - Release before reclaiming connections.
+		this.#desktop.disconnect(conn);
+		// scient(SA-DESKTOP-TABS): end
 		this.#conns.delete(connId);
 		this.#downloadOwners.release(connId);
 		const letGoAt = Date.now();
@@ -1316,11 +1373,41 @@ export class RelayBridge {
 	// ---- command routing -------------------------------------------------------
 
 	async #handleCdpCommand(conn: CdpConnection, msg: CdpCommand): Promise<void> {
+		// scient(SA-DESKTOP-TABS): begin - Use a dedicated connection per loan.
+		if (
+			(msg.method === "Scient.borrow" || msg.method === "Scient.create") &&
+			(conn.autoAttach || conn.discover || conn.sessions.size || conn.claims.size || conn.pendingTargets)
+		)
+			throw new Error("A Chrome loan requires a dedicated connection.");
+		if (this.#desktop.active(conn) && !msg.method.startsWith("Scient.")) {
+			const parsed = typeof msg.params?.targetId === "string" ? parseTargetId(msg.params.targetId) : null;
+			if (msg.method !== "OMP.armDownloads" || !parsed || !this.#desktop.owns(conn, parsed.key))
+				throw new Error(DESKTOP_BUSY);
+		}
+		if (msg.method.startsWith("Scient.")) {
+			this.#reply(conn, msg, await this.#desktop.command(conn, msg.method, msg.params ?? {}));
+			return;
+		}
+		// scient(SA-DESKTOP-TABS): end
 		const sessionId = msg.sessionId;
 		if (!sessionId) {
+			// scient(SA-DESKTOP-TABS): begin - Do not mix in-flight target acquisition with a Desktop loan.
+			if (msg.method === "Target.attachToTarget" || msg.method === "Target.createTarget") {
+				conn.pendingTargets++;
+				try {
+					return await this.#handleBrowserCommand(conn, msg);
+				} finally {
+					conn.pendingTargets--;
+				}
+			}
+			// scient(SA-DESKTOP-TABS): end
 			await this.#handleBrowserCommand(conn, msg);
 			return;
 		}
+		// scient(SA-DESKTOP-TABS): begin - Keep claims and delayed closes off borrowed tabs.
+		const key = conn.sessions.get(sessionId)?.tabKey ?? this.#realSessionTabs.get(sessionId);
+		if (key && this.#desktop.busy(key)) throw new Error("Scient Desktop controls this tab.");
+		// scient(SA-DESKTOP-TABS): end
 		const ref = conn.sessions.get(sessionId);
 		if (ref?.kind === "tab") {
 			this.#handleTabSessionCommand(conn, msg, ref);
@@ -2331,6 +2418,9 @@ export class RelayBridge {
 	#onTabRemoved(tabKey: string): void {
 		const tab = this.#tabs.get(tabKey);
 		if (!tab) return;
+		// scient(SA-DESKTOP-TABS): begin - Retire a closed target.
+		this.#desktop.revoke(tab.instanceId, tab.tabId);
+		// scient(SA-DESKTOP-TABS): end
 		this.#downloadOwners.tabClosed(tabKey);
 		this.#tabPdfs.delete(tabKey);
 		if (this.#downloadNames.delete(tabKey)) void this.#syncDownloadNaming(tab.instanceId);
@@ -2825,6 +2915,9 @@ export class RelayBridge {
 			})
 			.catch(err => {
 				const error = err instanceof Error ? err.message : String(err);
+				// scient(SA-DESKTOP-TABS): begin - A loan is temporary, never a Chrome refusal.
+				if (error.includes(DESKTOP_BUSY)) return false;
+				// scient(SA-DESKTOP-TABS): end
 				this.#log("attach failed", { tabKey: tab.tabKey, url: tab.url, error });
 				if (!(err instanceof ExtensionReplacedError) && generation === tab.attachGeneration) {
 					tab.refuse(error || "Chrome refused the attach", FOREIGN_FRAME_REFUSAL.test(error));
@@ -2851,6 +2944,9 @@ export class RelayBridge {
 	}
 
 	#eligible(tab: TabState): boolean {
+		// scient(SA-DESKTOP-TABS): begin - A loan is temporary, never a Chrome refusal.
+		if (this.#desktop.busy(tab.tabKey)) return false;
+		// scient(SA-DESKTOP-TABS): end
 		if (tab.refusal) return false;
 		const instance = this.#instances.get(tab.instanceId);
 		if (!instance?.socket || instance.info?.discardedTabsProtocol !== DISCARDED_TABS_PROTOCOL_VERSION) return false;
@@ -3085,7 +3181,12 @@ export class RelayBridge {
 	/** Connections that drive `tabKey`: they claimed it, or hold a page session on it. */
 	#tabDrivers(tabKey: string): CdpConnection[] {
 		return [...this.#conns.values()].filter(
-			conn => conn.claims.has(tabKey) || conn.sessionsForTab(tabKey, "page").length > 0,
+			// scient(SA-DESKTOP-TABS): begin - Route attributed download receipts.
+			conn =>
+				this.#desktop.owns(conn, tabKey) ||
+				conn.claims.has(tabKey) ||
+				conn.sessionsForTab(tabKey, "page").length > 0,
+			// scient(SA-DESKTOP-TABS): end
 		);
 	}
 
@@ -3194,6 +3295,9 @@ export class RelayBridge {
 	 * mid-call, or Chrome refusing every try) is closed at that browser's next hello, unless the user closed it.
 	 */
 	async #closeTab(key: string, tabId: number, inst: ExtInstance): Promise<void> {
+		// scient(SA-DESKTOP-TABS): begin - Keep claims and delayed closes off borrowed tabs.
+		if (this.#desktop.busy(key)) throw new Error("Scient Desktop controls this tab.");
+		// scient(SA-DESKTOP-TABS): end
 		const tab = this.#tabs.get(key);
 		if (tab) tab.closing = true;
 		try {
@@ -3201,6 +3305,9 @@ export class RelayBridge {
 		} catch (err) {
 			// The tab stays open, so a later detach is Chrome's own again.
 			if (tab) tab.closing = false;
+			// scient(SA-DESKTOP-TABS): begin - A loan is temporary, never a Chrome refusal.
+			if (String(err).includes(DESKTOP_BUSY)) throw err;
+			// scient(SA-DESKTOP-TABS): end
 			this.#closeOnHello.set(key, tab?.url ?? "");
 			throw err;
 		}
