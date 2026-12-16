@@ -1,5 +1,12 @@
+import type { Settings } from "../config/settings";
+import { cfgToolsCommandDocs, cfgToolsCommandInline } from "../tools/settings";
 import { truncateHeadBytes } from "../tools/streaming-output";
-import type { ToolCommandPromptDocs, ToolCommandState } from "../tools/tool-commands";
+import {
+	listToolCommands,
+	planToolCommandPromptDocs,
+	type ToolCommandPromptDocs,
+	type ToolCommandState,
+} from "../tools/tool-commands";
 import { prompt } from "@oh-my-pi/pi-utils";
 import catalogTemplate from "./command-catalog.md" with { type: "text" };
 import serviceRow from "./command-service-row.md" with { type: "text" };
@@ -122,7 +129,7 @@ export function projectCommandServices(
 }
 
 /** A mount notice carries its services' rows inside its wrapper. */
-export function withServiceRows(notice: string, section: string): string {
+function withServiceRows(notice: string, section: string): string {
 	const end = notice.lastIndexOf("</system-notice>");
 	return section && end >= 0 ? `${notice.slice(0, end)}\n${section}\n${notice.slice(end)}` : notice;
 }
@@ -143,6 +150,51 @@ export function evalPromptToolNames(
 		if (alias && !state.tools.has(alias)) hidden.add(alias);
 	}
 	return names.filter(name => !hidden.has(name));
+}
+
+/**
+ * The command surface's service rows under the session's command-docs settings, in each form Oh My Pi's
+ * session tools use: the eval description, the route projection, the summary-listed names and a mount
+ * notice, for which `only` names the mounted commands. The docs plan and the service projection are worked
+ * out once, when first needed; each read of `routes` lists the remaining commands again.
+ */
+export function commandServices(state: ToolCommandState | undefined, settings: Settings, only?: ReadonlySet<string>) {
+	let docs: ToolCommandPromptDocs | undefined;
+	const getDocs = () =>
+		(docs ??=
+			state &&
+			planToolCommandPromptDocs(state, cfgToolsCommandDocs.get(settings), cfgToolsCommandInline.get(settings)));
+	let projection: ReturnType<typeof projectCommandServices> | undefined;
+	const services = () => (projection ??= projectCommandServices(state, getDocs, only));
+	const routes = () => services().remaining(state ? listToolCommands(state) : []);
+	return {
+		/** Names the service rows list. */
+		get names(): ReadonlySet<string> {
+			return services().names;
+		},
+		/** The rows, as a prompt section; empty without services. */
+		get section(): string {
+			return services().section;
+		},
+		/** Mounted commands no service row lists, for Oh My Pi's route projection. */
+		get routes() {
+			return routes();
+		},
+		/** `tools` without the ones a service row lists. */
+		remaining: <T extends ServiceTool>(tools: T[]) => services().remaining(tools),
+		/** The eval description's tool names without those a service row covers. */
+		evalToolNames: (names: string[]) => evalPromptToolNames(names, state, getDocs),
+		/** Names the rows list, and the routed commands `project` lists that the catalog summarises. */
+		summaryListedNames: (project: (tools: ReturnType<typeof routes>) => { mappings: readonly { name: string }[] }) =>
+			new Set([
+				...services().names,
+				...project(routes())
+					.mappings.filter(mapping => getDocs()?.catalog.has(mapping.name))
+					.map(mapping => mapping.name),
+			]),
+		/** A mount notice with the rows inside its wrapper. */
+		notice: (text: string) => withServiceRows(text, services().section),
+	};
 }
 
 /** Read the live roster so unmounts and command aliases take effect on the next read. */
