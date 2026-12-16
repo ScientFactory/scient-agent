@@ -94,14 +94,15 @@ export class RpcNextMessagePredictor {
 		// The journal id the usage ledger accepts, and the entry the side turn branched from.
 		const owner = { sessionId: session.sessionManager.getSessionId(), parentId: session.sessionManager.getLeafId() };
 		try {
-			const { replyText, assistantMessage } = await session.runEphemeralTurn({
+			const { replyText } = await session.runEphemeralTurn({
 				promptText: renderComposerPredictionPrompt(),
 				maxTokens: composerPredictionCapFits(session) ? COMPOSER_PREDICTION_MAX_TOKENS : undefined,
 				minimizeEffort: true,
 				signal: AbortSignal.any([abort.signal, deadline]),
+				// Each request the provider settled, as Oh My Pi's controller records it: paid for even when it
+				// failed, was cancelled or is no longer wanted.
+				onUsage: message => this.#recordUsage(owner, message),
 			});
-			// Paid for even when it is no longer wanted.
-			this.#recordUsage(owner, assistantMessage);
 			if (abort.signal.aborted || anchor(session) !== lastMessage) return null;
 			return parseComposerPrediction(replyText) ?? null;
 		} catch (error) {
@@ -122,6 +123,9 @@ export class RpcNextMessagePredictor {
 					model: message.model,
 					usage: message.usage,
 					stopReason: message.stopReason,
+					errorMessage: message.errorMessage,
+					duration: message.duration,
+					ttft: message.ttft,
 				},
 				owner,
 			);

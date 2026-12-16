@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { AgentMessage } from "@oh-my-pi/pi-agent-core";
+import type { AssistantMessage } from "@oh-my-pi/pi-ai";
 import type { EphemeralTurnOptions } from "../../src/session/agent-session-types";
 import { RpcNextMessagePredictor, SKIP_REPLY } from "../../src/scient/next-message";
 
@@ -30,12 +31,21 @@ function fakeSession() {
 			},
 		},
 		ephemeralMaxTokensPreservesRequest: () => true,
+		// Like Oh My Pi's: every request the provider settles, finished or aborted, reaches onUsage.
 		runEphemeralTurn: (options: EphemeralTurnOptions) => {
 			const { promise, resolve, reject } = Promise.withResolvers<{ replyText: string; assistantMessage: unknown }>();
-			options.signal?.addEventListener("abort", () => reject(options.signal?.reason));
+			const settle = (stopReason: string) => {
+				const message = { api: "test", usage: { output: 3 }, stopReason } as unknown as AssistantMessage;
+				options.onUsage?.(message);
+				return message;
+			};
+			options.signal?.addEventListener("abort", () => {
+				settle("aborted");
+				reject(options.signal?.reason);
+			});
 			turns.push({
 				options,
-				resolve: reply => resolve({ replyText: reply, assistantMessage: { api: "test", usage: {} } }),
+				resolve: reply => resolve({ replyText: reply, assistantMessage: settle("stop") }),
 			});
 			return promise;
 		},
@@ -59,6 +69,14 @@ describe("predict_next_message", () => {
 		turns[0].resolve('"Run it on the full dataset"');
 		expect(await pending).toBe("Run it on the full dataset");
 		expect(usage).toHaveLength(1);
+	});
+
+	it("records the usage of a prediction cancelled after the provider billed it", async () => {
+		const { session, usage, emit } = fakeSession();
+		const pending = predictor(session).predict();
+		emit("agent_start");
+		expect(await pending).toBeNull();
+		expect(usage).toEqual([expect.objectContaining({ stopReason: "aborted", usage: { output: 3 } })]);
 	});
 
 	it("returns null for a skip, a newer request, a turn that starts, a conversation that moved on and a running turn", async () => {
