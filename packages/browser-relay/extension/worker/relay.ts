@@ -24,6 +24,9 @@ import {
 	type TabSnapshot,
 } from "../../../coding-agent/src/tools/browser/relay/protocol";
 import { ownedDebuggerTabs } from "../debugger-ownership";
+// scient(SA-DESKTOP-TABS): begin - Retire disconnected loans.
+import { borrowed, deferBlank, endLoans } from "../scient/desktop";
+// scient(SA-DESKTOP-TABS): end
 import { adoptOrphans, releaseLink } from "./attachments";
 import {
 	type FromNativeHost,
@@ -80,6 +83,9 @@ class Link implements RelayLink {
 	close(reason: string): void {
 		this.#open = false;
 		this.calls.failAll(reason);
+		// scient(SA-DESKTOP-TABS): begin - Release only this link.
+		endLoans(this);
+		// scient(SA-DESKTOP-TABS): end
 		releaseLink(this);
 	}
 }
@@ -168,6 +174,10 @@ async function buildHello(origin: Link): Promise<ExtToRelayMessage> {
 	const versionMatch = /Chrome\/[\d.]+/.exec(navigator.userAgent);
 	return {
 		t: "hello",
+		// scient(SA-DESKTOP-TABS): begin - Signal support to the local native host.
+		desktopSharing: origin === link,
+		desktopCreate: origin === link,
+		// scient(SA-DESKTOP-TABS): end
 		instanceId: await ensureInstanceId(),
 		browserSession: await ensureBrowserSession(),
 		userAgent: navigator.userAgent,
@@ -215,6 +225,12 @@ function handleRelayLine(raw: string, origin: Link, sendReply: (message: ExtToRe
 				if (origin.open) sendReply(reply);
 			};
 			const { id } = msg;
+			// scient(SA-DESKTOP-TABS): begin - Only the native link serves Desktop, including the sharing controls.
+			if (msg.op === "desktop" && origin !== link) {
+				answer({ t: "rpcResult", id, ok: false, error: "Desktop requires a local relay." });
+				return;
+			}
+			// scient(SA-DESKTOP-TABS): end
 			const run = handlers
 				? handlers.rpc(msg, origin)
 				: Promise.reject(new Error("worker not ready"));
@@ -237,7 +253,14 @@ const chatLinks = new Set<(message: ExtToRelayMessage) => void>();
 
 /** Forward browser lifecycle events to each bridge tracking this Chrome profile. */
 export function broadcastRelayEvent(message: ExtToRelayMessage): void {
+	// scient(SA-DESKTOP-TABS): begin - Reserve a fresh blank before other links can attach.
+	if ((message.t === "tabCreated" || message.t === "tabUpdated") &&
+		deferBlank(message.tab.tabId, message.tab.url, () => broadcastRelayEvent(message))) return;
+	// scient(SA-DESKTOP-TABS): end
 	post(message);
+	// scient(SA-DESKTOP-TABS): begin - Only the local terminal relay accepts Desktop loans.
+	if (message.t === "cdpEvent" && borrowed(message.tabId)) return;
+	// scient(SA-DESKTOP-TABS): end
 	for (const send of chatLinks) send(message);
 }
 
