@@ -58,7 +58,8 @@ Propose general fixes upstream and track any interim hook in the ledger.
 
 ## Build
 
-Use Bun 1.4.4 or newer, CMake, Ninja and rustup with the [pinned toolchain](rust-toolchain.toml).
+Use Bun at least as new as `BUN_VERSION` in [scient.yml](.github/workflows/scient.yml), CMake, Ninja
+and rustup with the [pinned toolchain](rust-toolchain.toml).
 Put its tools first on `PATH`. A system `rustfmt` can change generator output.
 
 ```sh
