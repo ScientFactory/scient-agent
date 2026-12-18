@@ -761,6 +761,10 @@ export class SessionTools {
 	 */
 	#promptSurfaceScope = new AsyncLocalStorage<PromptSurface>();
 	#toolRegistryMutationTail: Promise<void> = Promise.resolve();
+	// scient(SA-PROMPT-CACHE): begin - A burst of tool changes renders the prompt once.
+	/** Registry mutations queued or running, so a change with others behind it leaves the render to them. */
+	#toolRegistryMutationsQueued = 0;
+	// scient(SA-PROMPT-CACHE): end
 	#rebuildSystemPrompt: SessionToolsOptions["rebuildSystemPrompt"];
 	#getMcpServerInstructions: SessionToolsOptions["getMcpServerInstructions"];
 	/**
@@ -1381,6 +1385,9 @@ export class SessionTools {
 	/** Serializes every registry and presentation mutation for this session. */
 	runToolRegistryMutation<T>(mutation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
 		if (this.#toolRegistryMutationScope.getStore()) return untilAborted(signal, mutation);
+		// scient(SA-PROMPT-CACHE): begin - A burst of tool changes renders the prompt once.
+		this.#toolRegistryMutationsQueued += 1;
+		// scient(SA-PROMPT-CACHE): end
 		const serialized = this.#toolRegistryMutationTail.then(() => {
 			signal?.throwIfAborted();
 			return this.#toolRegistryMutationScope.run(true, mutation);
@@ -1390,6 +1397,11 @@ export class SessionTools {
 			() => undefined,
 			() => undefined,
 		);
+		// scient(SA-PROMPT-CACHE): begin - A burst of tool changes renders the prompt once.
+		void this.#toolRegistryMutationTail.then(() => {
+			this.#toolRegistryMutationsQueued -= 1;
+		});
+		// scient(SA-PROMPT-CACHE): end
 		return operation;
 	}
 
@@ -1811,7 +1823,14 @@ export class SessionTools {
 	 * Applies an enabled tool set: executable tools follow at once; the head folds only when
 	 * `foldCause` is given or a fold is allowed (see {@link #headFoldAllowed}), else the change is held.
 	 */
-	async #applyActiveToolsByName(toolNames: string[], foldCause?: string, signal?: AbortSignal): Promise<void> {
+	// scient(SA-PROMPT-CACHE): begin - A burst of tool changes renders the prompt once.
+	async #applyActiveToolsByName(
+		toolNames: string[],
+		foldCause?: string,
+		signal?: AbortSignal,
+		holdable = true,
+	): Promise<void> {
+		// scient(SA-PROMPT-CACHE): end
 		const force = foldCause !== undefined;
 		signal?.throwIfAborted();
 		// Special tools are never selected: their presentation follows the command
@@ -1901,7 +1920,12 @@ export class SessionTools {
 		const model = this.#host.model();
 		const immediate = atOnce && !(model && this.#carries(model));
 		// A carried change keeps declared tools as declared, so a changed schema needs a full declaration.
-		const fold = (force || changed) && (this.#headFoldAllowed(force) || immediate || declared === "schema");
+		const due = (force || changed) && (this.#headFoldAllowed(force) || immediate || declared === "schema");
+		// Extensions add late tools one at a time, each its own mutation: rendering the prompt for every
+		// one of hundreds outlasts their deadlines. While others wait behind this change, the fold is held
+		// as drift; the last of them, or the reconcile before the next model call, renders once.
+		const held = due && !force && holdable && this.#toolRegistryMutationsQueued > 1;
+		const fold = due && !held;
 		// scient(SA-PROMPT-CACHE): end
 		// A new model's first head reuses the rendered prompt when nothing it renders from changed.
 		const reusePrompt =
@@ -1943,6 +1967,10 @@ export class SessionTools {
 			this.#headSignature = signature;
 			if (!this.#rebuildSystemPrompt) this.#promptSurface = candidate;
 			this.#commitHead(undefined, foldCause ?? "roster");
+			// scient(SA-PROMPT-CACHE): begin - A burst of tool changes renders the prompt once.
+		} else if (held) {
+			this.#headDrift = true;
+			// scient(SA-PROMPT-CACHE): end
 		} else if (changed) {
 			this.#headDrift = true;
 			this.#commitHead(undefined, "tool-change", true);
@@ -2237,8 +2265,9 @@ export class SessionTools {
 			}
 			// scient(SA-PROMPT-CACHE): begin - Over RPC a restored warm head takes the live tools at once.
 			if (this.#headDrift && !this.#headFoldAllowed(false) && appliesToolChangesAtOnce(this.#host.settings)) {
-				// Applied as a tool change: it folds only when the tools differ from the head's.
-				await this.#applyActiveToolsByName(this.getEnabledToolNames());
+				// Applied as a tool change: it folds only when the tools differ from the head's, and at once,
+				// since the model call it precedes must not go out with a held fold.
+				await this.#applyActiveToolsByName(this.getEnabledToolNames(), undefined, undefined, false);
 				return;
 			}
 			// scient(SA-PROMPT-CACHE): end

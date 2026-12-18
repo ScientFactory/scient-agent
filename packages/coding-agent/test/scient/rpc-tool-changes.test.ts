@@ -94,6 +94,10 @@ interface OpenedSession {
 	wireSchemas: Record<string, string>[];
 	/** The system prompt of each request. */
 	systemPrompts: string[][];
+	/** The tool names of each system prompt render. */
+	renders: string[][];
+	/** The session's tool registry, where an extension's late tools land (sdk.ts). */
+	registry: Map<string, AgentTool>;
 }
 
 /**
@@ -107,6 +111,8 @@ function openSession(
 	const wireTools: string[][] = [];
 	const wireSchemas: Record<string, string>[] = [];
 	const systemPrompts: string[][] = [];
+	const renders: string[][] = [];
+	const registry = new Map<string, AgentTool>([[READ.name, READ]]);
 	const mocks = new Map(
 		MODELS.map(model => [
 			model.id,
@@ -148,12 +154,15 @@ function openSession(
 			refreshSelectedModelMetadata: async (model: typeof MODEL) => model,
 			clearSuppressedSelector: () => {},
 		} as never,
-		toolRegistry: new Map([[READ.name, READ]]),
+		toolRegistry: registry,
 		builtInToolNames: ["read"],
-		rebuildSystemPrompt: async toolNames => ({ systemPrompt: [`tools:${toolNames.join(",")}`] }),
+		rebuildSystemPrompt: async toolNames => {
+			renders.push([...toolNames]);
+			return { systemPrompt: [`tools:${toolNames.join(",")}`] };
+		},
 	});
 	sessions.push(session);
-	return { session, wireTools, wireSchemas, systemPrompts };
+	return { session, wireTools, wireSchemas, systemPrompts, renders, registry };
 }
 
 /** A session whose first reply wrote the prompt cache, with `mcpTools` connected before it. */
@@ -170,6 +179,28 @@ async function warmSession(
 }
 
 describe("tool changes in a process serving an RPC host", () => {
+	it("renders the prompt once for a burst of late tools, and declares them all on the next request", async () => {
+		const settings = Settings.isolated({ "compaction.enabled": false });
+		hostDefault(true);
+		const { session, wireTools, renders, registry } = await warmSession(settings);
+		const rendersBefore = renders.length;
+		// As sdk.ts adds an extension's late tools: one queued mutation each, reading the live list.
+		const names = Array.from({ length: 50 }, (_, index) => `late_${index}`);
+		await Promise.all(
+			names.map(name =>
+				session.runToolRegistryMutation(async () => {
+					registry.set(name, { ...READ, name, label: name });
+					await session.setActiveToolPresentation([...session.getEnabledToolNames(), name], []);
+				}),
+			),
+		);
+		expect(renders.length - rendersBefore).toBe(1);
+		expect(renders.at(-1)).toEqual(["read", ...names]);
+		await session.prompt("second");
+		expect(wireTools.at(-1)).toEqual(["read", ...names]);
+		expect(renders.length - rendersBefore).toBe(1);
+	});
+
 	it("declares an MCP server's tools on the next request, with the prompt cache still warm", async () => {
 		const settings = Settings.isolated({ "compaction.enabled": false });
 		hostDefault(true);
