@@ -51,6 +51,9 @@ before replaying a fix. The ledger also records retired and upstreamed work.
   subagents; a denial names the plugin and its reason. Hosts turn hooks off for
   background sessions with `SCIENT_AGENT_DISABLE_PLUGIN_HOOKS=1`, and read the
   supported versions and components from `agentPlugins` in `--runtime-info`.
+  `SCIENT_AGENT_PLUGIN_DATA_DIRS` maps package roots to shared data directories and runs
+  only the listed packages' hooks; the host delivers their skills and MCP servers itself.
+  Scient Desktop uses this map alone. A root also loaded another way loads once.
 - `SA-CHATGPT-APPS` lists connected apps with `scient-agent apps --json` and enables
   tools through `SCIENT_AGENT_CHATGPT_APPS`. `SA-DICTATION` uses ChatGPT sign-in for
   `scient-agent dictate <file> --json`, which uploads the recording.
