@@ -401,6 +401,9 @@ export class ExtensionToolWrapper<TParameters extends TSchema = TSchema, TDetail
 					},
 					signal,
 					this.#agent,
+					// scient(SA-AGENT-PLUGINS): begin - portable PreToolUse needs the tool and its input.
+					{ tool: this.tool, args: this.#observableArgs(params, context) },
+					// scient(SA-AGENT-PLUGINS): end
 				)) as ToolCallEventResult | undefined;
 
 				const applied = applyToolCallResult(
@@ -494,11 +497,20 @@ export class ExtensionToolWrapper<TParameters extends TSchema = TSchema, TDetail
 				? sessionApprovalScope(resolved, toolName)
 				: undefined;
 		const sessionApproved = sessionScope !== undefined && this.runner.hasSessionApproval(sessionScope.key);
+		// scient(SA-AGENT-PLUGINS): begin - a PreToolUse allow satisfies only the approval mode's own prompt, never a policy, restriction or safety check.
+		const portableAllowed =
+			resolved.policy === "prompt" &&
+			resolved.source === "mode" &&
+			pendingSafetyChecks.length === 0 &&
+			(this.runner.portableHooks?.consumeAllow(toolCallId, [effectiveParams, observableArgs]) ?? false);
 		const approvalCheck = {
-			required: pendingSafetyChecks.length > 0 || (resolved.policy === "prompt" && !acpBypass && !sessionApproved),
+			required:
+				pendingSafetyChecks.length > 0 ||
+				(resolved.policy === "prompt" && !acpBypass && !sessionApproved && !portableAllowed),
 			reason:
 				resolved.reason === undefined ? undefined : (secrets?.sanitizeText(resolved.reason) ?? resolved.reason),
 		};
+		// scient(SA-AGENT-PLUGINS): end
 		const interceptorEnabled = approvalSettings ? cfgToolInterceptorEnabled.get(approvalSettings) : false;
 		if (interceptorEnabled && approvalSettings && !acpBypass) {
 			const aliases = [resolved.policyKey, this.tool.customWireName].filter(
@@ -718,6 +730,9 @@ export class ExtensionToolWrapper<TParameters extends TSchema = TSchema, TDetail
 					isError: !!executionError || result.isError === true,
 				},
 				this.#agent,
+				// scient(SA-AGENT-PLUGINS): begin - portable PostToolUse needs the tool, its input and whether it was aborted.
+				{ tool: this.tool, args: this.#observableArgs(effectiveParams, context), signal },
+				// scient(SA-AGENT-PLUGINS): end
 			);
 
 			// Handler context reports into this call's sink like tool-authored

@@ -783,6 +783,13 @@ import {
 	cfgToolsApproval,
 } from "../tools/settings";
 import { cfgTtsrJudge } from "../export/ttsr-settings";
+// scient(SA-AGENT-PLUGINS): begin - portable UserPromptSubmit judges each request a user or host submits.
+import {
+	PluginHookPromptDeniedError,
+	PORTABLE_HOOK_CONTEXT_MESSAGE_TYPE,
+	type PortablePromptSubmitOutcome,
+} from "../extensibility/portable-hooks";
+// scient(SA-AGENT-PLUGINS): end
 
 /** Advisor settings whose edit toggles or rebuilds a running advisor. */
 const cfgAdvisorRuntimeInputs = combine({
@@ -6678,7 +6685,13 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				endLoop({ continuing: true });
 				return;
 			}
-			const sessionStopWillContinue = await this.#emitSessionStopEvent(activeMessages, msg);
+			// scient(SA-AGENT-PLUGINS): begin - portable Stop runs only after a response that completed normally (spec §7.3.8).
+			const sessionStopWillContinue = await this.#emitSessionStopEvent(
+				activeMessages,
+				msg,
+				msg.stopReason === "stop" && emptyOutputRecovery !== "terminal",
+			);
+			// scient(SA-AGENT-PLUGINS): end
 			endLoop(sessionStopWillContinue ? { continuing: true } : undefined);
 		}
 	};
@@ -7151,6 +7164,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 					input: normalizeToolEventInput(ctx.tool.name, resolveToolEventInput(ctx.tool, eventArgs)),
 				},
 				signal,
+				// scient(SA-AGENT-PLUGINS): begin - portable PreToolUse needs the tool and its input.
+				undefined,
+				{ tool: ctx.tool, args: eventArgs },
+				// scient(SA-AGENT-PLUGINS): end
 			);
 		} catch (error) {
 			runner.clearLoopToolCall?.(ctx.toolCall.id, ctx.tool.name);
@@ -7382,6 +7399,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	async #emitSessionStopEvent(
 		messages: AgentMessage[],
 		lastAssistantMessage = this.getLastAssistantMessage(),
+		// scient(SA-AGENT-PLUGINS): begin - whether the response completed normally, which portable Stop requires.
+		completedNormally = false,
+		// scient(SA-AGENT-PLUGINS): end
 	): Promise<boolean> {
 		if (this.#abortInProgress || this.#isDisposed || this.#activeAgentPromptGeneration !== this.#promptGeneration) {
 			this.#resetSessionStopContinuationState();
@@ -7391,15 +7411,20 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			return false;
 		}
 		const generation = this.#promptGeneration;
-		const result = await this.#extensionRunner.emitSessionStop({
-			messages,
-			turn_id: Math.max(0, this.#turnIndex - 1),
-			last_assistant_message: lastAssistantMessage,
-			session_id: this.sessionId,
-			session_file: this.sessionFile,
-			stop_hook_active: this.#sessionStopHookActive,
-			signal: this.#postPromptTasksAbortController.signal,
-		});
+		// scient(SA-AGENT-PLUGINS): begin - portable Stop runs only after a normal end of turn.
+		const result = await this.#extensionRunner.emitSessionStop(
+			{
+				messages,
+				turn_id: Math.max(0, this.#turnIndex - 1),
+				last_assistant_message: lastAssistantMessage,
+				session_id: this.sessionId,
+				session_file: this.sessionFile,
+				stop_hook_active: this.#sessionStopHookActive,
+				signal: this.#postPromptTasksAbortController.signal,
+			},
+			{ completedNormally },
+		);
+		// scient(SA-AGENT-PLUGINS): end
 		if (this.#promptGeneration !== generation || this.#abortInProgress || this.#isDisposed) {
 			this.#resetSessionStopContinuationState();
 			return false;
@@ -11131,6 +11156,18 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		// user's message that steer this turn. User-authored prompts only — synthetic /
 		// agent-initiated turns never trigger them.
 		const keywordNotices = options?.synthetic ? [] : this.#createMagicKeywordNotices(expandedText);
+		// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges the request; its context travels with it like a keyword notice.
+		const pluginPromptContext = await this.#pluginPromptSubmit(
+			expandedText,
+			options?.synthetic ? "agent" : (options?.attribution ?? "user"),
+		);
+		if (this.#promptGeneration !== preflightGeneration) {
+			this.#reportDroppedPrompt(typedText, options, followUps);
+			if (options?.throwOnDrop) throw new PromptDroppedError();
+			return true;
+		}
+		if (pluginPromptContext) keywordNotices.push(pluginPromptContext);
+		// scient(SA-AGENT-PLUGINS): end
 
 		// A turn the agent started on its own (an IRC wake, a background delivery, a continuation)
 		// does not make a prompt that asked for a turn of its own busy: it takes the next turn.
@@ -11746,7 +11783,15 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			const basePreparation = await this.#tools.buildSystemPromptForAgentStart(recallText, isCurrent, signal);
 			laps.lap("systemPromptMs");
 			if (!isCurrent()) return cancelled;
-			const result = await this.#extensionRunner?.emitBeforeAgentStart(prompt, images, basePreparation.systemPrompt);
+			// scient(SA-AGENT-PLUGINS): begin - SessionStart handlers stop when this setup is cancelled.
+			const result = await this.#extensionRunner?.emitBeforeAgentStart(
+				prompt,
+				images,
+				basePreparation.systemPrompt,
+				undefined,
+				signal,
+			);
+			// scient(SA-AGENT-PLUGINS): end
 			laps.lap("hooksMs");
 			if (!isCurrent()) return cancelled;
 			// Overrides are opaque replacements, not string patches. Re-run only policy preparation
@@ -12411,14 +12456,20 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		// Stamp before image preprocessing so a queued image steer measures from
 		// the operator's submission, not after the vision-model description.
 		const submittedAt = Date.now();
-		const preparing = this.#queueUserMessage(expanded, images, "steer", {
-			timestamp: submittedAt,
-			attribution: options?.attribution,
-			richText: expanded === text ? options?.richText : undefined,
-			audios: options?.audios,
-			rawText: text,
-			onPromptQueued: options?.onPromptQueued,
-		});
+		// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges a steer before it is queued; its context leaves the queue with it.
+		const preparing = (async () => {
+			const pluginContext = await this.#pluginPromptSubmit(expanded, options?.attribution ?? "user");
+			return this.#queueUserMessage(expanded, images, "steer", {
+				timestamp: submittedAt,
+				attribution: options?.attribution,
+				richText: expanded === text ? options?.richText : undefined,
+				audios: options?.audios,
+				rawText: text,
+				onPromptQueued: options?.onPromptQueued,
+				pluginContext,
+			});
+		})();
+		// scient(SA-AGENT-PLUGINS): end
 		const tracked = preparing.then(
 			() => {},
 			() => {},
@@ -12477,8 +12528,14 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		// from the operator's submission.
 		const submittedAt = Date.now();
 		if (!options?.synthetic) {
+			// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges a follow-up before it is queued.
+			const pluginContext = await this.#pluginPromptSubmit(expandedText, options?.attribution ?? "user");
+			// scient(SA-AGENT-PLUGINS): end
 			await this.#queueUserMessage(expandedText, images, "followUp", {
 				timestamp: submittedAt,
+				// scient(SA-AGENT-PLUGINS): begin - the hooks' context leaves the queue with the follow-up.
+				pluginContext,
+				// scient(SA-AGENT-PLUGINS): end
 				attribution: options?.attribution,
 				richText: expandedText === text ? options?.richText : undefined,
 				audios: options?.audios,
@@ -12669,6 +12726,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			 * message is not queued, matching prompt()'s idle drop.
 			 */
 			promptGeneration?: number;
+			// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit context, delivered and withdrawn with the message.
+			pluginContext?: CustomMessage;
+			// scient(SA-AGENT-PLUGINS): end
 		},
 	): Promise<boolean> {
 		while (this.#projectMoveInput) await this.#projectMoveInput.promise;
@@ -12694,7 +12754,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			!options?.preparedInput && attribution === "user"
 				? this.#takeQueuedSessionAgentNotice(input.model, mode)
 				: undefined;
-		const prependMessages = options?.prependMessages ?? (notice ? [notice] : []);
+		// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit context joins the message's own notices.
+		const ownNotices = options?.prependMessages ?? (notice ? [notice] : []);
+		const prependMessages = options?.pluginContext ? [...ownNotices, options.pluginContext] : ownNotices;
+		// scient(SA-AGENT-PLUGINS): end
 		// A queued user message (RPC/SDK/collab steer or follow-up, or a typed message
 		// while streaming) is a deliberate resume; re-enable advisor auto-resume that
 		// a user interrupt suppressed. An aside is non-interrupting by design — it must
@@ -12884,6 +12947,38 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		}
 	}
 
+	// scient(SA-AGENT-PLUGINS): begin - portable UserPromptSubmit (spec §7.3.5).
+	/**
+	 * Runs the plugins' UserPromptSubmit hooks for a request submitted to this root session by its
+	 * user or its host; returns the hidden message that carries their context with the request.
+	 * Requests the agent makes itself (`agent` attribution, synthetic turns) and subagents' prompts
+	 * are not submissions. Abort stops the handlers.
+	 * @throws {PluginHookPromptDeniedError} when a hook refuses the request.
+	 */
+	async #pluginPromptSubmit(text: string, attribution: MessageAttribution): Promise<CustomMessage | undefined> {
+		const runner = this.#extensionRunner;
+		if (!runner || this.#agentKind !== "main" || attribution === "agent") return undefined;
+		if (!runner.portableHooks?.handles("UserPromptSubmit")) return undefined;
+		const controller = new AbortController();
+		this.#commandAbortControllers.add(controller);
+		let outcome: PortablePromptSubmitOutcome | undefined;
+		try {
+			outcome = await runner.emitPortablePromptSubmit(text, controller.signal);
+		} finally {
+			this.#commandAbortControllers.delete(controller);
+		}
+		if (outcome?.denial !== undefined) throw new PluginHookPromptDeniedError(outcome.denial);
+		if (outcome?.context === undefined) return undefined;
+		return {
+			role: "custom",
+			customType: PORTABLE_HOOK_CONTEXT_MESSAGE_TYPE,
+			content: outcome.context,
+			display: false,
+			attribution: "agent",
+			timestamp: Date.now(),
+		};
+	}
+	// scient(SA-AGENT-PLUGINS): end
 	/**
 	 * Hand a prompt that never reached the agent back to the host, with the follow-ups
 	 * that rode on it. Synthetic prompts only release their follow-ups.
@@ -13660,8 +13755,14 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 
 		const queueMode = options?.deliverAs;
 		if (queueMode === "followUp" || queueMode === "steer" || (queueMode === "aside" && this.isStreaming)) {
+			// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges a queued programmatic submission too.
+			const pluginContext = await this.#pluginPromptSubmit(text, options?.attribution ?? "user");
+			// scient(SA-AGENT-PLUGINS): end
 			if (
 				!(await this.#queueUserMessage(text, images, queueMode, {
+					// scient(SA-AGENT-PLUGINS): begin - the hooks' context leaves the queue with the message.
+					pluginContext,
+					// scient(SA-AGENT-PLUGINS): end
 					attribution: options?.attribution,
 					rawText: text,
 				}))
