@@ -656,6 +656,16 @@
 				"bun --cwd=packages/coding-agent test test/scient/codex-plugins.test.ts test/scient/codex-plugins-oauth.test.ts test/scient/mcp-host-command.test.ts"
 			]
 		},
+		"SA-AGENT-PLUGINS": {
+			"status": "active",
+			"contract": "Scient Agent reads Agent Plugins packages of specification versions 1.0.0 and 1.1.0 through an explicit version table that maps each manifest $schema to its features: 1.1 adds displayName, privacyPolicyUrl and termsOfServiceUrl, MCP server extensions and the hooks component, and makes a malformed extensions object fatal. A component document such as mcp.json must target the manifest's version (spec 10.1); a mismatch disables only that component. An unknown version is rejected with a diagnostic naming the supported ones.",
+			"owned": ["packages/coding-agent/src/discovery/agent-plugin-versions.ts"],
+			"upstream": [
+				"packages/coding-agent/src/discovery/agent-plugin-format.ts",
+				"packages/coding-agent/test/discovery/agent-plugins.test.ts"
+			],
+			"verification": ["bun --cwd=packages/coding-agent test test/discovery/agent-plugins.test.ts"]
+		},
 		"SA-HINT-STORE": {
 			"status": "upstreamed",
 			"contract": "Concurrent first opens of the skill hint cache serialize WAL initialization so neither session loses its cache to SQLITE_BUSY. This backports Oh My Pi commit 6756add71f5e93755993ecf6bfb89694d83c2626. Drop the hook when aligning to 19.2.1 or later.",
