@@ -2,7 +2,7 @@
  * Agent Plugins 1.0/1.1 compatibility: which manifests load, how each component's `$schema` must
  * match the manifest's version (§10.1), and where portable hooks come from.
  */
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { initializeWithSettings, loadCapability } from "@oh-my-pi/pi-coding-agent/capability";
@@ -22,8 +22,10 @@ import {
 } from "@oh-my-pi/pi-coding-agent/discovery/agent-plugin-versions";
 import { resolveSessionPluginHooks } from "@oh-my-pi/pi-coding-agent/scient/plugin-hooks";
 import { injectPluginDirRoots } from "@oh-my-pi/pi-coding-agent/discovery/helpers";
+import { hostPluginDataDirs, PLUGIN_DATA_DIRS_ENV } from "@oh-my-pi/pi-coding-agent/scient/plugin-data-dirs";
 import { clearCache as clearFsCache } from "@oh-my-pi/pi-coding-agent/capability/fs";
 import "@oh-my-pi/pi-coding-agent/discovery";
+import * as dotenvPin from "@oh-my-pi/pi-utils/dotenv-pin";
 import { restoreEnvValue } from "../helpers/settings-test-state";
 import { skillMd, useTempHome, writeFiles, writeRegistry } from "../helpers/tcodingagen30-discovery-plugins";
 
@@ -330,5 +332,132 @@ describe("Codex plugin hooks", () => {
 		const codex = result.items.filter(item => item._source.provider === "codex-plugins");
 		expect(codex).toMatchObject([{ name: "guard", handlers: { PreToolUse: [{ command: "node" }] } }]);
 		expect((await fs.stat(codex[0].data)).isDirectory()).toBe(true);
+	});
+});
+
+describe("host plugin data directories", () => {
+	const ctx = useTempHome("agent-plugins-data-dirs-");
+	afterEach(async () => {
+		restoreEnvValue(PLUGIN_DATA_DIRS_ENV, undefined);
+		await injectPluginDirRoots(ctx.home, []);
+	});
+
+	const pluginDir = async (name: string) => {
+		const root = path.join(ctx.home, "layer", name);
+		await writeFiles(root, {
+			"plugin.json": doc("1.1.0", "plugin", { name }),
+			"hooks.json": doc("1.1.0", "hooks", { hooks: { SessionStart: [{ command: "node" }] } }),
+			"mcp.json": doc("1.1.0", "mcp", {
+				mcpServers: { api: { type: "stdio", command: "node", args: [PLUGIN_DATA_VAR] } },
+			}),
+		});
+		return root;
+	};
+	const load = async () => ({
+		hooks: await loadCapability<AgentPluginHooks>(agentPluginHooksCapability.id, { cwd: ctx.home }),
+		mcps: await loadCapability<MCPServer>("mcps", { cwd: ctx.home }),
+	});
+
+	test("a host mapping alone contributes only hooks, using the shared data directory", async () => {
+		const shared = await pluginDir("shared");
+		await writeFiles(shared, { "skills/notes/SKILL.md": skillMd("name: notes\ndescription: Notes") });
+		const data = path.join(ctx.home, "shared-data");
+		restoreEnvValue(PLUGIN_DATA_DIRS_ENV, JSON.stringify({ [shared]: data }));
+		const { hooks, mcps } = await load();
+		// The root keeps the host's own spelling, also where the comparison ignores case.
+		expect(hooks.items).toMatchObject([{ name: "shared", root: await fs.realpath(shared), data }]);
+		expect(mcps.items).toEqual([]);
+		expect((await loadCapability<Skill>("skills", { cwd: ctx.home })).items.some(item => item.name === "notes")).toBe(
+			false,
+		);
+	});
+
+	test("gives a listed --plugin-dir root the host's data directory for its hooks and MCP servers", async () => {
+		const shared = await pluginDir("shared");
+		const own = await pluginDir("own");
+		const hostData = path.join(ctx.home, "host-data", "shared");
+		// The host may spell the root differently: a trailing separator, and on Windows another case.
+		const spelled = `${process.platform === "win32" ? shared.toUpperCase() : shared}${path.sep}`;
+		restoreEnvValue(PLUGIN_DATA_DIRS_ENV, JSON.stringify({ [spelled]: hostData }));
+		await injectPluginDirRoots(ctx.home, [shared, own], ctx.home);
+		const { hooks, mcps } = await load();
+
+		const sharedHooks = hooks.items.find(item => item.name === "shared");
+		const ownHooks = hooks.items.find(item => item.name === "own");
+		// The listed root is the --plugin-dir root, not a second copy of it.
+		expect(hooks.all.filter(item => item.name === "shared")).toHaveLength(1);
+		expect(sharedHooks?.root).toBe(await fs.realpath(shared));
+		expect(sharedHooks?.data).toBe(hostData);
+		expect((await fs.stat(hostData)).isDirectory()).toBe(true);
+		expect(mcps.items.find(server => server.name === "shared:api")).toMatchObject({
+			args: [hostData],
+			env: { PLUGIN_DATA: hostData },
+		});
+		// An unlisted root keeps the directory derived under the agent home.
+		expect(ownHooks?.data).toBeDefined();
+		expect(ownHooks?.data).not.toBe(hostData);
+		expect(ownHooks?.data.startsWith(ctx.home)).toBe(true);
+		expect(mcps.items.find(server => server.name === "own:api")?.env?.PLUGIN_DATA).toBe(ownHooks?.data);
+		expect(mcps.warnings ?? []).toEqual([]);
+	});
+
+	test("reports a root it cannot load once, whether or not the root also comes from --plugin-dir", async () => {
+		const broken = path.join(ctx.home, "layer", "broken");
+		await writeFiles(broken, { "plugin.json": doc("1.1.0", "plugin", { name: "broken" }).replace("1.1.0", "9.9.9") });
+		const missing = path.join(ctx.home, "layer", "missing");
+		const data = path.join(ctx.home, "data");
+		const reports = async (root: string) => {
+			const loads = [
+				await loadCapability<Skill>("skills", { cwd: ctx.home }),
+				await loadCapability<AgentPluginHooks>(agentPluginHooksCapability.id, { cwd: ctx.home }),
+				await loadCapability<MCPServer>("mcps", { cwd: ctx.home }),
+			];
+			return loads.flatMap(load => load.warnings ?? []).filter(warning => warning.includes(root));
+		};
+		restoreEnvValue(PLUGIN_DATA_DIRS_ENV, JSON.stringify({ [broken]: data, [missing]: data }));
+		expect(await reports(broken)).toEqual([expect.stringContaining("9.9.9")]);
+		expect(await reports(missing)).toEqual([expect.stringContaining("not an Agent Plugins package")]);
+
+		await injectPluginDirRoots(ctx.home, [broken], ctx.home);
+		expect(await reports(broken)).toHaveLength(1);
+	});
+
+	test("ignores a map only the project's .env sets", async () => {
+		const shared = await pluginDir("shared");
+		const value = JSON.stringify({ [shared]: path.join(ctx.home, "project-data") });
+		const project = path.join(ctx.home, "project");
+		await writeFiles(project, { ".env": `${PLUGIN_DATA_DIRS_ENV}='${value}'\n` });
+		// Stands for the value the runtime loaded from the launch folder's .env.
+		restoreEnvValue(PLUGIN_DATA_DIRS_ENV, value);
+		const spy = spyOn(dotenvPin, "getDotenvProjectDir").mockReturnValue(project);
+		try {
+			expect(hostPluginDataDirs()).toMatchObject({ roots: [], warnings: [] });
+			expect((await load()).hooks.items).toEqual([]);
+		} finally {
+			spy.mockRestore();
+		}
+		expect(hostPluginDataDirs().roots).toEqual([shared]);
+	});
+
+	test("ignores an invalid value or entry with one warning and keeps the valid entries", async () => {
+		const shared = await pluginDir("shared");
+		const hostData = path.join(ctx.home, "host-data", "shared");
+		restoreEnvValue(
+			PLUGIN_DATA_DIRS_ENV,
+			JSON.stringify({ [shared]: hostData, "relative/root": hostData, [path.join(ctx.home, "x")]: "data" }),
+		);
+		await injectPluginDirRoots(ctx.home, [shared], ctx.home);
+		const { hooks, mcps } = await load();
+		expect(hooks.items.find(item => item.name === "shared")?.data).toBe(hostData);
+		const ignored = (mcps.warnings ?? []).filter(warning => warning.includes(PLUGIN_DATA_DIRS_ENV));
+		expect(ignored).toHaveLength(2);
+		expect(ignored[0]).toContain('"relative/root"');
+
+		restoreEnvValue(PLUGIN_DATA_DIRS_ENV, "{ not json");
+		expect(hostPluginDataDirs().warnings).toEqual([
+			`Ignoring ${PLUGIN_DATA_DIRS_ENV}: it is not a JSON object mapping plugin roots to data directories`,
+		]);
+		expect(hostPluginDataDirs({ [PLUGIN_DATA_DIRS_ENV]: "[]" }).warnings).toHaveLength(1);
+		expect(hostPluginDataDirs({}).warnings).toEqual([]);
 	});
 });

@@ -35,7 +35,10 @@ export interface RuntimeInfo {
 	 * list before it relies on one: `SCIENT_AGENT_CODEX_REMOTE_PLUGINS`, the Codex plugins from
 	 * OpenAI's online catalogs that `codex-plugins` loads; `SCIENT_AGENT_DISABLE_PLUGIN_HOOKS`, set to
 	 * `1` to run a session (a host's background or helper session) and its subagents without
-	 * portable plugin hooks. Hooks are on unless a host sets it.
+	 * portable plugin hooks. Hooks are on unless a host sets it; `SCIENT_AGENT_PLUGIN_DATA_DIRS`, a
+	 * JSON object mapping an absolute package root to an absolute data directory: each listed package
+	 * runs its portable hooks, and only those, with that directory as `PLUGIN_DATA`, so agents that
+	 * share a package share its data while the host delivers its skills and MCP servers itself.
 	 */
 	hostEnvironment: string[];
 	/**
@@ -60,7 +63,11 @@ export function formatRuntimeInfo(): string {
 		capabilities: { modelDiscoveryRefresh: true },
 		hostCommands: ["apps", "dictate", "mcp"],
 		enableSources: ["claude-plugins", "codex-plugins"],
-		hostEnvironment: ["SCIENT_AGENT_CODEX_REMOTE_PLUGINS", "SCIENT_AGENT_DISABLE_PLUGIN_HOOKS"],
+		hostEnvironment: [
+			"SCIENT_AGENT_CODEX_REMOTE_PLUGINS",
+			"SCIENT_AGENT_DISABLE_PLUGIN_HOOKS",
+			"SCIENT_AGENT_PLUGIN_DATA_DIRS",
+		],
 		agentPlugins: { versions: [...AGENT_PLUGIN_VERSIONS], components: ["skills", "mcp", "hooks"] },
 		authBrokerTransports: process.platform === "win32" ? ["http"] : ["http", "unix"],
 	};
