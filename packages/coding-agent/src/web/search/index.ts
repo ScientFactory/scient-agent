@@ -52,6 +52,9 @@ import {
 	cfgProvidersWebSearchProviderChoice,
 	cfgProvidersWebSearchTimeoutSeconds,
 } from "../../session/settings";
+// scient(SA-AGENT-PLUGINS): begin - the Agent Plugins tool profile.
+import type { PortableToolProfile } from "../../extensibility/portable-hooks/tool-profiles";
+// scient(SA-AGENT-PLUGINS): end
 
 /** Web search tool parameters schema */
 export const webSearchSchema = type({
@@ -678,6 +681,11 @@ export class WebSearchTool implements AgentTool<typeof webSearchSchema, SearchRe
 	touchedFiles(): readonly string[] {
 		return [];
 	}
+	// scient(SA-AGENT-PLUGINS): begin - one query is the portable `web.search` profile.
+	portableToolProfile(args: Record<string, unknown>): PortableToolProfile | undefined {
+		return typeof args.query === "string" ? { name: "web.search", input: { queries: [args.query] } } : undefined;
+	}
+	// scient(SA-AGENT-PLUGINS): end
 	readonly label = "Web Search";
 	readonly strict = true;
 	readonly loadMode = "discoverable";

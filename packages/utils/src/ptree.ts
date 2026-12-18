@@ -556,7 +556,9 @@ export class ChildProcess<In extends InMask = InMask> {
 		return out + tail;
 	}
 
-	async #readBytes(): Promise<Uint8Array<ArrayBuffer>> {
+	// scient(SA-AGENT-PLUGINS): begin - Let bounded readers participate in pipe lifetime and abort tracking.
+	async readStdoutBytes(accept?: (size: number) => boolean): Promise<Uint8Array<ArrayBuffer>> {
+		// scient(SA-AGENT-PLUGINS): end
 		const reader = this.proc.stdout.getReader();
 		this.#openPipeReaders++;
 		this.#pipeReaders.add(reader);
@@ -571,6 +573,9 @@ export class ChildProcess<In extends InMask = InMask> {
 				}
 				const r = await reader.read();
 				if (r.done) break;
+				// scient(SA-AGENT-PLUGINS): begin - Stop while the pipe is still tracked.
+				if (accept && !accept(length + r.value.byteLength)) break;
+				// scient(SA-AGENT-PLUGINS): end
 				chunks.push(r.value);
 				length += r.value.byteLength;
 			}
@@ -592,7 +597,9 @@ export class ChildProcess<In extends InMask = InMask> {
 	}
 
 	async #readOutputBytes(waitForCleanExit = false): Promise<Uint8Array<ArrayBuffer>> {
-		const p = this.#readBytes();
+		// scient(SA-AGENT-PLUGINS): begin - Use the same tracked reader.
+		const p = this.readStdoutBytes();
+		// scient(SA-AGENT-PLUGINS): end
 		if (this.#nothrow) return p;
 		const bytes = waitForCleanExit ? (await Promise.all([p, this.exitedCleanly]))[0] : await p;
 		await this.#throwIfAborted();

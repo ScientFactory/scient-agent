@@ -2978,7 +2978,9 @@ export class InputController {
 			this.ctx.showError(error instanceof Error ? error.message : String(error));
 		};
 
-		if (this.ctx.session.isStreaming) {
+		// scient(SA-AGENT-PLUGINS): begin - A prompt a plugin hook is judging has the next turn: queue behind it.
+		if (this.ctx.session.isStreaming || this.ctx.session.isJudgingPrompt) {
+			// scient(SA-AGENT-PLUGINS): end
 			this.ctx.composer.addToHistory(text, richText);
 			try {
 				await this.ctx.withLocalSubmission(

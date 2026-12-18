@@ -61,6 +61,9 @@ import {
 	publishCollabHost,
 } from "./registry";
 import { CollabSocket } from "./relay-client";
+// scient(SA-AGENT-PLUGINS): begin - A plugin hook can refuse a guest's prompt.
+import { PluginHookPromptDeniedError } from "../extensibility/portable-hooks";
+// scient(SA-AGENT-PLUGINS): end
 import {
 	COLLAB_ENTRY_OMITTED_CUSTOM_TYPE,
 	copyForReplication,
@@ -1281,6 +1284,12 @@ export class CollabHost {
 				if (dispatched === false) return this.#notifyPromptDropped(fromPeer);
 			})
 			.catch(err => {
+				// scient(SA-AGENT-PLUGINS): begin - A plugin hook's refusal already names the plugin and its reason.
+				if (err instanceof PluginHookPromptDeniedError) {
+					this.#send({ t: "error", message: err.message }, fromPeer);
+					return;
+				}
+				// scient(SA-AGENT-PLUGINS): end
 				logger.warn("collab guest prompt failed", { error: String(err) });
 				this.#send({ t: "error", message: `prompt failed: ${String(err)}` }, fromPeer);
 			});

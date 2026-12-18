@@ -36,6 +36,9 @@ import type { MCPContent } from "../tools/details/mcp";
 // scient(SA-MCP-APP-ONLY-TOOLS): begin - Tools an MCP App keeps for its own UI never reach the model.
 import { isModelVisibleMcpTool } from "../scient/mcp-app-only-tools";
 // scient(SA-MCP-APP-ONLY-TOOLS): end
+// scient(SA-AGENT-PLUGINS): begin - the Agent Plugins tool profile.
+import type { PortableToolProfile } from "../extensibility/portable-hooks/tool-profiles";
+// scient(SA-AGENT-PLUGINS): end
 
 /** Options of an {@link MCPReconnect}. */
 export interface MCPReconnectOptions {
@@ -243,6 +246,20 @@ async function resolveOutboundUrlArgs(
 	return resolved ?? value;
 }
 
+// scient(SA-AGENT-PLUGINS): begin - whether an argument would be rewritten to a local path before it is sent.
+function hasOutboundUrlArg(value: unknown, seen: WeakSet<object> = new WeakSet()): boolean {
+	if (typeof value === "string") {
+		if (!extractUriScheme(value)) return false;
+		const router = InternalUrlRouter.instance();
+		const url = router.normalize(value);
+		const scheme = extractUriScheme(url);
+		return router.canHandle(url) && scheme !== undefined && router.spec(scheme)?.backing === "file";
+	}
+	if (typeof value !== "object" || value === null || seen.has(value)) return false;
+	seen.add(value);
+	return Object.values(value).some(item => hasOutboundUrlArg(item, seen));
+}
+// scient(SA-AGENT-PLUGINS): end
 /**
  * Normalize raw tool params into the outbound `tools/call` arguments: strip
  * the harness intent field, drop optional empty placeholders the server
@@ -904,6 +921,15 @@ export class MCPTool implements CustomTool<TSchema, MCPToolDetails> {
 	readonly strict = false as const;
 	readonly formatApprovalDetails = formatApprovalArguments;
 
+	// scient(SA-AGENT-PLUGINS): begin - the `tools/call` request this call sends is the portable `mcp` profile.
+	portableToolProfile(args: Record<string, unknown>): PortableToolProfile | undefined {
+		const schema = this.tool.inputSchema;
+		const outbound = omitUnusedOptionalArgs(stripHarnessIntent(normalizeToolArgs(args), schema), schema);
+		// An internal URL becomes a local path only at send time; the request is not known exactly before.
+		if (hasOutboundUrlArg(outbound)) return undefined;
+		return { name: "mcp", input: { name: this.mcpToolName, arguments: outbound } };
+	}
+	// scient(SA-AGENT-PLUGINS): end
 	/** Create MCPTool instances for all tools from an MCP server connection */
 	static fromTools(
 		connection: MCPServerConnection,

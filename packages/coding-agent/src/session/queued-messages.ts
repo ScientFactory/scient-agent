@@ -2,6 +2,9 @@ import type { AgentMessage } from "@oh-my-pi/pi-agent-core";
 import type { AssistantMessage, ImageContent } from "@oh-my-pi/pi-ai";
 import type { RichTextPart } from "@oh-my-pi/pi-wire";
 import { expandUnwrappedPastes, legacyTextToRichText, richTextToPlainCopy } from "../atoms";
+// scient(SA-AGENT-PLUGINS): begin - Identify pending submission notices.
+import { PORTABLE_HOOK_CONTEXT_MESSAGE_TYPE } from "../extensibility/portable-hooks";
+// scient(SA-AGENT-PLUGINS): end
 import { MAGIC_KEYWORDS } from "../modes/magic-keywords";
 import type { RestoredQueuedMessage } from "./agent-session-types";
 import { type CustomMessage, readQueueChipText, SKILL_PROMPT_MESSAGE_TYPE, type SkillPromptDetails } from "./messages";
@@ -129,6 +132,9 @@ export function isHiddenUserCompanion(message: AgentMessage): boolean {
 /** Shared by the pending queue and its on-disk representation. Visibility alone isn't ownership. */
 export function isUserCompanionNotice(message: Pick<CustomMessage, "customType" | "display" | "attribution">): boolean {
 	if (message.display !== false) return false;
+	// scient(SA-AGENT-PLUGINS): begin - A hidden hook notice belongs to the adjacent user submission.
+	if (message.customType === PORTABLE_HOOK_CONTEXT_MESSAGE_TYPE) return true;
+	// scient(SA-AGENT-PLUGINS): end
 	if (message.customType === SESSION_AGENT_NOTICE_TYPE) return true;
 	return (
 		message.attribution === "user" &&
