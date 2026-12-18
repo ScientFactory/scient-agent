@@ -21,6 +21,7 @@ describe("--runtime-info", () => {
 		expect(info.enableSources).toEqual(expect.arrayContaining(["claude-plugins", "codex-plugins"]));
 		expect(info.hostEnvironment).toContain("SCIENT_AGENT_CODEX_REMOTE_PLUGINS");
 		expect(info.hostEnvironment).toContain("SCIENT_AGENT_DISABLE_PLUGIN_HOOKS");
+		expect(info.hostEnvironment).toContain("SCIENT_AGENT_PLUGIN_DATA_DIRS");
 	});
 
 	it("reports Agent Plugins support in the shape Desktop reads", () => {

@@ -21,6 +21,7 @@ import {
 	agentPluginSchemaId,
 } from "@oh-my-pi/pi-coding-agent/discovery/agent-plugin-versions";
 import { injectPluginDirRoots } from "@oh-my-pi/pi-coding-agent/discovery/helpers";
+import { hostPluginDataDirs, PLUGIN_DATA_DIRS_ENV } from "@oh-my-pi/pi-coding-agent/scient/plugin-data-dirs";
 import { clearCache as clearFsCache } from "@oh-my-pi/pi-coding-agent/capability/fs";
 import "@oh-my-pi/pi-coding-agent/discovery";
 import { restoreEnvValue } from "../helpers/settings-test-state";
@@ -293,5 +294,77 @@ describe("Codex plugin hooks", () => {
 		const codex = result.items.filter(item => item._source.provider === "codex-plugins");
 		expect(codex).toMatchObject([{ name: "guard@market", handlers: { PreToolUse: [{ command: "node" }] } }]);
 		expect((await fs.stat(codex[0].data)).isDirectory()).toBe(true);
+	});
+});
+
+describe("host plugin data directories", () => {
+	const ctx = useTempHome("agent-plugins-data-dirs-");
+	afterEach(async () => {
+		restoreEnvValue(PLUGIN_DATA_DIRS_ENV, undefined);
+		await injectPluginDirRoots(ctx.home, []);
+	});
+
+	const pluginDir = async (name: string) => {
+		const root = path.join(ctx.home, "layer", name);
+		await writeFiles(root, {
+			"plugin.json": doc("1.1.0", "plugin", { name }),
+			"hooks.json": doc("1.1.0", "hooks", { hooks: { SessionStart: [{ command: "node" }] } }),
+			"mcp.json": doc("1.1.0", "mcp", {
+				mcpServers: { api: { type: "stdio", command: "node", args: [PLUGIN_DATA_VAR] } },
+			}),
+		});
+		return root;
+	};
+	const load = async () => ({
+		hooks: await loadCapability<AgentPluginHooks>(agentPluginHooksCapability.id, { cwd: ctx.home }),
+		mcps: await loadCapability<MCPServer>("mcps", { cwd: ctx.home }),
+	});
+
+	test("gives a listed --plugin-dir root the host's data directory for its hooks and MCP servers", async () => {
+		const shared = await pluginDir("shared");
+		const own = await pluginDir("own");
+		const hostData = path.join(ctx.home, "host-data", "shared");
+		// The host may spell the root differently: a trailing separator, and on Windows another case.
+		const spelled = `${process.platform === "win32" ? shared.toUpperCase() : shared}${path.sep}`;
+		restoreEnvValue(PLUGIN_DATA_DIRS_ENV, JSON.stringify({ [spelled]: hostData }));
+		await injectPluginDirRoots(ctx.home, [shared, own], ctx.home);
+		const { hooks, mcps } = await load();
+
+		const sharedHooks = hooks.items.find(item => item.name === "shared");
+		const ownHooks = hooks.items.find(item => item.name === "own");
+		expect(sharedHooks?.data).toBe(hostData);
+		expect((await fs.stat(hostData)).isDirectory()).toBe(true);
+		expect(mcps.items.find(server => server.name === "shared:api")).toMatchObject({
+			args: [hostData],
+			env: { PLUGIN_DATA: hostData },
+		});
+		// An unlisted root keeps the directory derived under the agent home.
+		expect(ownHooks?.data).toBeDefined();
+		expect(ownHooks?.data).not.toBe(hostData);
+		expect(ownHooks?.data.startsWith(ctx.home)).toBe(true);
+		expect(mcps.items.find(server => server.name === "own:api")?.env?.PLUGIN_DATA).toBe(ownHooks?.data);
+		expect(mcps.warnings ?? []).toEqual([]);
+	});
+
+	test("ignores an invalid value or entry with one warning and keeps the valid entries", async () => {
+		const shared = await pluginDir("shared");
+		const hostData = path.join(ctx.home, "host-data", "shared");
+		restoreEnvValue(
+			PLUGIN_DATA_DIRS_ENV,
+			JSON.stringify({ [shared]: hostData, "relative/root": hostData, [path.join(ctx.home, "x")]: "data" }),
+		);
+		await injectPluginDirRoots(ctx.home, [shared], ctx.home);
+		const { hooks, mcps } = await load();
+		expect(hooks.items.find(item => item.name === "shared")?.data).toBe(hostData);
+		const ignored = (mcps.warnings ?? []).filter(warning => warning.includes(PLUGIN_DATA_DIRS_ENV));
+		expect(ignored).toHaveLength(2);
+		expect(ignored[0]).toContain('"relative/root"');
+
+		restoreEnvValue(PLUGIN_DATA_DIRS_ENV, "{ not json");
+		expect(hostPluginDataDirs().warnings).toEqual([
+			`Ignoring ${PLUGIN_DATA_DIRS_ENV}: it is not a JSON object mapping plugin roots to data directories`,
+		]);
+		expect(hostPluginDataDirs({ [PLUGIN_DATA_DIRS_ENV]: "[]" }).warnings).toHaveLength(1);
+		expect(hostPluginDataDirs({}).warnings).toEqual([]);
 	});
 });

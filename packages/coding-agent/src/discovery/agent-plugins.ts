@@ -23,6 +23,7 @@ import { registerProvider } from "../capability";
 import { type AgentPluginHooks, agentPluginHooksCapability } from "../capability/agent-plugin-hooks";
 import { parseAgentPluginHooks } from "./agent-plugin-hooks-format";
 import { agentPluginVersionFeatures } from "./agent-plugin-versions";
+import { hostPluginDataDirs } from "../scient/plugin-data-dirs";
 // scient(SA-AGENT-PLUGINS): end
 import { readFile } from "../capability/fs";
 import { type MCPServer, mcpCapability } from "../capability/mcp";
@@ -98,6 +99,18 @@ function pluginDataDir(home: string, manifestName: string, instanceKey: string):
 	const digest = new Bun.CryptoHasher("sha256").update(instanceKey).digest("hex").slice(0, 16);
 	return path.join(getPluginsDir(home), "data", `${manifestName}-${digest}`);
 }
+// scient(SA-AGENT-PLUGINS): begin - A host may choose a plugin root's data directory.
+/**
+ * The data directory the host chose for this root in `SCIENT_AGENT_PLUGIN_DATA_DIRS`, by the path
+ * it was configured with or its real path; otherwise the one derived for the instance.
+ */
+function candidateDataDir(home: string, manifestName: string, candidate: CandidateRoot, realRoot: string): string {
+	const host = hostPluginDataDirs();
+	return (
+		host.lookup(candidate.path) ?? host.lookup(realRoot) ?? pluginDataDir(home, manifestName, candidate.instanceKey)
+	);
+}
+// scient(SA-AGENT-PLUGINS): end
 
 // =============================================================================
 // Skills
@@ -273,8 +286,8 @@ async function loadPluginMCPServers(
 
 	// Client-managed persistent data directory dedicated to this installed
 	// plugin instance; contents survive plugin updates (spec §9.1).
-	const pluginData = pluginDataDir(home, manifest.name, candidate.instanceKey);
-	// scient(SA-AGENT-PLUGINS): begin - mcp.json must target the manifest's version (spec §10.1).
+	// scient(SA-AGENT-PLUGINS): begin - mcp.json must target the manifest's version (spec §10.1); the host may choose the data directory.
+	const pluginData = candidateDataDir(home, manifest.name, candidate, realRoot);
 	const result = await parseAgentPluginMcp(raw, {
 		pluginRoot: realRoot,
 		pluginData,
@@ -290,7 +303,14 @@ async function loadPluginMCPServers(
 	if (result.servers.some(server => server.transport === "stdio")) {
 		// §9.1: the data directory must exist and be writable before any plugin
 		// subprocess launches.
-		await fs.mkdir(pluginData, { recursive: true });
+		// scient(SA-AGENT-PLUGINS): begin - A directory that cannot be created disables only this plugin's MCP servers.
+		try {
+			await fs.mkdir(pluginData, { recursive: true });
+		} catch (err) {
+			warnings.push(`MCP disabled: cannot create the plugin data directory: ${String(err)}`);
+			return { items, warnings };
+		}
+		// scient(SA-AGENT-PLUGINS): end
 	}
 
 	for (const server of result.servers) {
@@ -331,7 +351,10 @@ async function loadMCPServers(ctx: LoadContext): Promise<LoadResult<MCPServer>> 
 			};
 		}),
 	);
-	return mergeLoadResults(results);
+	// scient(SA-AGENT-PLUGINS): begin - Report what the host's data directories value ignored, once per load.
+	const ignored = hostPluginDataDirs().warnings.map(warning => `[agent-plugins] ${warning}`);
+	return mergeLoadResults([...results, { items: [], warnings: ignored }]);
+	// scient(SA-AGENT-PLUGINS): end
 }
 
 // scient(SA-AGENT-PLUGINS): begin - Load each standard plugin's hooks.json (spec §7.3).
@@ -396,7 +419,7 @@ async function loadHooks(ctx: LoadContext): Promise<LoadResult<AgentPluginHooks>
 			const loaded = await loadAgentPluginHooks(
 				realRoot,
 				manifest,
-				pluginDataDir(ctx.home, manifest.name, candidate.instanceKey),
+				candidateDataDir(ctx.home, manifest.name, candidate, realRoot),
 			);
 			return {
 				items:
