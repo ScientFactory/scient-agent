@@ -101,7 +101,7 @@
 		},
 		"SA-PRODUCT": {
 			"status": "active",
-			"contract": "Scient Agent reports its own release: scient.json names the product, its version and the exact Oh My Pi release; --version, the startup screen, completions and the User-Agent report the version, and --runtime-info reports all of it with the build id Scient's workflow stamps, the Scient commands a host may run (hostCommands), the plugin sources it may enable (enableSources), the host environment variables an older build ignores (hostEnvironment) and the supported auth broker transports (authBrokerTransports).",
+			"contract": "Scient Agent reports its own release: scient.json names the product, its version and the exact Oh My Pi release; --version, the startup screen, completions and the User-Agent report the version, and --runtime-info reports all of it with the build id Scient's workflow stamps, the Scient commands a host may run (hostCommands), the plugin sources it may enable (enableSources), the host environment variables an older build ignores (hostEnvironment), the supported auth broker transports (authBrokerTransports) and the Agent Plugins versions and components it supports (agentPlugins).",
 			"owned": [
 				"scient.json",
 				"scripts/scient/stamp-build-id.ts",
@@ -632,7 +632,7 @@
 		},
 		"SA-CODEX-PLUGINS": {
 			"status": "active",
-			"contract": "Opt-in user source codex-plugins (enabledProviders or SCIENT_AGENT_ENABLE_SOURCES; codex does not imply it) imports skills and MCP servers from Codex plugins enabled in $CODEX_HOME/config.toml (default ~/.codex, merged over system config.toml; [plugins._default] and [features] plugins apply), and from the online-catalog plugins a host lists in SCIENT_AGENT_CODEX_REMOTE_PLUGINS (a JSON list of <name>@<marketplace> ids Codex keeps with the ChatGPT account, not in config.toml; config.toml decides an id it also lists), read through the capability file cache. CODEX_HOME, the host list and forwarded plugin values come from the agent's environment without project dotenv values. Deliberately not carried over from Codex: the stdio environment allowlist (servers inherit the agent's environment, as upstream MCP servers do), approval settings (default_tools_approval_mode, approval_mode, output_token_limit), and administrator requirements/managed configuration. Reads the highest semver version in plugins/cache with Codex manifest precedence (root Agent Plugins plugin.json, else .codex-plugin, .claude-plugin, .cursor-plugin), package-contained paths and skills (respecting [[skills.config]]), and skips host-only OpenAI plugins/launchers, unsupported auth/environments, disabled entries, and servers with tool filters. Servers are named <plugin>@<marketplace>:<server>, keep literal envPolicy and origin-locked headerPolicy, and run on upstream MCP hosting, daemon sharing, timeouts, and URL-keyed OAuth (with a one-time idempotent migration of legacy mcp_oauth:server:* rows on SQLite store open, and discovered-server guards so /mcp reauth, /mcp unauth, and /mcp enable|disable never copy plugin servers into user mcp.json). Hosts list and sign in via `scient-agent mcp list|login` (hostCommands), and RPC sessions pick up external sign-ins before prompts via McpSignInPickup.",
+			"contract": "Opt-in user source codex-plugins (enabledProviders or SCIENT_AGENT_ENABLE_SOURCES; codex does not imply it) imports skills, MCP servers and, from standard Agent Plugins packages, portable hooks (SA-AGENT-PLUGINS) from Codex plugins enabled in $CODEX_HOME/config.toml (default ~/.codex, merged over system config.toml; [plugins._default] and [features] plugins apply), and from the online-catalog plugins a host lists in SCIENT_AGENT_CODEX_REMOTE_PLUGINS (a JSON list of <name>@<marketplace> ids Codex keeps with the ChatGPT account, not in config.toml; config.toml decides an id it also lists), read through the capability file cache. CODEX_HOME, the host list and forwarded plugin values come from the agent's environment without project dotenv values. Deliberately not carried over from Codex: the stdio environment allowlist (servers inherit the agent's environment, as upstream MCP servers do), approval settings (default_tools_approval_mode, approval_mode, output_token_limit), and administrator requirements/managed configuration. Reads the highest semver version in plugins/cache with Codex manifest precedence (root Agent Plugins plugin.json, else .codex-plugin, .claude-plugin, .cursor-plugin), package-contained paths and skills (respecting [[skills.config]]), and skips host-only OpenAI plugins/launchers, unsupported auth/environments, disabled entries, and servers with tool filters. Servers are named <plugin>@<marketplace>:<server>, keep literal envPolicy and origin-locked headerPolicy, and run on upstream MCP hosting, daemon sharing, timeouts, and URL-keyed OAuth (with a one-time idempotent migration of legacy mcp_oauth:server:* rows on SQLite store open, and discovered-server guards so /mcp reauth, /mcp unauth, and /mcp enable|disable never copy plugin servers into user mcp.json). Hosts list and sign in via `scient-agent mcp list|login` (hostCommands), and RPC sessions pick up external sign-ins before prompts via McpSignInPickup.",
 			"owned": [
 				"packages/ai/src/scient/mcp-oauth-migration.ts",
 				"packages/ai/test/scient/mcp-oauth-migration.test.ts",
@@ -654,6 +654,47 @@
 			],
 			"verification": [
 				"bun --cwd=packages/coding-agent test test/scient/codex-plugins.test.ts test/scient/codex-plugins-oauth.test.ts test/scient/mcp-host-command.test.ts"
+			]
+		},
+		"SA-AGENT-PLUGINS": {
+			"status": "active",
+			"contract": "Scient Agent is a full Agent Plugins client for specification versions 1.0.0 and 1.1.0, through every path that loads a standard package (agent-plugins roots, --plugin-dir, codex-plugins). An explicit version table maps each manifest $schema to its features: 1.1 adds displayName, privacyPolicyUrl and termsOfServiceUrl, MCP server extensions and the hooks component, and makes a malformed extensions object fatal; mcp.json and hooks.json must target the manifest's version (spec 10.1), which disables only that component; an unknown version is rejected with a diagnostic naming the supported ones. Portable hooks (SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Stop) run as fresh processes in the plugin root with the agent's bash environment plus PLUGIN_ROOT/PLUGIN_DATA, after native extension handlers and on the input those produced, concurrently per event; a timeout or abort kills the handler's whole process tree. UserPromptSubmit runs where the session accepts a user request (prompt, steer, follow-up, queued sends) in every mode, interactive, print, RPC, ACP and SDK, and its context travels as a hidden notice with that request; PostToolUse is skipped for an aborted call. Tool calls of the main agent and of every subagent are covered, with session_id naming the root session; tools declare their own tool_profile (bash shell, read file.read/web.fetch, write/edit file.modify with absolute paths, web_search web.search, MCP tools mcp). Deny wins and its attributed reason becomes the tool error or the submitter's notice; an allow satisfies only the approval mode's own prompt and only for the unchanged call; Stop runs only after a normal end of turn (not after an error, abort or pruned refusal) and its continue reasons become one uncapped continuation with continuation_active, except that a native capped continuation stays capped and carries them; a failed handler is reported once and decides nothing. SCIENT_AGENT_DISABLE_PLUGIN_HOOKS=1 (listed in --runtime-info hostEnvironment) and --no-extensions run a session and its subagents without hooks; SCIENT_AGENT_PLUGIN_DATA_DIRS (also listed there), a JSON object mapping an absolute --plugin-dir root to an absolute directory, makes that directory the root's PLUGIN_DATA for its MCP servers and hooks (roots compare normalized, case-insensitively on Windows; an invalid value or entry is reported and ignored); --runtime-info reports agentPlugins {versions, components}. The generic 1.1 parsing (version table, hooks format) and the portable hooks engine are meant to be proposed upstream to Oh My Pi; the Scient switch and runtime-info report stay here.",
+			"owned": [
+				"packages/coding-agent/src/capability/agent-plugin-hooks.ts",
+				"packages/coding-agent/src/discovery/agent-plugin-hooks-format.ts",
+				"packages/coding-agent/src/discovery/agent-plugin-versions.ts",
+				"packages/coding-agent/src/extensibility/portable-hooks/execute.ts",
+				"packages/coding-agent/src/extensibility/portable-hooks/hook-context.md",
+				"packages/coding-agent/src/extensibility/portable-hooks/index.ts",
+				"packages/coding-agent/src/extensibility/portable-hooks/stop-continuation.md",
+				"packages/coding-agent/src/extensibility/portable-hooks/tool-denied.md",
+				"packages/coding-agent/src/extensibility/portable-hooks/tool-profiles.ts",
+				"packages/coding-agent/src/scient/plugin-data-dirs.ts",
+				"packages/coding-agent/src/scient/plugin-hooks.ts",
+				"packages/coding-agent/test/scient/agent-plugins-1-1.test.ts",
+				"packages/coding-agent/test/scient/portable-hook-profiles.test.ts",
+				"packages/coding-agent/test/scient/portable-hooks.test.ts"
+			],
+			"upstream": [
+				"docs/environment-variables.md",
+				"packages/coding-agent/src/discovery/agent-plugin-format.ts",
+				"packages/coding-agent/src/discovery/agent-plugins.ts",
+				"packages/coding-agent/src/edit/index.ts",
+				"packages/coding-agent/src/extensibility/extensions/runner.ts",
+				"packages/coding-agent/src/extensibility/extensions/types.ts",
+				"packages/coding-agent/src/extensibility/extensions/wrapper.ts",
+				"packages/coding-agent/src/mcp/tool-bridge.ts",
+				"packages/coding-agent/src/modes/print-mode.ts",
+				"packages/coding-agent/src/sdk.ts",
+				"packages/coding-agent/src/session/agent-session.ts",
+				"packages/coding-agent/src/tools/bash.ts",
+				"packages/coding-agent/src/tools/read.ts",
+				"packages/coding-agent/src/tools/write.ts",
+				"packages/coding-agent/src/web/search/index.ts",
+				"packages/coding-agent/test/discovery/agent-plugins.test.ts"
+			],
+			"verification": [
+				"bun --cwd=packages/coding-agent test test/scient/agent-plugins-1-1.test.ts test/scient/portable-hooks.test.ts test/scient/portable-hook-profiles.test.ts test/discovery/agent-plugins.test.ts test/scient/runtime-info.test.ts"
 			]
 		},
 		"SA-HINT-STORE": {

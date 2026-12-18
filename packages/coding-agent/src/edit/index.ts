@@ -99,6 +99,14 @@ import {
 	cfgEditFuzzyMatch,
 	cfgEditFuzzyThreshold,
 } from "./settings";
+// scient(SA-AGENT-PLUGINS): begin - the Agent Plugins tool profile.
+import {
+	fileModifyProfile,
+	type PortableFileOperation,
+	type PortableToolProfile,
+} from "../extensibility/portable-hooks/tool-profiles";
+import { resolveToCwd } from "../tools/path-utils";
+// scient(SA-AGENT-PLUGINS): end
 import {
 	cfgLspDiagnosticsDeduplicate,
 	cfgLspDiagnosticsOnEdit,
@@ -527,6 +535,35 @@ function patchFileHeaders(input: string, mode: EditMode): PatchFileHeader[] {
 	return Array.from(entryHeaders(input.split("\n")));
 }
 
+// scient(SA-AGENT-PLUGINS): begin - which moved files a payload also changes, for the portable `file.modify` profile.
+/**
+ * The source paths of moves whose payload also changes the file's content, or `undefined` when the
+ * payload's form does not say (then every move counts as changing it).
+ */
+function movedFilesWithChanges(args: Record<string, unknown>, mode: EditMode): Set<string> | undefined {
+	const changed = new Set<string>();
+	if (typeof args.input === "string") {
+		const rows = args.input.split("\n");
+		const headers = patchFileHeaders(args.input, mode);
+		if (headers.length === 0) return undefined;
+		const end = envelopeEndRow(rows);
+		headers.forEach((header, index) => {
+			if (header.kind !== "Update") return;
+			const last = headers[index + 1]?.row ?? (end >= 0 ? end : rows.length);
+			const body = rows.slice(header.row + 1, last);
+			// `+`/`-` rows add or remove lines; `*** Move to:` and `@@` anchors change nothing by themselves.
+			if (body.some(row => /^[+-]/.test(row))) changed.add(header.path);
+		});
+		return changed;
+	}
+	if (typeof args.path === "string" && Array.isArray(args.edits)) {
+		const edits = args.edits as Array<{ diff?: unknown } | null>;
+		if (edits.some(entry => typeof entry?.diff === "string" && entry.diff.trim().length > 0)) changed.add(args.path);
+		return changed;
+	}
+	return undefined;
+}
+// scient(SA-AGENT-PLUGINS): end
 /**
  * The row of the closing `*** End Patch`: like the parser, only the last row (before a heredoc's
  * `EOF`) closes the envelope; an earlier one is an update context line.
@@ -689,6 +726,59 @@ export class EditTool implements AgentTool<TInput>, FileTouchingTool {
 		return this.approvalCacheTargets(args);
 	}
 
+	// scient(SA-AGENT-PLUGINS): begin - the payload's file operations are the portable `file.modify` profile.
+	portableToolProfile(args: Record<string, unknown>): PortableToolProfile | undefined {
+		// Magic payloads name their files in a syntax the inspector does not read; their operations are unknown.
+		if (this.#magic) return undefined;
+		const { paths, fileOps } = this.#inspect(args);
+		const router = InternalUrlRouter.instance();
+		// The path the call names, in its own case (approval keys fold case on Windows); an internal URL is no file.
+		const absolute = (target: string) => {
+			if (router.canHandle(router.normalize(target))) return target;
+			try {
+				return resolveToCwd(target, this.session.cwd);
+			} catch {
+				return target;
+			}
+		};
+		const changedBeforeMove = movedFilesWithChanges(args, this.mode);
+		const operations: PortableFileOperation[] = [];
+		const covered = new Set<string>();
+		for (const op of fileOps) {
+			if (op.kind === "delete") {
+				operations.push({ kind: "delete", path: absolute(op.path) });
+				covered.add(op.path);
+			} else if (op.kind === "move" && op.to !== undefined) {
+				// A move that also changes the file's content is an edit of the source, then the move (spec §7.3.6).
+				if (changedBeforeMove === undefined || changedBeforeMove.has(op.path)) {
+					operations.push({ kind: "edit", path: absolute(op.path) });
+				}
+				operations.push({ kind: "move", from: absolute(op.path), to: absolute(op.to) });
+				covered.add(op.path).add(op.to);
+			} else {
+				return undefined;
+			}
+		}
+		const created = new Set<string>();
+		if (typeof args.input === "string") {
+			for (const header of patchFileHeaders(args.input, this.mode)) {
+				if (header.kind === "Add") created.add(header.path);
+			}
+		}
+		if (
+			typeof args.path === "string" &&
+			Array.isArray(args.edits) &&
+			args.edits.some(entry => (entry as { op?: unknown } | null)?.op === "create")
+		) {
+			created.add(args.path);
+		}
+		for (const target of paths) {
+			if (covered.has(target)) continue;
+			operations.push({ kind: created.has(target) ? "write" : "edit", path: absolute(target) });
+		}
+		return fileModifyProfile(operations);
+	}
+	// scient(SA-AGENT-PLUGINS): end
 	/** Every path the payload writes: section targets plus move/rename destinations. */
 	#writtenTargets(args: unknown): string[] {
 		const { paths, fileOps } = this.#inspect(args);

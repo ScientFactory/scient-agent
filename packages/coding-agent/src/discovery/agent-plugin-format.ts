@@ -16,13 +16,21 @@ import { isRecord } from "@oh-my-pi/pi-utils";
 import { readFile } from "../capability/fs";
 import { isContainedResolved, realpathIfExists, resolveContainedPath } from "./contained-path";
 import { registerPluginCacheInvalidator } from "./helpers";
+// scient(SA-AGENT-PLUGINS): begin - Accept every Agent Plugins version this client implements (1.0.0 and 1.1.0).
+import {
+	type AgentPluginVersion,
+	agentPluginComponentSchemaError,
+	agentPluginSchemaVersion,
+	agentPluginVersionFeatures,
+} from "./agent-plugin-versions";
+// scient(SA-AGENT-PLUGINS): end
 
 /** Canonical `plugin.json` `$schema` identifier for Agent Plugins 1.0.0 (spec §5.2). */
 export const AGENT_PLUGIN_MANIFEST_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json";
 /** Canonical `mcp.json` `$schema` identifier for Agent Plugins 1.0.0 (spec §7.2.1). */
 export const AGENT_PLUGIN_MCP_SCHEMA = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json";
-/** Prefix shared by every Agent Plugins canonical schema identifier, across spec versions. */
-const AGENT_PLUGIN_SCHEMA_PREFIX = "https://agent-plugins.org/schemas/";
+// scient(SA-AGENT-PLUGINS): begin - The shared schema prefix moved to agent-plugin-versions.ts.
+// scient(SA-AGENT-PLUGINS): end
 
 const MANIFEST_FIELDS: Record<string, true> = {
 	$schema: true,
@@ -39,6 +47,9 @@ const MANIFEST_FIELDS: Record<string, true> = {
 const AUTHOR_FIELDS: Record<string, true> = { name: true, email: true, url: true };
 const STDIO_FIELDS: Record<string, true> = { type: true, command: true, args: true, env: true, cwd: true };
 const REMOTE_FIELDS: Record<string, true> = { type: true, url: true, headers: true };
+// scient(SA-AGENT-PLUGINS): begin - 1.1.0 adds presentation metadata to the manifest (spec §5.4).
+const MANIFEST_PRESENTATION_FIELDS = ["displayName", "privacyPolicyUrl", "termsOfServiceUrl"] as const;
+// scient(SA-AGENT-PLUGINS): end
 /** Reserved subprocess environment names the client always supplies itself (spec §9.2). */
 const RESERVED_ENV_NAMES: Record<string, true> = { PLUGIN_ROOT: true, PLUGIN_DATA: true };
 /** RFC 9110 token characters, the only bytes legal in an HTTP field name. */
@@ -57,6 +68,16 @@ export interface AgentPluginManifest {
 	repository?: string;
 	license?: string;
 	keywords?: string[];
+	// scient(SA-AGENT-PLUGINS): begin - Agent Plugins 1.1.0 manifest fields and the targeted version.
+	/** Human-readable plugin name for presentation (1.1.0); `name` stays the portable identity. */
+	displayName?: string;
+	/** The publisher's own privacy policy URL (1.1.0). */
+	privacyPolicyUrl?: string;
+	/** The publisher's own terms of service URL (1.1.0). */
+	termsOfServiceUrl?: string;
+	/** The Agent Plugins version `$schema` targets; component documents must target the same one (§10.1). */
+	specVersion: AgentPluginVersion;
+	// scient(SA-AGENT-PLUGINS): end
 	/**
 	 * Client-owned data keyed by reverse-domain namespace. Member values are
 	 * opaque: this client implements no namespace, and §8.1/§11.1 require
@@ -176,25 +197,45 @@ export function parseAgentPluginManifest(raw: string): AgentPluginManifestResult
 	if (!isRecord(parsed)) return { status: "none" };
 
 	const schema = parsed.$schema;
-	if (typeof schema !== "string" || !schema.startsWith(AGENT_PLUGIN_SCHEMA_PREFIX)) return { status: "none" };
-	if (schema !== AGENT_PLUGIN_MANIFEST_SCHEMA) {
-		return { status: "invalid", reason: `unsupported Agent Plugins version ($schema: ${schema})` };
+	// scient(SA-AGENT-PLUGINS): begin - Select the validation rules of the targeted, supported version (spec §5.2).
+	const specVersion = agentPluginSchemaVersion(schema, "plugin");
+	if (specVersion === "none") return { status: "none" };
+	if (specVersion === "unsupported") {
+		return {
+			status: "invalid",
+			reason: `unsupported Agent Plugins version ($schema: ${schema}); this client supports 1.0.0 and 1.1.0`,
+		};
 	}
+	const features = agentPluginVersionFeatures(specVersion);
 
 	const warnings: string[] = [];
 	// Unknown top-level fields are schema violations, but spec §5.2 requires
 	// reporting and ignoring them rather than rejecting the plugin.
 	for (const key in parsed) {
-		if (!MANIFEST_FIELDS[key]) warnings.push(`Ignoring unknown plugin.json field "${key}"`);
+		const presentation = (MANIFEST_PRESENTATION_FIELDS as readonly string[]).includes(key);
+		if (!MANIFEST_FIELDS[key] && !(presentation && features.manifestPresentation)) {
+			warnings.push(`Ignoring unknown plugin.json field "${key}"`);
+		}
 	}
+	// scient(SA-AGENT-PLUGINS): end
 
 	const name = parsed.name;
 	if (typeof name !== "string" || !isValidAgentPluginName(name)) {
 		return { status: "invalid", reason: `invalid plugin name ${JSON.stringify(name)}` };
 	}
 
-	const manifest: AgentPluginManifest = { name };
-	for (const field of ["version", "description", "homepage", "repository", "license"] as const) {
+	// scient(SA-AGENT-PLUGINS): begin - Record the targeted version and validate the 1.1.0 fields by JSON type only (spec §5.4).
+	const manifest: AgentPluginManifest = { name, specVersion };
+	const stringFields = [
+		"version",
+		"description",
+		"homepage",
+		"repository",
+		"license",
+		...(features.manifestPresentation ? MANIFEST_PRESENTATION_FIELDS : []),
+	] as const;
+	for (const field of stringFields) {
+		// scient(SA-AGENT-PLUGINS): end
 		const value = parsed[field];
 		if (value === undefined) continue;
 		if (typeof value !== "string") return { status: "invalid", reason: `"${field}" must be a string` };
@@ -220,6 +261,16 @@ export function parseAgentPluginManifest(raw: string): AgentPluginManifestResult
 	}
 
 	const extensions = parsed.extensions;
+	// scient(SA-AGENT-PLUGINS): begin - 1.1.0 makes every non-object `extensions` member a fatal schema violation (spec §5.2, §8.1).
+	if (extensions !== undefined && specVersion !== "1.0.0") {
+		if (!isRecord(extensions)) return { status: "invalid", reason: `"extensions" must be an object` };
+		for (const namespace in extensions) {
+			if (!isRecord(extensions[namespace])) {
+				return { status: "invalid", reason: `"extensions.${namespace}" must be an object` };
+			}
+		}
+	}
+	// scient(SA-AGENT-PLUGINS): end
 	if (extensions !== undefined) {
 		if (!isRecord(extensions)) {
 			// Non-object extensions is the second explicitly non-fatal violation (spec §8.1).
@@ -277,7 +328,24 @@ interface AgentPluginMcpOptions {
 	pluginRoot: string;
 	/** Client-managed persistent data directory for this plugin (spec §9.1). */
 	pluginData: string;
+	// scient(SA-AGENT-PLUGINS): begin - mcp.json must target the manifest's version (spec §10.1).
+	/** The version `plugin.json` targets; absent means 1.0.0, the only version older callers knew. */
+	specVersion?: AgentPluginVersion;
+	// scient(SA-AGENT-PLUGINS): end
 }
+
+// scient(SA-AGENT-PLUGINS): begin - 1.1.0 servers may carry namespaced extension data (spec §7.2.1, §8.1).
+/** The reason a server's `extensions` member makes the entry invalid, or `null` when it is acceptable. */
+function serverExtensionsError(cfg: Record<string, unknown>, version: AgentPluginVersion): string | null {
+	if (cfg.extensions === undefined) return null;
+	if (!agentPluginVersionFeatures(version).mcpServerExtensions) return `unknown field "extensions"`;
+	if (!isRecord(cfg.extensions)) return `"extensions" must be an object`;
+	for (const namespace in cfg.extensions) {
+		if (!isRecord(cfg.extensions[namespace])) return `"extensions.${namespace}" must be an object`;
+	}
+	return null;
+}
+// scient(SA-AGENT-PLUGINS): end
 
 /** Loopback check for plain-HTTP MCP endpoints (spec §7.2.1): `localhost` or a loopback IP literal. */
 function isLoopbackHost(hostname: string): boolean {
@@ -326,6 +394,9 @@ async function parseStdioServer(
 	{ pluginRoot, pluginData }: AgentPluginMcpOptions,
 ): Promise<ServerEntryResult> {
 	for (const key in cfg) {
+		// scient(SA-AGENT-PLUGINS): begin - `extensions` is validated by version below.
+		if (key === "extensions") continue;
+		// scient(SA-AGENT-PLUGINS): end
 		if (!STDIO_FIELDS[key]) return { error: `unknown field "${key}"` };
 	}
 
@@ -402,6 +473,9 @@ async function parseStdioServer(
 
 function parseRemoteServer(name: string, cfg: Record<string, unknown>, transport: "http" | "sse"): ServerEntryResult {
 	for (const key in cfg) {
+		// scient(SA-AGENT-PLUGINS): begin - `extensions` is validated by version below.
+		if (key === "extensions") continue;
+		// scient(SA-AGENT-PLUGINS): end
 		if (!REMOTE_FIELDS[key]) return { error: `unknown field "${key}"` };
 	}
 	const url = cfg.url;
@@ -440,11 +514,11 @@ export async function parseAgentPluginMcp(raw: string, options: AgentPluginMcpOp
 	}
 	if (!isRecord(parsed)) return { status: "disabled", reason: "mcp.json must be a JSON object" };
 
-	// The plugin manifest already pinned Agent Plugins 1.0.0, so the version
-	// match rule of spec §10.1 collapses to requiring the exact 1.0.0 identifier.
-	if (parsed.$schema !== AGENT_PLUGIN_MCP_SCHEMA) {
-		return { status: "disabled", reason: `mcp.json $schema must be ${AGENT_PLUGIN_MCP_SCHEMA}` };
-	}
+	// scient(SA-AGENT-PLUGINS): begin - A supported version that matches plugin.json, or MCP is disabled (spec §7.2.2, §10.1).
+	const specVersion = options.specVersion ?? "1.0.0";
+	const schemaError = agentPluginComponentSchemaError(parsed.$schema, "mcp", specVersion);
+	if (schemaError !== null) return { status: "disabled", reason: schemaError };
+	// scient(SA-AGENT-PLUGINS): end
 	for (const key in parsed) {
 		if (key !== "$schema" && key !== "mcpServers") {
 			return { status: "disabled", reason: `mcp.json has unknown top-level field "${key}"` };
@@ -469,6 +543,10 @@ export async function parseAgentPluginMcp(raw: string, options: AgentPluginMcpOp
 		} else {
 			result = { error: `unknown transport type ${JSON.stringify(cfg.type)}` };
 		}
+		// scient(SA-AGENT-PLUGINS): begin - An invalid `extensions` member skips only that server.
+		const extensionsError = isRecord(cfg) ? serverExtensionsError(cfg, specVersion) : null;
+		if (extensionsError !== null && !("error" in result)) result = { error: extensionsError };
+		// scient(SA-AGENT-PLUGINS): end
 		if ("error" in result) {
 			warnings.push(`Skipping MCP server "${name}": ${result.error}`);
 			continue;

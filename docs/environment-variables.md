@@ -17,6 +17,12 @@ It documents only active behavior.
 
 This uses the same environment loading rules as other `SCIENT_AGENT_*` variables: when a host sets `SCIENT_AGENT_ROOT`, project and home `.env` files cannot set it (a `.env` inside the host root can). Standalone use retains the normal `.env` loading rules below. The additions affect discovery only; settings never acquire them.
 <!-- scient(SA-DISCOVERY): end -->
+<!-- scient(SA-AGENT-PLUGINS): begin - The host switch for portable plugin hooks. -->
+
+`SCIENT_AGENT_DISABLE_PLUGIN_HOOKS=1` runs the session and its subagents without Agent Plugins portable hooks; the plugins' skills and MCP servers still load. Hooks are on unless it is set, so a host sets it only for its own background or helper sessions. `--no-extensions` turns hooks off as well. `--runtime-info` lists it in `hostEnvironment`.
+
+`SCIENT_AGENT_PLUGIN_DATA_DIRS` lets a host that installs a plugin package for several agents give it one data directory. It is a JSON object mapping an absolute plugin root, as passed to `--plugin-dir`, to an absolute directory; that root's MCP servers and hooks get the directory as `PLUGIN_DATA`, created if missing. Roots compare as normalized paths, ignoring case on Windows. Other roots keep the directory Scient Agent derives under the agent home. A value that is not a JSON object, or an entry whose paths are not absolute, is reported once and ignored. `--runtime-info` lists it in `hostEnvironment`.
+<!-- scient(SA-AGENT-PLUGINS): end -->
 
 ## Resolution model and precedence
 
