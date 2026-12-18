@@ -1,6 +1,7 @@
 import { APP_NAME } from "@oh-my-pi/pi-utils/dirs";
 import { PRODUCT_VERSION, UPSTREAM } from "@oh-my-pi/pi-utils/scient/product";
 import type { RpcReadyFrame } from "../modes/rpc/rpc-types";
+import { AGENT_PLUGIN_VERSIONS } from "../discovery/agent-plugin-versions";
 import { BUILD_ID } from "./build-id";
 
 /**
@@ -32,9 +33,18 @@ export interface RuntimeInfo {
 	/**
 	 * Environment variables a host may set that an older executable ignores, so a host checks this
 	 * list before it relies on one: `SCIENT_AGENT_CODEX_REMOTE_PLUGINS`, the Codex plugins from
-	 * OpenAI's online catalogs that `codex-plugins` loads.
+	 * OpenAI's online catalogs that `codex-plugins` loads; `SCIENT_AGENT_DISABLE_PLUGIN_HOOKS`, set to
+	 * `1` to run a session (a host's background or helper session) and its subagents without
+	 * portable plugin hooks. Hooks are on unless a host sets it.
 	 */
 	hostEnvironment: string[];
+	/**
+	 * Agent Plugins support: every specification version whose packages this executable loads, and
+	 * the components it runs from them. Exactly
+	 * `{ versions: ["1.0.0", "1.1.0"], components: ["skills", "mcp", "hooks"] }` in this release; a
+	 * host offers a package, or tells the person a component will not run, by these lists.
+	 */
+	agentPlugins: { versions: string[]; components: string[] };
 	/** Broker transports this executable accepts in SCIENT_AGENT_AUTH_BROKER_URL. */
 	authBrokerTransports: string[];
 	capabilities?: { modelDiscoveryRefresh?: boolean };
@@ -50,7 +60,8 @@ export function formatRuntimeInfo(): string {
 		capabilities: { modelDiscoveryRefresh: true },
 		hostCommands: ["apps", "dictate", "mcp"],
 		enableSources: ["claude-plugins", "codex-plugins"],
-		hostEnvironment: ["SCIENT_AGENT_CODEX_REMOTE_PLUGINS"],
+		hostEnvironment: ["SCIENT_AGENT_CODEX_REMOTE_PLUGINS", "SCIENT_AGENT_DISABLE_PLUGIN_HOOKS"],
+		agentPlugins: { versions: [...AGENT_PLUGIN_VERSIONS], components: ["skills", "mcp", "hooks"] },
 		authBrokerTransports: process.platform === "win32" ? ["http"] : ["http", "unix"],
 	};
 	return `${JSON.stringify(info)}\n`;
