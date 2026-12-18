@@ -9401,6 +9401,13 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	runToolRegistryMutation<T>(mutation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
 		return this.#tools.runToolRegistryMutation(mutation, signal);
 	}
+	// scient(SA-PROMPT-CACHE): begin - A burst of late tools renders the prompt once.
+
+	/** Runs one tool an extension registers after startup; see {@link SessionTools.runLateToolRegistration}. */
+	runLateToolRegistration<T>(mutation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+		return this.#tools.runLateToolRegistration(mutation, signal);
+	}
+	// scient(SA-PROMPT-CACHE): end
 
 	/** Names of every registered tool. */
 	getAllToolNames(): string[] {
