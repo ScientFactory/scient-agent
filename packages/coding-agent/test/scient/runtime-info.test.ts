@@ -20,5 +20,11 @@ describe("--runtime-info", () => {
 		expect(info.hostCommands).toEqual(expect.arrayContaining(["apps", "dictate", "mcp"]));
 		expect(info.enableSources).toEqual(expect.arrayContaining(["claude-plugins", "codex-plugins"]));
 		expect(info.hostEnvironment).toContain("SCIENT_AGENT_CODEX_REMOTE_PLUGINS");
+		expect(info.hostEnvironment).toContain("SCIENT_AGENT_DISABLE_PLUGIN_HOOKS");
+	});
+
+	it("reports Agent Plugins support in the shape Desktop reads", () => {
+		const info = JSON.parse(formatRuntimeInfo()) as RuntimeInfo;
+		expect(info.agentPlugins).toEqual({ versions: ["1.0.0", "1.1.0"], components: ["skills", "mcp", "hooks"] });
 	});
 });
