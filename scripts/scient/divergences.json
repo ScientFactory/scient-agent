@@ -568,6 +568,7 @@
 				"packages/coding-agent/src/modes/rpc/rpc-client.ts",
 				"packages/coding-agent/src/modes/rpc/rpc-mode.ts",
 				"packages/coding-agent/src/modes/rpc/wire/events.ts",
+				"packages/coding-agent/src/sdk.ts",
 				"packages/coding-agent/src/session/agent-session-events.ts",
 				"packages/coding-agent/src/session/agent-session.ts",
 				"packages/coding-agent/src/session/cache-warmer.ts",

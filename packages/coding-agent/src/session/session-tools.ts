@@ -762,9 +762,10 @@ export class SessionTools {
 	#promptSurfaceScope = new AsyncLocalStorage<PromptSurface>();
 	#toolRegistryMutationTail: Promise<void> = Promise.resolve();
 	// scient(SA-PROMPT-CACHE): begin - A burst of tool changes renders the prompt once.
-	/** Registry mutations queued or running, so a change with others behind it leaves the render to them. */
-	#toolRegistryMutationsQueued = 0;
-	/** A fold was held for a queued change; the queue renders it once it drains. */
+	/** Late extension tool registrations queued or running, so one with others behind it leaves the render to them. */
+	#lateToolRegistrationsQueued = 0;
+	#inLateToolRegistration = false;
+	/** A fold was held for a queued registration; the burst renders it once it drains. */
 	#foldHeld = false;
 	// scient(SA-PROMPT-CACHE): end
 	#rebuildSystemPrompt: SessionToolsOptions["rebuildSystemPrompt"];
@@ -1387,9 +1388,6 @@ export class SessionTools {
 	/** Serializes every registry and presentation mutation for this session. */
 	runToolRegistryMutation<T>(mutation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
 		if (this.#toolRegistryMutationScope.getStore()) return untilAborted(signal, mutation);
-		// scient(SA-PROMPT-CACHE): begin - A burst of tool changes renders the prompt once.
-		this.#toolRegistryMutationsQueued += 1;
-		// scient(SA-PROMPT-CACHE): end
 		const serialized = this.#toolRegistryMutationTail.then(() => {
 			signal?.throwIfAborted();
 			return this.#toolRegistryMutationScope.run(true, mutation);
@@ -1399,21 +1397,40 @@ export class SessionTools {
 			() => undefined,
 			() => undefined,
 		);
-		// scient(SA-PROMPT-CACHE): begin - A burst of tool changes renders the prompt once.
-		void this.#toolRegistryMutationTail.then(() => {
-			this.#toolRegistryMutationsQueued -= 1;
-			// The burst's last change may not have applied (returned early or aborted): render the held fold.
-			if (this.#toolRegistryMutationsQueued > 0 || !this.#foldHeld) return;
+		return operation;
+	}
+
+	// scient(SA-PROMPT-CACHE): begin - A burst of tool changes renders the prompt once.
+	/**
+	 * Runs one tool an extension registers after startup as a {@link runToolRegistryMutation}. Each
+	 * is its own mutation with its own deadline, and connectors add hundreds at once: while others
+	 * wait behind one, its fold is held, and the last of them, or a flush once they drain, renders.
+	 */
+	runLateToolRegistration<T>(mutation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+		this.#lateToolRegistrationsQueued += 1;
+		const operation = this.runToolRegistryMutation(async () => {
+			this.#inLateToolRegistration = true;
+			try {
+				return await mutation();
+			} finally {
+				this.#inLateToolRegistration = false;
+			}
+		}, signal);
+		const settle = () => {
+			this.#lateToolRegistrationsQueued -= 1;
+			// The burst's last registration may not have applied (returned early or aborted).
+			if (this.#lateToolRegistrationsQueued > 0 || !this.#foldHeld) return;
 			this.#foldHeld = false;
 			void this.runToolRegistryMutation(async () => {
 				if (!this.#host.isDisposed()) {
-					await this.#applyActiveToolsByName(this.getEnabledToolNames(), undefined, undefined, false);
+					await this.#applyActiveToolsByName(this.getEnabledToolNames());
 				}
 			}).catch(error => logger.warn("Held tool change was not applied", { error: String(error) }));
-		});
-		// scient(SA-PROMPT-CACHE): end
+		};
+		void operation.then(settle, settle);
 		return operation;
 	}
+	// scient(SA-PROMPT-CACHE): end
 
 	/** Names of every registered tool. */
 	getAllToolNames(): string[] {
@@ -1833,14 +1850,7 @@ export class SessionTools {
 	 * Applies an enabled tool set: executable tools follow at once; the head folds only when
 	 * `foldCause` is given or a fold is allowed (see {@link #headFoldAllowed}), else the change is held.
 	 */
-	// scient(SA-PROMPT-CACHE): begin - A burst of tool changes renders the prompt once.
-	async #applyActiveToolsByName(
-		toolNames: string[],
-		foldCause?: string,
-		signal?: AbortSignal,
-		holdable = true,
-	): Promise<void> {
-		// scient(SA-PROMPT-CACHE): end
+	async #applyActiveToolsByName(toolNames: string[], foldCause?: string, signal?: AbortSignal): Promise<void> {
 		const force = foldCause !== undefined;
 		signal?.throwIfAborted();
 		// Special tools are never selected: their presentation follows the command
@@ -1931,10 +1941,8 @@ export class SessionTools {
 		const immediate = atOnce && !(model && this.#carries(model));
 		// A carried change keeps declared tools as declared, so a changed schema needs a full declaration.
 		const due = (force || changed) && (this.#headFoldAllowed(force) || immediate || declared === "schema");
-		// Extensions add late tools one at a time, each its own mutation: rendering the prompt for every
-		// one of hundreds outlasts their deadlines. While others wait behind this change, the fold is held
-		// as drift; the last of them, or the reconcile before the next model call, renders once.
-		const held = due && !force && holdable && this.#toolRegistryMutationsQueued > 1;
+		// A late tool registration with others waiting behind it holds its fold as drift (see runLateToolRegistration).
+		const held = due && !force && this.#inLateToolRegistration && this.#lateToolRegistrationsQueued > 1;
 		const fold = due && !held;
 		this.#foldHeld = held || (this.#foldHeld && !fold);
 		// scient(SA-PROMPT-CACHE): end
@@ -2276,9 +2284,8 @@ export class SessionTools {
 			}
 			// scient(SA-PROMPT-CACHE): begin - Over RPC a restored warm head takes the live tools at once.
 			if (this.#headDrift && !this.#headFoldAllowed(false) && appliesToolChangesAtOnce(this.#host.settings)) {
-				// Applied as a tool change: it folds only when the tools differ from the head's, and at once,
-				// since the model call it precedes must not go out with a held fold.
-				await this.#applyActiveToolsByName(this.getEnabledToolNames(), undefined, undefined, false);
+				// Applied as a tool change: it folds only when the tools differ from the head's.
+				await this.#applyActiveToolsByName(this.getEnabledToolNames());
 				return;
 			}
 			// scient(SA-PROMPT-CACHE): end

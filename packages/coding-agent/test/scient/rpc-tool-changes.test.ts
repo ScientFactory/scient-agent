@@ -188,7 +188,7 @@ describe("tool changes in a process serving an RPC host", () => {
 		const names = Array.from({ length: 50 }, (_, index) => `late_${index}`);
 		await Promise.all(
 			names.map(name =>
-				session.runToolRegistryMutation(async () => {
+				session.runLateToolRegistration(async () => {
 					registry.set(name, { ...READ, name, label: name });
 					await session.setActiveToolPresentation([...session.getEnabledToolNames(), name], []);
 				}),
