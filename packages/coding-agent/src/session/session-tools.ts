@@ -764,6 +764,8 @@ export class SessionTools {
 	// scient(SA-PROMPT-CACHE): begin - A burst of tool changes renders the prompt once.
 	/** Registry mutations queued or running, so a change with others behind it leaves the render to them. */
 	#toolRegistryMutationsQueued = 0;
+	/** A fold was held for a queued change; the queue renders it once it drains. */
+	#foldHeld = false;
 	// scient(SA-PROMPT-CACHE): end
 	#rebuildSystemPrompt: SessionToolsOptions["rebuildSystemPrompt"];
 	#getMcpServerInstructions: SessionToolsOptions["getMcpServerInstructions"];
@@ -1400,6 +1402,14 @@ export class SessionTools {
 		// scient(SA-PROMPT-CACHE): begin - A burst of tool changes renders the prompt once.
 		void this.#toolRegistryMutationTail.then(() => {
 			this.#toolRegistryMutationsQueued -= 1;
+			// The burst's last change may not have applied (returned early or aborted): render the held fold.
+			if (this.#toolRegistryMutationsQueued > 0 || !this.#foldHeld) return;
+			this.#foldHeld = false;
+			void this.runToolRegistryMutation(async () => {
+				if (!this.#host.isDisposed()) {
+					await this.#applyActiveToolsByName(this.getEnabledToolNames(), undefined, undefined, false);
+				}
+			}).catch(error => logger.warn("Held tool change was not applied", { error: String(error) }));
 		});
 		// scient(SA-PROMPT-CACHE): end
 		return operation;
@@ -1926,6 +1936,7 @@ export class SessionTools {
 		// as drift; the last of them, or the reconcile before the next model call, renders once.
 		const held = due && !force && holdable && this.#toolRegistryMutationsQueued > 1;
 		const fold = due && !held;
+		this.#foldHeld = held || (this.#foldHeld && !fold);
 		// scient(SA-PROMPT-CACHE): end
 		// A new model's first head reuses the rendered prompt when nothing it renders from changed.
 		const reusePrompt =

@@ -195,9 +195,11 @@ describe("tool changes in a process serving an RPC host", () => {
 			),
 		);
 		expect(renders.length - rendersBefore).toBe(1);
-		expect(renders.at(-1)).toEqual(["read", ...names]);
+		// Presentation sorts tools other than built-ins by name.
+		const presented = ["read", ...names.toSorted()];
+		expect(renders.at(-1)).toEqual(presented);
 		await session.prompt("second");
-		expect(wireTools.at(-1)).toEqual(["read", ...names]);
+		expect(wireTools.at(-1)).toEqual(presented);
 		expect(renders.length - rendersBefore).toBe(1);
 	});
 
