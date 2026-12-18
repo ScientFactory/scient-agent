@@ -16,6 +16,9 @@ import type { ModelRegistry } from "@oh-my-pi/pi-coding-agent/config/model-regis
 import { type ResolvedModelRoleValue, resolveModelRoleValue } from "@oh-my-pi/pi-coding-agent/config/model-resolver";
 import type { ExtensionAskDialogResult, ExtensionUIContext } from "@oh-my-pi/pi-coding-agent/extensibility/extensions";
 import { cfgExtensions } from "@oh-my-pi/pi-coding-agent/extensibility/settings";
+// scient(SA-AGENT-PLUGINS): begin - A plugin hook can refuse a prompt.
+import { PluginHookPromptDeniedError } from "@oh-my-pi/pi-coding-agent/extensibility/portable-hooks/index";
+// scient(SA-AGENT-PLUGINS): end
 import { ExtensionRuntime } from "@oh-my-pi/pi-coding-agent/extensibility/extensions/loader";
 import { ExtensionRunner } from "@oh-my-pi/pi-coding-agent/extensibility/extensions/runner";
 import { buildSkillPromptMessage } from "@oh-my-pi/pi-coding-agent/extensibility/skills";
@@ -2757,6 +2760,21 @@ describe("ACP agent", () => {
 		expect((error as RequestError).message).toContain("already processing");
 	});
 
+	// scient(SA-AGENT-PLUGINS): begin - A plugin hook's refusal is a refusal with its reason, not an internal error.
+	it("ends a prompt a plugin hook refused as a refusal that shows the plugin's reason", async () => {
+		const { harness, sessionId, session } = await openSession();
+		const reason = 'Prompt blocked by plugin hook "Guard": Not on Fridays.';
+		session.prompt = async () => {
+			throw new PluginHookPromptDeniedError(reason);
+		};
+		const response = await promptText(harness, sessionId, "ship it");
+		expect(response).toEqual({
+			stopReason: "refusal",
+			_meta: { scient: { refusedBy: "plugin-hook", reason } },
+		});
+		expect(chunkTexts(harness, sessionId)).toContain(reason);
+	});
+	// scient(SA-AGENT-PLUGINS): end
 	/** Blocks `waitForIdle` until released; `blocked` resolves when it is first entered. */
 	function blockIdle(session: FakeAgentSession) {
 		const blocked = Promise.withResolvers<void>();

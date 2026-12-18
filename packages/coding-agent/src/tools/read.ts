@@ -227,6 +227,11 @@ import {
 	cfgReadSummarizeProse,
 } from "./settings";
 import { cfgImagesNoAutoResize } from "../modes/settings";
+// scient(SA-AGENT-PLUGINS): begin - the Agent Plugins tool profile.
+import { parseArchivePathCandidates } from "@oh-my-pi/pi-utils/ar";
+import { type PortableToolProfile, readTargetProfile } from "../extensibility/portable-hooks/tool-profiles";
+import { resolveToCwd } from "./path-utils";
+// scient(SA-AGENT-PLUGINS): end
 
 /** Largest profile (`*.sample.txt`, `*.cpuprofile`) converted to a bottleneck summary; bigger files read as plain text. */
 const MAX_PROFILE_SUMMARY_BYTES = 32 * 1024 * 1024;
@@ -1631,6 +1636,36 @@ export class ReadTool implements AgentTool<typeof readSchema, ReadToolDetails>, 
 		}
 		return this.approvalCacheTargets(args);
 	}
+	// scient(SA-AGENT-PLUGINS): begin - one local file is `file.read`, one web page `web.fetch`; lists, folders and internal URLs are neither.
+	portableToolProfile(args: Record<string, unknown>): PortableToolProfile | undefined {
+		const readPath = typeof args.path === "string" ? args.path : "";
+		if (readPath.length === 0 || readPath.includes(";")) return undefined;
+		if (isSingleWebUrl(readPath)) {
+			const target = parseReadUrlTarget(readPath)?.path;
+			return readTargetProfile(
+				target && !/^[a-z][a-z0-9+.-]*:\/\//i.test(target) ? `https://${target}` : target,
+				"url",
+			);
+		}
+		const target = splitImageQuestionTarget(readPath).path;
+		if (InternalUrlRouter.instance().canHandle(target)) return undefined;
+		const { path: selectorless } = splitPathAndSelPreferringLiteralSync(target, this.session.cwd);
+		if (isReadableUrlPath(selectorless)) return undefined;
+		// An archive or database lists or reads its members, never its own bytes.
+		if (parseArchivePathCandidates(selectorless).length > 0 || parseSqlitePathCandidates(selectorless).length > 0) {
+			return undefined;
+		}
+		let absolute: string;
+		try {
+			// The path the call names, in its own case: approval keys fold case on Windows.
+			absolute = resolveToCwd(selectorless, this.session.cwd);
+		} catch {
+			return undefined;
+		}
+		// A folder read lists the folder.
+		return approvalTargetNamesFile(absolute) ? readTargetProfile(absolute, "file") : undefined;
+	}
+	// scient(SA-AGENT-PLUGINS): end
 	readonly label = "Read";
 	readonly loadMode = "essential";
 	/** Rendered per access so the hashline guidance follows a live `edit.mode` change. */

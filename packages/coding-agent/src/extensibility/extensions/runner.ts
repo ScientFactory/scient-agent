@@ -61,6 +61,20 @@ import { trackUserWaits, type UserWaitTracker } from "./user-wait";
 import { sanitizeDisplayLine } from "../inventory/display-text";
 import type { TodoApplyOutcome, TodoPhase } from "../../tools/details/todo";
 import { extensionLinkClicksAvailable } from "./link-clicks";
+// scient(SA-AGENT-PLUGINS): begin - Agent Plugins portable hooks run after native handlers.
+import {
+	formatPortableHookContext,
+	formatPortablePromptDenial,
+	formatPortableStopContinuation,
+	formatPortableToolDenial,
+	PORTABLE_HOOK_CONTEXT_MESSAGE_TYPE,
+	type PortableHookContribution,
+	type PortableHookEvent,
+	type PortableHooks,
+	type PortableHookScope,
+	type PortablePromptSubmitOutcome,
+} from "../portable-hooks";
+// scient(SA-AGENT-PLUGINS): end
 import { createNoOpUIContext } from "./noop-ui-context";
 import {
 	notifyTranscriptPresentersChanged,
@@ -145,6 +159,15 @@ import {
 	cfgExtensionTranscriptPresenters,
 } from "../settings";
 
+// scient(SA-AGENT-PLUGINS): begin - what a tool-event call site knows that the event payload does not carry.
+/** The tool behind a tool event, and the raw input it runs with (the event carries a normalized view). */
+export interface PortableToolCallSite {
+	tool: unknown;
+	args?: Record<string, unknown>;
+	/** The call's abort signal: hooks stop with the call, and an aborted call has no result to report. */
+	signal?: AbortSignal;
+}
+// scient(SA-AGENT-PLUGINS): end
 /** Combined result from all before_agent_start handlers */
 interface BeforeAgentStartCombinedResult {
 	messages?: NonNullable<BeforeAgentStartEventResult["message"]>[];
@@ -706,6 +729,9 @@ export class ExtensionRunner {
 	/** Latest pending delivery per extension; see {@link #reserveDeliveryTurns}. Absent while idle. */
 	#deliveryTails = new Map<Extension, Promise<void>>();
 	#initialized = false;
+	// scient(SA-AGENT-PLUGINS): begin - portable hooks of the session's enabled Agent Plugins.
+	#portableHooks: PortableHooks | undefined;
+	// scient(SA-AGENT-PLUGINS): end
 	/** Full load order, captured on the first {@link setSuspendedExtensions} call. */
 	#loadOrder: Extension[] | undefined;
 	#suspendedExtensions = new Set<Extension>();
@@ -1205,9 +1231,31 @@ export class ExtensionRunner {
 	}
 
 	/** Emits a session stop pass that can be cancelled with the active settle signal. */
-	async emitSessionStop(event: Omit<SessionStopEvent, "type">): Promise<SessionStopEventResult | undefined> {
+	// scient(SA-AGENT-PLUGINS): begin - portable Stop needs to know the response completed normally.
+	async emitSessionStop(
+		event: Omit<SessionStopEvent, "type">,
+		portable?: { completedNormally: boolean },
+	): Promise<SessionStopEventResult | undefined> {
+		// scient(SA-AGENT-PLUGINS): end
 		if (event.signal.aborted) return undefined;
-		return await this.emit({ type: "session_stop", ...event });
+		// scient(SA-AGENT-PLUGINS): begin - Stop hooks join the native result; any continue asks for one continuation.
+		const native = await this.emit({ type: "session_stop", ...event });
+		const hooks = this.#portableHooks;
+		// Not after cancellation, an error or a failed recovery (spec §7.3.8): a continuation would only fail again.
+		if (!hooks || !portable?.completedNormally || this.#portableEvent("session_stop") === undefined) return native;
+		if (event.signal.aborted) return native;
+		const reasons = await hooks.stop(event.stop_hook_active, this.#portableScope(event.signal));
+		if (reasons.length === 0 || event.signal.aborted) return native;
+		const continuation = formatPortableStopContinuation(reasons);
+		// A native capped `continue` stays capped, now carrying the plugins' reasons too.
+		if (native?.decision !== "block" && native?.continue === true) {
+			const prior = native.additionalContext || native.reason;
+			return { ...native, additionalContext: prior ? `${prior}\n\n${continuation}` : continuation };
+		}
+		const prior = native?.decision === "block" ? native.reason || native.additionalContext : undefined;
+		// `block` is the uncapped continuation: the spec sets no limit and `continuation_active` lets handlers end it.
+		return { decision: "block", reason: prior ? `${prior}\n\n${continuation}` : continuation };
+		// scient(SA-AGENT-PLUGINS): end
 	}
 
 	/**
@@ -1698,7 +1746,77 @@ export class ExtensionRunner {
 		}
 	}
 
+	// scient(SA-AGENT-PLUGINS): begin - portable hooks participate in the native events they correspond to.
+	/** Installs the Agent Plugins portable hooks this session runs; a root session binds its live id. */
+	setPortableHooks(hooks: PortableHooks | undefined): void {
+		this.#portableHooks = hooks;
+		if (hooks && this.agent.kind === "main") hooks.bindRootSession(() => this.sessionId);
+	}
+
+	get portableHooks(): PortableHooks | undefined {
+		return this.#portableHooks;
+	}
+
+	/** The portable event a native event carries, when this agent runs it (spec §7.3.4–§7.3.8). */
+	#portableEvent(eventType: string): PortableHookEvent | undefined {
+		const main = this.agent.kind === "main";
+		switch (eventType) {
+			case "tool_call":
+				return "PreToolUse";
+			case "tool_result":
+				return "PostToolUse";
+			case "session_stop":
+				return main ? "Stop" : undefined;
+			case "before_agent_start":
+				return main ? "SessionStart" : undefined;
+			default:
+				return undefined;
+		}
+	}
+
+	#portableScope(signal?: AbortSignal): PortableHookScope {
+		return {
+			cwd: this.cwd,
+			sessionId: this.sessionId,
+			report: message => this.#uiContext.notify(message, "warning"),
+			signal,
+		};
+	}
+
+	#portableContextMessage(
+		event: PortableHookEvent,
+		items: PortableHookContribution[],
+	): NonNullable<BeforeAgentStartEventResult["message"]> {
+		return {
+			customType: PORTABLE_HOOK_CONTEXT_MESSAGE_TYPE,
+			content: formatPortableHookContext(event, items),
+			display: false,
+			attribution: "agent",
+		};
+	}
+
+	/**
+	 * Runs UserPromptSubmit for a request a user or host submitted to this session, a subagent
+	 * included (spec §7.3.5): the reason to refuse it, or the context that must reach this agent with
+	 * it. The session decides what counts as a submission: an agent's delegation does not.
+	 */
+	async emitPortablePromptSubmit(
+		prompt: string,
+		signal?: AbortSignal,
+	): Promise<PortablePromptSubmitOutcome | undefined> {
+		const hooks = this.#portableHooks;
+		if (!hooks?.handles("UserPromptSubmit")) return undefined;
+		const outcome = await hooks.userPromptSubmit(prompt, this.#portableScope(signal));
+		if (outcome.denials.length > 0) return { denial: formatPortablePromptDenial(outcome.denials) };
+		if (outcome.contexts.length === 0) return undefined;
+		return { context: formatPortableHookContext("UserPromptSubmit", outcome.contexts) };
+	}
+	// scient(SA-AGENT-PLUGINS): end
 	hasHandlers(eventType: string): boolean {
+		// scient(SA-AGENT-PLUGINS): begin - a portable hook counts as a handler of its native event.
+		const portableEvent = this.#portableEvent(eventType);
+		if (portableEvent && this.#portableHooks?.handles(portableEvent)) return true;
+		// scient(SA-AGENT-PLUGINS): end
 		for (const ext of this.extensions) {
 			const handlers = ext.handlers.get(eventType);
 			if (handlers && handlers.length > 0) {
@@ -2464,6 +2582,11 @@ export class ExtensionRunner {
 
 	async emit<TEvent extends RunnerEmitEvent>(event: TEvent): Promise<RunnerEmitResult<TEvent>> {
 		const result = await this.#emitTo(this.extensions, event);
+		// scient(SA-AGENT-PLUGINS): begin - a session created in this process is new even when it starts from copied history.
+		if ((event.type === "session_switch" && event.reason !== "resume") || event.type === "session_branch") {
+			if (this.agent.kind === "main") this.#portableHooks?.markNewRootSession(this.sessionId);
+		}
+		// scient(SA-AGENT-PLUGINS): end
 		// Recorded once the broadcast ends: an extension added mid-broadcast is
 		// reached by the live iteration, one added later gets the replay.
 		if (event.type === "session_start") {
@@ -2733,6 +2856,9 @@ export class ExtensionRunner {
 	async emitToolResult(
 		event: ToolResultEvent,
 		agent?: ExtensionAgentIdentity,
+		// scient(SA-AGENT-PLUGINS): begin - the tool, which declares its portable profile, and the input it ran with.
+		portable?: PortableToolCallSite,
+		// scient(SA-AGENT-PLUGINS): end
 	): Promise<ToolResultEventResult | undefined> {
 		const ctx = this.createContext(undefined, undefined, agent);
 		const currentEvent: ToolResultEvent = { ...event };
@@ -2771,6 +2897,24 @@ export class ExtensionRunner {
 			}
 		}
 
+		// scient(SA-AGENT-PLUGINS): begin - PostToolUse sees the result the agent receives and adds its context.
+		const hooks = this.#portableHooks;
+		if (hooks?.handles("PostToolUse") && !portable?.signal?.aborted) {
+			const items = await hooks.postToolUse(
+				{
+					toolUseId: event.toolCallId,
+					toolName: event.toolName,
+					toolInput: portable?.args ?? event.input,
+					tool: portable?.tool,
+					content: currentEvent.content,
+					details: currentEvent.details,
+					isError: currentEvent.isError,
+				},
+				this.#portableScope(portable?.signal),
+			);
+			if (items.length > 0) contexts.push(formatPortableHookContext("PostToolUse", items));
+		}
+		// scient(SA-AGENT-PLUGINS): end
 		const additionalContext = joinAdditionalContext(contexts);
 		if (!modified) return additionalContext === undefined ? undefined : { additionalContext };
 
@@ -2803,6 +2947,9 @@ export class ExtensionRunner {
 		event: ToolCallEvent,
 		signal?: AbortSignal,
 		agent?: ExtensionAgentIdentity,
+		// scient(SA-AGENT-PLUGINS): begin - the tool, which declares its portable profile, and its raw execution input.
+		portable?: PortableToolCallSite,
+		// scient(SA-AGENT-PLUGINS): end
 	): Promise<ToolCallEventResult | undefined> {
 		const ctx = this.createContext(undefined, undefined, agent);
 		const timeoutMs = normalizeHandlerTimeout(
@@ -2843,6 +2990,21 @@ export class ExtensionRunner {
 			}
 		}
 
+		// scient(SA-AGENT-PLUGINS): begin - PreToolUse sees the input the call would run with after native revisions; deny wins.
+		const hooks = this.#portableHooks;
+		if (hooks?.handles("PreToolUse") && !signal?.aborted) {
+			const outcome = await hooks.preToolUse(
+				{
+					toolUseId: event.toolCallId,
+					toolName: event.toolName,
+					toolInput: aggregated.input ?? portable?.args ?? (event.input as Record<string, unknown>),
+					tool: portable?.tool,
+				},
+				this.#portableScope(signal),
+			);
+			if (outcome.denials.length > 0) return { block: true, reason: formatPortableToolDenial(outcome.denials) };
+		}
+		// scient(SA-AGENT-PLUGINS): end
 		if (signal?.aborted) {
 			return { block: true, reason: `Tool execution was cancelled while an extension handler was pending` };
 		}
@@ -3157,6 +3319,9 @@ export class ExtensionRunner {
 		images: ImageContent[] | undefined,
 		systemPrompt: string[],
 		reason: BeforeAgentStartEvent["reason"] = "prompt",
+		// scient(SA-AGENT-PLUGINS): begin - SessionStart handlers stop when the request's setup is cancelled.
+		signal?: AbortSignal,
+		// scient(SA-AGENT-PLUGINS): end
 	): Promise<BeforeAgentStartCombinedResult | undefined> {
 		if (!this.hasHandlers("before_agent_start")) return undefined;
 		const ctx = this.createContext();
@@ -3198,6 +3363,14 @@ export class ExtensionRunner {
 			}
 		}
 
+		// scient(SA-AGENT-PLUGINS): begin - SessionStart context joins the first request of a new root session.
+		const hooks = this.#portableHooks;
+		if (hooks && this.#portableEvent("before_agent_start") && hooks.handles("SessionStart")) {
+			const isNew = !this.sessionManager.getEntries().some(entry => entry.type === "message");
+			const items = await hooks.sessionStart(this.#portableScope(signal), isNew);
+			if (items.length > 0) messages.unshift(this.#portableContextMessage("SessionStart", items));
+		}
+		// scient(SA-AGENT-PLUGINS): end
 		if (messages.length > 0 || systemPromptModified) {
 			return {
 				messages: messages.length > 0 ? messages : undefined,

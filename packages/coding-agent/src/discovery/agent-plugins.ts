@@ -19,6 +19,11 @@ import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { getPluginsDir, isEnoent, normalizeFrontmatterKeys, parseFrontmatter } from "@oh-my-pi/pi-utils";
 import { registerProvider } from "../capability";
+// scient(SA-AGENT-PLUGINS): begin - Portable hooks from Agent Plugins 1.1.0 packages.
+import { type AgentPluginHooks, agentPluginHooksCapability } from "../capability/agent-plugin-hooks";
+import { parseAgentPluginHooks } from "./agent-plugin-hooks-format";
+import { agentPluginVersionFeatures } from "./agent-plugin-versions";
+// scient(SA-AGENT-PLUGINS): end
 import { readFile } from "../capability/fs";
 import { type MCPServer, mcpCapability } from "../capability/mcp";
 import { type Skill, type SkillFrontmatter, skillCapability } from "../capability/skill";
@@ -269,7 +274,13 @@ async function loadPluginMCPServers(
 	// Client-managed persistent data directory dedicated to this installed
 	// plugin instance; contents survive plugin updates (spec §9.1).
 	const pluginData = pluginDataDir(home, manifest.name, candidate.instanceKey);
-	const result = await parseAgentPluginMcp(raw, { pluginRoot: realRoot, pluginData });
+	// scient(SA-AGENT-PLUGINS): begin - mcp.json must target the manifest's version (spec §10.1).
+	const result = await parseAgentPluginMcp(raw, {
+		pluginRoot: realRoot,
+		pluginData,
+		specVersion: manifest.specVersion,
+	});
+	// scient(SA-AGENT-PLUGINS): end
 	if (result.status === "disabled") {
 		warnings.push(`MCP disabled: ${result.reason}`);
 		return { items, warnings };
@@ -323,6 +334,88 @@ async function loadMCPServers(ctx: LoadContext): Promise<LoadResult<MCPServer>> 
 	return mergeLoadResults(results);
 }
 
+// scient(SA-AGENT-PLUGINS): begin - Load each standard plugin's hooks.json (spec §7.3).
+// =============================================================================
+// Hooks
+// =============================================================================
+
+/**
+ * A standard plugin's portable hooks, or why they are disabled. Shared with the Codex plugins
+ * source so both read one plugin the same way.
+ */
+export async function loadAgentPluginHooks(
+	realRoot: string,
+	manifest: AgentPluginManifest,
+	pluginData: string,
+): Promise<{ hooks?: Omit<AgentPluginHooks, "_source" | "name">; hooksPath?: string; warnings: string[] }> {
+	// Agent Plugins 1.0.0 has no hooks component: its hooks.json is a client file, not portable.
+	if (!agentPluginVersionFeatures(manifest.specVersion).hooks) return { warnings: [] };
+	// §4.1: resolve and contain hooks.json before reading it (failure boundary 2).
+	const resolved = await resolveContainedPath(realRoot, path.join(realRoot, "hooks.json"));
+	if (resolved.status === "missing") return { warnings: [] };
+	if (resolved.status === "outside") return { warnings: ["hooks.json resolves outside the plugin root"] };
+	let stat: Stats;
+	try {
+		stat = await fs.stat(resolved.realPath);
+	} catch (err) {
+		return { warnings: isEnoent(err) ? [] : [`Failed to read hooks.json: ${String(err)}`] };
+	}
+	// §6.2: a present location of the wrong kind invalidates only this component.
+	if (!stat.isFile()) return { warnings: ["hooks.json does not resolve to a regular file"] };
+	const raw = await readFile(resolved.realPath);
+	if (raw === null) return { warnings: ["Failed to read hooks.json"] };
+	const result = await parseAgentPluginHooks(raw, {
+		pluginRoot: realRoot,
+		pluginData,
+		specVersion: manifest.specVersion,
+	});
+	if (result.status === "disabled") return { warnings: [`Hooks disabled: ${result.reason}`] };
+	if (Object.keys(result.handlers).length === 0) return { warnings: result.warnings };
+	// §9.1: the data directory exists and is writable before any plugin subprocess launches.
+	try {
+		await fs.mkdir(pluginData, { recursive: true });
+	} catch (err) {
+		return { warnings: [`Hooks disabled: cannot create the plugin data directory: ${String(err)}`] };
+	}
+	const displayName = manifest.displayName?.trim() ? manifest.displayName : manifest.name;
+	return {
+		hooks: { displayName, root: realRoot, data: pluginData, handlers: result.handlers },
+		hooksPath: resolved.realPath,
+		warnings: result.warnings,
+	};
+}
+
+async function loadHooks(ctx: LoadContext): Promise<LoadResult<AgentPluginHooks>> {
+	const candidates = await listCandidateRoots(ctx);
+	const results = await Promise.all(
+		candidates.map(async (candidate): Promise<LoadResult<AgentPluginHooks>> => {
+			const status = await classifyAgentPluginRoot(candidate.path);
+			// Invalid roots are rejected and reported by the skills loader.
+			if (status.kind !== "standard") return { items: [] };
+			const { manifest, realRoot } = status;
+			const loaded = await loadAgentPluginHooks(
+				realRoot,
+				manifest,
+				pluginDataDir(ctx.home, manifest.name, candidate.instanceKey),
+			);
+			return {
+				items:
+					loaded.hooks && loaded.hooksPath
+						? [
+								{
+									...loaded.hooks,
+									name: manifest.name,
+									_source: createSourceMeta(PROVIDER_ID, loaded.hooksPath, candidate.level),
+								},
+							]
+						: [],
+				warnings: loaded.warnings.map(warning => `[agent-plugins] ${manifest.name}: ${warning}`),
+			};
+		}),
+	);
+	return mergeLoadResults(results);
+}
+// scient(SA-AGENT-PLUGINS): end
 // =============================================================================
 // Provider Registration
 // =============================================================================
@@ -342,3 +435,12 @@ registerProvider<MCPServer>(mcpCapability.id, {
 	priority: PRIORITY,
 	load: loadMCPServers,
 });
+// scient(SA-AGENT-PLUGINS): begin - Portable hooks are the third standard component (spec §7.3).
+registerProvider<AgentPluginHooks>(agentPluginHooksCapability.id, {
+	id: PROVIDER_ID,
+	displayName: DISPLAY_NAME,
+	description: DESCRIPTION,
+	priority: PRIORITY,
+	load: loadHooks,
+});
+// scient(SA-AGENT-PLUGINS): end
