@@ -17,6 +17,10 @@ It documents only active behavior.
 
 This uses the same environment loading rules as other `SCIENT_AGENT_*` variables: when a host sets `SCIENT_AGENT_ROOT`, project and home `.env` files cannot set it (a `.env` inside the host root can). Standalone use retains the normal `.env` loading rules below. The additions affect discovery only; settings never acquire them.
 <!-- scient(SA-DISCOVERY): end -->
+<!-- scient(SA-AGENT-PLUGINS): begin - The host switch for portable plugin hooks. -->
+
+`SCIENT_AGENT_DISABLE_PLUGIN_HOOKS=1` runs the session and its subagents without Agent Plugins portable hooks; the plugins' skills and MCP servers still load. Hooks are on unless it is set, so a host sets it only for its own background or helper sessions. A value that comes only from the launch folder's `.env` is ignored, so a project cannot turn off the user's hooks. `--no-extensions` turns hooks off as well. `--runtime-info` lists it in `hostEnvironment`.
+<!-- scient(SA-AGENT-PLUGINS): end -->
 
 ## Resolution model and precedence
 
