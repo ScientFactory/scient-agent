@@ -84,8 +84,9 @@ provider "google-ai-ultra" {
 
 	// `thinking_level` values this endpoint accepts per model (each rejects the
 	// others with 400 invalid_request), with Google's recommended defaults.
-	// Measured against the live endpoint on 2026-11-26.
 	// scient(SA-GEMINI-HELIUM): begin - Backport Oh My Pi af1af5eaf9: Helium adds `minimal` below `low` (2026-12-18).
+	// Helium adds `minimal` below `low` (2026-12-18); the other four were
+	// measured against the live endpoint on 2026-11-26.
 	models "gemini-helium" {
 		thinking-mode "effort"
 		thinking-efforts "minimal" "low" "medium" "high" "xhigh"

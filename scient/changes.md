@@ -107,8 +107,8 @@ changing commands or events. Preserve optional fields for older hosts.
 
 - `SA-GEMINI-HELIUM` backports Oh My Pi’s Gemini Helium rows ahead of the 19.8.3 alignment
   and makes Helium Google AI Ultra’s default. On the Antigravity CLI its lowest thinking level
-  is `low`, because agy 1.6.1 refuses `minimal`. Keep that ladder at alignment while Oh My Pi
-  still lists `minimal` there.
+  is `low`, because agy 1.6.1 refuses `minimal`. At alignment, keep that ladder only while
+  Oh My Pi still lists `minimal` for `antigravity-cli` and agy still refuses it.
 
 ## Left as upstream, on purpose
 

@@ -42,6 +42,20 @@ describe("Gemini Helium on the Antigravity CLI", () => {
 	});
 });
 
+describe("Gemini Helium on every host", () => {
+	// Gemini 4 lineage rules (google-level thinking, thought signatures, folding)
+	// key on the revision; stats groups by family.
+	it.each(["google", "google-ai-ultra", "antigravity-cli"] as const)(
+		"%s classifies it as Gemini 4 Helium and allows tools",
+		provider => {
+			const model = getBundledModel(provider, "gemini-helium");
+			expect(model.identity).toEqual({ class: "gemini", family: "helium", revision: "4.0.0" });
+			// A missing flag means tools are allowed; only `false` withholds them.
+			expect(model.supportsTools).not.toBe(false);
+		},
+	);
+});
+
 describe("Gemini Helium on Google", () => {
 	it("is Google AI Ultra's default model, with the plan's minimal-to-xhigh ladder", () => {
 		expect(DEFAULT_MODEL_PER_PROVIDER["google-ai-ultra"]).toBe("gemini-helium");
