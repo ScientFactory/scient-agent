@@ -3,7 +3,9 @@
 // per-user quota method.
 
 provider "google-ai-ultra" {
-	default-model "gemini-4-neon"
+	// scient(SA-GEMINI-HELIUM): begin - Backport Oh My Pi af1af5eaf9: Helium is the plan's default.
+	default-model "gemini-helium"
+	// scient(SA-GEMINI-HELIUM): end
 	// The authored rows are the whole contract: same-id rows on other Gemini
 	// hosts carry other limits, prices, and display names.
 	skip-cross-provider-reference-fills #true
@@ -39,6 +41,15 @@ provider "google-ai-ultra" {
 	// are Google's published ones. The plan's monthly allowance covers the request; seeded at $0
 	// so `pricing-peer` mirrors `google`'s Gemini API list price at build time.
 	seed api="google-interactions" base-url="https://generativelanguage.googleapis.com/v1beta" bundle="always" precedence="seed" {
+		// scient(SA-GEMINI-HELIUM): begin - Backport Oh My Pi af1af5eaf9: Google serves Gemini Helium on the plan.
+		model "gemini-helium" name="Gemini Helium" {
+			reasoning #true
+			input "text" "image"
+			cost input=0 output=0 cache-read=0 cache-write=0
+			limits context=1048576 max-tokens=65536
+			supports-tools #true
+		}
+		// scient(SA-GEMINI-HELIUM): end
 		model "gemini-4-hydrogen" name="Gemini 4 Hydrogen" {
 			reasoning #true
 			input "text" "image"
@@ -72,6 +83,13 @@ provider "google-ai-ultra" {
 	// `thinking_level` values this endpoint accepts per model (each rejects the
 	// others with 400 invalid_request), with Google's recommended defaults.
 	// Measured against the live endpoint on 2026-11-26.
+	// scient(SA-GEMINI-HELIUM): begin - Backport Oh My Pi af1af5eaf9: Helium adds `minimal` below `low` (2026-12-18).
+	models "gemini-helium" {
+		thinking-mode "effort"
+		thinking-efforts "minimal" "low" "medium" "high" "xhigh"
+		thinking-default-level "high"
+	}
+	// scient(SA-GEMINI-HELIUM): end
 	models "gemini-4-hydrogen" "gemini-4-neon" {
 		thinking-mode "effort"
 		thinking-efforts "low" "medium" "high" "xhigh"

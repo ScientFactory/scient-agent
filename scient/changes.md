@@ -103,6 +103,13 @@ changing commands or events. Preserve optional fields for older hosts.
 - For repository policy, native builds and publication see `SA-POLICY`, `SA-SECURITY`,
   `SA-BUILD` and `SA-RELEASE`. Follow [Scient’s maintainer guide](../SCIENT.md).
 
+## Model catalog
+
+- `SA-GEMINI-HELIUM` backports Oh My Pi’s Gemini Helium rows ahead of the 19.8.3 alignment
+  and makes Helium Google AI Ultra’s default. On the Antigravity CLI its lowest thinking level
+  is `low`, because agy 1.6.1 refuses `minimal`. Keep that ladder at alignment while Oh My Pi
+  still lists `minimal` there.
+
 ## Left as upstream, on purpose
 
 - Internal package names (`@oh-my-pi/*`) and versions; the native addon is checked against

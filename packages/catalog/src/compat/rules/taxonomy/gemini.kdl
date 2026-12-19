@@ -11,8 +11,21 @@ class "gemini" {
 	// row and reports the class as "gemini/unclassified".
 	family "argon" glob="*argon*"
 	family "carbon" glob="*carbon*"
+	// scient(SA-GEMINI-HELIUM): begin - Backport Oh My Pi af1af5eaf9: Gemini Helium's family and Gemini 4 revision.
+	family "helium" glob="*helium*"
+	// scient(SA-GEMINI-HELIUM): end
 	family "hydrogen" glob="*hydrogen*"
 	family "neon" glob="*neon*"
 
 	revision prefix="gemini-"
+	// scient(SA-GEMINI-HELIUM): begin - Backport Oh My Pi af1af5eaf9: pin Helium to the Gemini 4 lineage.
+
+	// Gemini Helium drops the generation digit from its canonical id
+	// (`gemini-helium`; `gemini-4-helium` is a temporary alias), so pin its
+	// revision to 4.0.0 to inherit the Gemini 4 lineage rules (google-level
+	// thinking, thought signatures, multimodal function responses, folding,
+	// web search, image tokenization). Exact ids keep effort-suffix collapse
+	// running first on `gemini-helium-<effort>` rows.
+	override id="gemini-helium-rev-4" model="gemini-helium" class="gemini" family="helium" revision="4.0.0" rationale="Gemini Helium drops the generation digit from its canonical id while sharing the Gemini 4 lineage (successor to Hydrogen)" provenance="Gemini Helium launch announcement (2026-12-18)"
+	// scient(SA-GEMINI-HELIUM): end
 }

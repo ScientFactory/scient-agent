@@ -261,7 +261,9 @@ describe("buildModel", () => {
 			["google-generative-ai", "google", 32_768],
 			["google-vertex", "google-vertex", 65_536],
 		] as const;
-		for (const id of ["gemini-4-argon", "gemini-4-carbon", "gemini-4-hydrogen"]) {
+		// scient(SA-GEMINI-HELIUM): begin - Backport Oh My Pi af1af5eaf9: Helium shares the Gemini 4 cap.
+		for (const id of ["gemini-4-argon", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-helium", "gemini-4-helium"]) {
+			// scient(SA-GEMINI-HELIUM): end
 			for (const [api, provider, maxTokens] of surfaces) {
 				expect(buildModel(spec(api, { id, provider, maxTokens, baseUrl: "" })).maxTokens).toBe(262_144);
 			}

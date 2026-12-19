@@ -59,6 +59,15 @@ provider "antigravity-cli" {
 			limits context=1048576 max-tokens=262144
 			supports-tools #true
 		}
+		// scient(SA-GEMINI-HELIUM): begin - Backport Oh My Pi af1af5eaf9: agy 1.6.1 serves Gemini Helium.
+		model "gemini-helium" name="Gemini Helium" {
+			reasoning #true
+			input "text" "image"
+			cost input=0 output=0 cache-read=0 cache-write=0
+			limits context=1048576 max-tokens=262144
+			supports-tools #true
+		}
+		// scient(SA-GEMINI-HELIUM): end
 		model "gemini-3.8-flash" name="Gemini 3.8 Flash" {
 			reasoning #true
 			input "text" "image"
@@ -111,4 +120,15 @@ provider "antigravity-cli" {
 		thinking-efforts "low" "medium" "high" "xhigh"
 		thinking-default-level "high"
 	}
+	// scient(SA-GEMINI-HELIUM): begin - agy 1.6.1 offers Helium low to xhigh; it rejects `minimal` (Oh My Pi lists it).
+	// agy 1.6.1 opens a Helium session at `high` and offers `thought_level` low,
+	// medium, high and xhigh. `session/set_config_option` refuses `minimal` with
+	// -32602 (Thinking level "minimal" is not offered for model "Gemini Helium"),
+	// probed 2026-12-19, although the Gemini API accepts it.
+	models "gemini-helium" {
+		thinking-mode "effort"
+		thinking-efforts "low" "medium" "high" "xhigh"
+		thinking-default-level "high"
+	}
+	// scient(SA-GEMINI-HELIUM): end
 }
