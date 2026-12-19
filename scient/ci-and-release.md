@@ -14,7 +14,7 @@ and the required `CI passed` result. Other label events are ignored.
   They check isolation and responsiveness on each target, using signed binaries on macOS.
   Linux x64 and macOS arm64 repeat type checks with generated native declarations.
   macOS arm64 also runs the utils and natives suites and the `test/scient` suites in agent,
-  ai, browser-relay and coding-agent.
+  ai, browser-relay, catalog and coding-agent.
   The spelling preflight checks service readiness before native tests.
 - Linux checks the generators, lint, formatting, types, portable tests, divergence,
   OMP test buckets and CLI smoke. The compatibility job runs the candidate against

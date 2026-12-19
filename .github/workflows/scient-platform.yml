@@ -121,6 +121,7 @@ jobs:
               group agent bun --cwd=packages/agent test --only-failures test/scient
               group ai bun --cwd=packages/ai test --only-failures test/scient
               group browser-relay bun --cwd=packages/browser-relay test --only-failures test/scient
+              group catalog bun --cwd=packages/catalog test --only-failures test/scient
               group coding-agent bun --cwd=packages/coding-agent test --only-failures test/scient
               exit "$failed"
 
