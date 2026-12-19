@@ -800,6 +800,31 @@
 			"verification": [
 				"bun --cwd=packages/coding-agent test test/scient/awaited-jobs.test.ts"
 			]
+		},
+		"SA-GEMINI-HELIUM": {
+			"status": "active",
+			"contract": "Gemini Helium (gemini-helium), Google's successor to Gemini 4 Hydrogen, is in the bundled catalog on the Gemini API (google), Google AI Ultra (google-ai-ultra, whose default model it becomes) and the Antigravity CLI (antigravity-cli), with text and image input, tools, a 1,048,576-token context, the Gemini API list price ($1.50/$7.50 per million, $0.075 cached), the Gemini 4 lineage and long-decode output cap, and a minimal-to-xhigh thinking ladder defaulting to high on Google's APIs. This backports Oh My Pi commit af1af5eaf9, released in 19.8.3, ahead of the next alignment. One difference: on the Antigravity CLI the ladder is low to xhigh, defaulting to high, because agy 1.6.1 offers no minimal level for gemini-helium and refuses session/set_config_option thought_level=minimal with -32602 (probed 2026-12-19), while Oh My Pi lists it there; propose that fix upstream. Drop the hooks when aligning to 19.8.3 or later, keeping only the Antigravity CLI ladder while Oh My Pi still lists minimal there and agy still refuses it. models.json gains only the three gemini-helium rows; the generator's run for these providers also refreshed unrelated benchmark scores, which were left out.",
+			"owned": ["packages/catalog/test/scient/gemini-helium.test.ts"],
+			"upstream": [
+				"docs/providers.md",
+				"packages/ai/test/google-thinking-output-cap.test.ts",
+				"packages/catalog/src/compat/rules/classes/gemini.kdl",
+				"packages/catalog/src/compat/rules/providers/antigravity-cli.kdl",
+				"packages/catalog/src/compat/rules/providers/google-ai-ultra.kdl",
+				"packages/catalog/src/compat/rules/providers/google.kdl",
+				"packages/catalog/src/compat/rules/taxonomy/gemini.kdl",
+				"packages/catalog/test/build.test.ts",
+				"packages/catalog/test/gemini-4-carbon-image-reads.test.ts",
+				"packages/catalog/test/model-thinking.test.ts"
+			],
+			"unmarked": {
+				"packages/catalog/src/compat/rules.json": "Compiled from the KDL rules by bun run gen:compat; a binary blob that cannot hold a marker.",
+				"packages/catalog/src/models.json": "Generated bundled catalog, a binary blob that cannot hold a marker. Only the google, google-ai-ultra and antigravity-cli gemini-helium rows and those providers' hashes change."
+			},
+			"verification": [
+				"bun --cwd=packages/catalog test test/scient/gemini-helium.test.ts test/build.test.ts test/model-thinking.test.ts test/gemini-4-carbon-image-reads.test.ts",
+				"bun --cwd=packages/ai test test/google-thinking-output-cap.test.ts"
+			]
 		}
 	}
 }
