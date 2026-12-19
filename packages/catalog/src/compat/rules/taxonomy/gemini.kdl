@@ -5,8 +5,10 @@ class "gemini" {
 	family "flash" glob="*flash*"
 	family "pro" glob="*pro*"
 
-	// Gemini 4 tiers are element-named (Argon, Carbon, Hydrogen, Neon) with no
-	// pro/flash/lite marker, so without these the whole generation classifies
+	// scient(SA-GEMINI-HELIUM): begin - Backport Oh My Pi af1af5eaf9: Helium is an element-named tier too.
+	// Gemini 4+ tiers are element-named (Argon, Carbon, Helium, Hydrogen, Neon)
+	// with no pro/flash/lite marker, so without these the generation classifies
+	// scient(SA-GEMINI-HELIUM): end
 	// with no family: stats collapses every tier into one unlabeled revision
 	// row and reports the class as "gemini/unclassified".
 	family "argon" glob="*argon*"

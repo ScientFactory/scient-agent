@@ -36,7 +36,9 @@ provider "google-ai-ultra" {
 	}
 
 	// The per-user quota scope authorizes generation only: models.list and
-	// models.get answer 403, so the roster is the four release IDs Google
+	// scient(SA-GEMINI-HELIUM): begin - Backport Oh My Pi af1af5eaf9: Helium is the plan's fifth release ID.
+	// models.get answer 403, so the roster is the five release IDs Google
+	// scient(SA-GEMINI-HELIUM): end
 	// serves on the plan (anything else is refused before inference). Limits
 	// are Google's published ones. The plan's monthly allowance covers the request; seeded at $0
 	// so `pricing-peer` mirrors `google`'s Gemini API list price at build time.
