@@ -5,9 +5,9 @@
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-// scient(SA-BRAND): begin - Share a small embedded icon with the favicon on arbitrary pages.
+// scient(SA-BRAND): begin - Embed the Scient overlay icon on arbitrary pages.
 declare const SCIENT_RELAY_ICON: string;
-export const MARK_HREF = SCIENT_RELAY_ICON;
+const MARK_HREF = SCIENT_RELAY_ICON;
 // scient(SA-BRAND): end
 
 /** Create an HTML element with a class and children. */

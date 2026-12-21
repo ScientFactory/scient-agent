@@ -9,8 +9,7 @@ import { createAgentSession } from "../../src/sdk";
 import { AuthStorage } from "../../src/session/auth-storage";
 import { SessionManager } from "../../src/session/session-manager";
 
-it("keeps external tool names out of the initial SDK prompt and eval description and mount notices", async () => {
-	using temp = TempDir.createSync("scient-context-session-");
+async function openServiceSession(temp: TempDir, settings: Settings) {
 	const authStorage = await AuthStorage.create(":memory:");
 	authStorage.keys.setRuntime("openai", "test-key");
 	const calls: string[] = [];
@@ -23,7 +22,7 @@ it("keeps external tool names out of the initial SDK prompt and eval description
 		authStorage,
 		modelRegistry: new ModelRegistry(authStorage, temp.join("models.yml")),
 		model: getBundledModel("openai", "gpt-4o-mini"),
-		settings: Settings.isolated(),
+		settings,
 		sessionManager: SessionManager.inMemory(temp.path()),
 		disableExtensionDiscovery: true,
 		skills: [],
@@ -70,6 +69,43 @@ it("keeps external tool names out of the initial SDK prompt and eval description
 			},
 		],
 	});
+	return { session, authStorage, calls, lastCommand, lateCommands };
+}
+
+it("exposes large services as one command and routes a late alias under the default namespace policy", async () => {
+	using temp = TempDir.createSync("scient-namespace-session-");
+	const { session, authStorage, calls, lastCommand } = await openServiceSession(temp, Settings.isolated());
+	try {
+		const initial = session.systemPrompt.join("\n");
+		expect(initial).toContain("mcp-service");
+		expect(initial).toContain("702 tools");
+		expect(initial).not.toContain("service__record_0");
+		expect(initial).not.toContain("help://services/service");
+		await session.setActiveToolPresentation(
+			[...session.getEnabledToolNames(), lastCommand],
+			[...session.getMountedToolCommandNames(), lastCommand],
+		);
+		expect(session.systemPrompt.join("\n")).toContain("703 tools");
+		expect(session.getToolForEvalBridge(lastCommand)?.name).toBe(lastCommand);
+		const bash = session.getToolByName("bash")!;
+		const help = await bash.execute("usage", { command: "mcp-service record_702 --help" });
+		expect(JSON.stringify(help.content)).toContain("--query");
+		expect(calls).toEqual([]);
+		const result = await bash.execute("call", { command: "mcp-service record_702 --query lab" });
+		expect(result.isError).not.toBe(true);
+		expect(calls).toEqual(["lab"]);
+	} finally {
+		await session.dispose();
+		authStorage.close();
+	}
+});
+
+it("keeps external tool names out of the initial SDK prompt and eval description and mount notices", async () => {
+	using temp = TempDir.createSync("scient-context-session-");
+	const { session, authStorage, calls, lastCommand, lateCommands } = await openServiceSession(
+		temp,
+		Settings.isolated({ "mcp.namespaceThreshold": 0 }),
+	);
 	try {
 		const prompt = session.systemPrompt.join("\n");
 		expect(prompt.match(/help:\/\/services\/service/g)).toHaveLength(1);

@@ -3,90 +3,123 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
+import {
+	RPC_PLAN_APPROVE_OPTION,
+	RPC_PLAN_REFINE_OPTION,
+	RpcPlanController,
+	type RpcPlanSession,
+} from "@oh-my-pi/pi-coding-agent/modes/rpc/rpc-plan";
 import { resolvePlanFilePath } from "@oh-my-pi/pi-coding-agent/plan-mode/plan-files";
 import type { PlanModeState } from "@oh-my-pi/pi-coding-agent/plan-mode/state";
 import {
-	PLAN_APPROVE_OPTION,
-	PLAN_REFINE_OPTION,
-	RpcPlanController,
+	handleRpcPlanCommand,
+	type RpcPlanCommandSession,
+	rpcPlanHooks,
 	type RpcPlanProposedFrame,
 	type RpcPlanUpdatedFrame,
-	type RpcPlanSession,
 } from "@oh-my-pi/pi-coding-agent/scient/rpc-plan";
+import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
 import type { PlanProposalHandler } from "@oh-my-pi/pi-coding-agent/tools/resolve";
 import { readLines, removeWithRetries, TempDir } from "@oh-my-pi/pi-utils";
 
-describe("RPC plan mode", () => {
+describe("RPC plan mode (Scient host contract)", () => {
 	let tempDir: TempDir;
+	let sessionManager: SessionManager;
 	let planState: PlanModeState | undefined;
 	let handler: PlanProposalHandler | undefined;
 	let referencePath: string | undefined;
-	let modeChanges: Array<{ mode: string; data?: Record<string, unknown> }>;
-	let goalActive: boolean;
+	let referenceSent = false;
+	let awaitsUser = false;
+	let goalActive = false;
+	let planYoloConfigured = false;
+	let restrictToolNames = false;
+	let tools: string[] = [];
 	let frames: Array<RpcPlanProposedFrame | RpcPlanUpdatedFrame>;
-	let answers: Array<PromiseWithResolvers<string | undefined>>;
-	let sessionId: string;
+	let selectAnswers: Array<{ resolve: (value: string | undefined) => void; signal: AbortSignal }>;
+	let refineAnswers: Array<{ resolve: (value: string | undefined) => void; signal: AbortSignal }>;
 
-	async function controller(): Promise<RpcPlanController> {
-		const settings = await Settings.loadIsolated({ agentDir: tempDir.path(), cwd: tempDir.path() });
-		const session = {
+	async function setup(settingsOverrides: Record<string, unknown> = {}) {
+		const settings = Settings.isolated(settingsOverrides);
+		sessionManager = SessionManager.inMemory(tempDir.path());
+		const session: RpcPlanSession & RpcPlanCommandSession = {
 			settings,
-			sessionManager: {
-				getCwd: () => tempDir.path(),
-				getArtifactsDir: () => path.join(tempDir.path(), "artifacts"),
-				getSessionId: () => sessionId,
-				appendModeChange: (mode: string, data?: Record<string, unknown>) => {
-					modeChanges.push({ mode, data });
-				},
-			},
+			sessionManager,
+			isStreaming: false,
 			getPlanModeState: () => planState,
-			setPlanModeState: (state: PlanModeState | undefined) => {
+			setPlanModeState: state => {
 				planState = state;
 			},
-			setPlanProposalHandler: (next: PlanProposalHandler | null) => {
+			setPlanProposalHandler: next => {
 				handler = next ?? undefined;
 			},
-			setPlanReferencePath: (next: string) => {
+			setPlanReferencePath: next => {
 				referencePath = next;
 			},
-			sendPlanModeContext: async () => {},
-			getGoalModeState: () => (goalActive ? { enabled: true } : undefined),
-			isStreaming: false,
-		} as unknown as RpcPlanSession;
-		return new RpcPlanController(
-			session,
-			{
-				select: () => {
-					const answer = Promise.withResolvers<string | undefined>();
-					answers.push(answer);
-					return answer.promise;
-				},
-				input: () => {
-					const answer = Promise.withResolvers<string | undefined>();
-					answers.push(answer);
-					return answer.promise;
-				},
+			markPlanReferenceSent: () => {
+				referenceSent = true;
 			},
-			frame => frames.push(frame),
+			awaitUserBeforePlanDecision: () => {
+				awaitsUser = true;
+			},
+			setSessionSwitchReconciler: () => {},
+			sendPlanModeContext: async () => {},
+			getEnabledToolNames: () => tools,
+			getMountedToolCommandNames: () => [],
+			getAllToolNames: () => tools,
+			hasBuiltInTool: () => true,
+			setActiveToolsByName: async next => {
+				tools = next;
+			},
+			restoreNonMCPToolPresentation: async enabled => {
+				tools = enabled;
+			},
+			proposeHeadRefresh: async () => {},
+			getGoalModeState: () => (goalActive ? ({ status: "active" } as never) : undefined),
+			planYoloConfigured,
+			restrictToolNames,
+		};
+		const controller = new RpcPlanController(
+			session,
+			(_request, signal) => {
+				const pending = Promise.withResolvers<string | undefined>();
+				signal.addEventListener("abort", () => pending.resolve(undefined), { once: true });
+				selectAnswers.push({ resolve: pending.resolve, signal });
+				return pending.promise;
+			},
+			rpcPlanHooks(
+				frame => frames.push(frame),
+				signal => {
+					const pending = Promise.withResolvers<string | undefined>();
+					signal.addEventListener("abort", () => pending.resolve(undefined), { once: true });
+					refineAnswers.push({ resolve: pending.resolve, signal });
+					return pending.promise;
+				},
+			),
 		);
+		return {
+			controller,
+			session,
+			handle: (op: "get" | "enter" | "exit") => handleRpcPlanCommand(controller, session, { op }),
+		};
 	}
 
-	/** Enters plan mode and drafts the plan file the agent would write. */
-	async function draft(plans: RpcPlanController, markdown = "# Fit the model\n\n1. Load data\n"): Promise<void> {
-		expect(await plans.handle({ op: "enter" })).toEqual({ enabled: true, planFilePath: "local://PLAN.md" });
+	async function draft(
+		harness: Awaited<ReturnType<typeof setup>>,
+		markdown = "# Fit the model\n\n1. Load data\n",
+	): Promise<void> {
+		expect(await harness.handle("enter")).toEqual({ enabled: true, planFilePath: "local://PLAN.md" });
 		const localProtocolOptions = {
-			getArtifactsDir: () => path.join(tempDir.path(), "artifacts"),
-			getSessionId: () => sessionId,
+			getArtifactsDir: () => sessionManager.getArtifactsDir(),
+			getSessionId: () => sessionManager.getSessionId(),
 		};
 		await Bun.write(resolvePlanFilePath("local://PLAN.md", { localProtocolOptions, cwd: tempDir.path() }), markdown);
 	}
 
-	/** The agent proposes; resolves once the host has been asked, with the pending tool result. */
 	async function propose(): Promise<{ result: Promise<unknown> }> {
 		if (!handler) throw new Error("plan mode installed no proposal handler");
-		const asked = answers.length;
+		const asked = selectAnswers.length;
 		const result = handler("PLAN");
-		while (answers.length === asked) await Promise.race([result, Bun.sleep(1)]);
+		while (selectAnswers.length === asked) await Promise.race([result, Bun.sleep(1)]);
 		return { result };
 	}
 
@@ -97,11 +130,15 @@ describe("RPC plan mode", () => {
 		planState = undefined;
 		handler = undefined;
 		referencePath = undefined;
-		modeChanges = [];
+		referenceSent = false;
+		awaitsUser = false;
 		goalActive = false;
+		planYoloConfigured = false;
+		restrictToolNames = false;
+		tools = ["read", "write", "bash"];
 		frames = [];
-		answers = [];
-		sessionId = `scient-rpc-plan-${crypto.randomUUID()}`;
+		selectAnswers = [];
+		refineAnswers = [];
 	});
 
 	afterEach(async () => {
@@ -110,80 +147,117 @@ describe("RPC plan mode", () => {
 		} catch {}
 	});
 
-	it("shows the proposed plan, and an approval leaves plan mode so the run carries it out", async () => {
-		const plans = await controller();
-		await draft(plans);
+	it("emits plan_proposed with full markdown before select, and approval exits plan mode cleanly", async () => {
+		const harness = await setup();
+		await draft(harness);
 		const { result } = await propose();
-		expect(frames).toMatchObject([
+		expect(frames).toEqual([
 			{ type: "plan_updated", enabled: true, planFilePath: "local://PLAN.md" },
-			{ type: "plan_proposed", markdown: "# Fit the model\n\n1. Load data\n" },
+			{
+				type: "plan_proposed",
+				title: "PLAN",
+				planFilePath: "local://PLAN.md",
+				markdown: "# Fit the model\n\n1. Load data\n",
+			},
 		]);
-		const planFilePath = frames[1]!.planFilePath;
-		answers[0]!.resolve(PLAN_APPROVE_OPTION);
+		selectAnswers[0]!.resolve(RPC_PLAN_APPROVE_OPTION);
 
-		expect(resultText(await result)).toStartWith(`Plan approved at ${planFilePath}.`);
-		// The host learns plan mode ended without asking.
+		expect(resultText(await result)).toContain("# Fit the model");
 		expect(frames.at(-1)).toEqual({ type: "plan_updated", enabled: false });
-		expect(await plans.handle({ op: "get" })).toEqual({ enabled: false });
+		expect(frames.filter(frame => frame.type === "plan_updated")).toHaveLength(2);
+		expect(await harness.handle("get")).toEqual({ enabled: false });
 		expect(handler).toBeUndefined();
-		expect(referencePath).toBe(planFilePath);
-		expect(modeChanges).toEqual([{ mode: "none", data: { approvedPlanFilePath: planFilePath } }]);
+		expect(referencePath).toBe("local://PLAN.md");
+		expect(referenceSent).toBe(true);
+		const modeChanges = sessionManager.getBranch().filter(entry => entry.type === "mode_change");
+		expect(modeChanges.at(-1)).toMatchObject({ mode: "none", data: { approvedPlanFilePath: "local://PLAN.md" } });
 	});
 
-	it("keeps planning on Refine, a typed answer, or a cancelled question", async () => {
-		const plans = await controller();
-		await draft(plans);
-		for (const [answer, expected] of [
-			["Use a mixed model instead", "The user asked: Use a mixed model instead"],
-			[undefined, "Stop here and ask the user what to change"],
-		] as const) {
-			const { result } = await propose();
-			answers.at(-1)!.resolve(answer);
-			expect(resultText(await result)).toContain(expected);
-			expect((await plans.handle({ op: "get" })).enabled).toBe(true);
-		}
+	it("keeps planning on typed select feedback and cancelled select without emitting plan_updated(false)", async () => {
+		const harness = await setup();
+		await draft(harness);
+
+		// Typed select feedback goes directly to the model without calling awaitUserBeforePlanDecision.
+		const first = await propose();
+		selectAnswers.at(-1)!.resolve("Use a mixed model instead");
+		expect(resultText(await first.result)).toContain("The user asked: Use a mixed model instead");
+		expect(awaitsUser).toBe(false);
+		expect((await harness.handle("get")).enabled).toBe(true);
+
+		// Cancelled select keeps planning and lets the turn end waiting for the user.
+		const second = await propose();
+		selectAnswers.at(-1)!.resolve(undefined);
+		expect(resultText(await second.result)).toContain("wait for their feedback");
+		expect(awaitsUser).toBe(true);
+		expect((await harness.handle("get")).enabled).toBe(true);
 		expect(referencePath).toBeUndefined();
+		expect(frames.filter(frame => frame.type === "plan_updated")).toEqual([
+			{ type: "plan_updated", enabled: true, planFilePath: "local://PLAN.md" },
+		]);
 	});
 
-	it("asks what to change on Refine and gives the answer to the model", async () => {
-		const plans = await controller();
-		await draft(plans);
-		for (const [change, expected] of [
-			["Add a sensitivity analysis", "The user asked: Add a sensitivity analysis"],
-			[undefined, "Stop here and ask the user what to change"],
-		] as const) {
-			const { result } = await propose();
-			const asked = answers.length;
-			answers.at(-1)!.resolve(PLAN_REFINE_OPTION);
-			while (answers.length === asked) await Promise.race([result, Bun.sleep(1)]);
-			answers.at(-1)!.resolve(change);
-			expect(resultText(await result)).toContain(expected);
-			expect((await plans.handle({ op: "get" })).enabled).toBe(true);
-		}
+	it("asks follow-up input on Refine and delivers feedback, or waits if cancelled", async () => {
+		const harness = await setup();
+		await draft(harness);
+
+		// Refine with concrete text
+		const first = await propose();
+		const refineBefore1 = refineAnswers.length;
+		selectAnswers.at(-1)!.resolve(RPC_PLAN_REFINE_OPTION);
+		while (refineAnswers.length === refineBefore1) await Promise.race([first.result, Bun.sleep(1)]);
+		refineAnswers.at(-1)!.resolve("Add a sensitivity analysis");
+		expect(resultText(await first.result)).toContain("The user asked: Add a sensitivity analysis");
+		expect(awaitsUser).toBe(false);
+		expect((await harness.handle("get")).enabled).toBe(true);
+
+		// Refine followed by cancelled input
+		const second = await propose();
+		const refineBefore2 = refineAnswers.length;
+		selectAnswers.at(-1)!.resolve(RPC_PLAN_REFINE_OPTION);
+		while (refineAnswers.length === refineBefore2) await Promise.race([second.result, Bun.sleep(1)]);
+		refineAnswers.at(-1)!.resolve(undefined);
+		expect(resultText(await second.result)).toContain("wait for their feedback");
+		expect(awaitsUser).toBe(true);
+		expect((await harness.handle("get")).enabled).toBe(true);
+		expect(frames.filter(frame => frame.type === "plan_updated")).toEqual([
+			{ type: "plan_updated", enabled: true, planFilePath: "local://PLAN.md" },
+		]);
 	});
 
-	it("never approves an answer that arrives after plan mode was left", async () => {
-		const plans = await controller();
-		await draft(plans);
+	it("aborts the open approval on plan exit so a late answer never approves", async () => {
+		const harness = await setup();
+		await draft(harness);
 		const { result } = await propose();
-		await plans.handle({ op: "exit" });
-		answers[0]!.resolve(PLAN_APPROVE_OPTION);
+		await harness.handle("exit");
+		expect(selectAnswers[0]!.signal.aborted).toBe(true);
+		selectAnswers[0]!.resolve(RPC_PLAN_APPROVE_OPTION);
 
-		await expect(result).rejects.toThrow("Plan mode ended before the plan was approved.");
+		const text = resultText(await result);
+		expect(text).toContain("was not approved, and plan mode is off");
 		expect(referencePath).toBeUndefined();
-		expect(modeChanges).toEqual([]);
+		expect(frames.filter(frame => frame.type === "plan_updated")).toEqual([
+			{ type: "plan_updated", enabled: true, planFilePath: "local://PLAN.md" },
+			{ type: "plan_updated", enabled: false },
+		]);
 	});
 
-	it("refuses to plan while a goal is set", async () => {
+	it("refuses to enter plan mode while a goal is active or when plan.enabled is false", async () => {
 		goalActive = true;
-		const plans = await controller();
-		await expect(plans.handle({ op: "enter" })).rejects.toThrow("Drop or finish the goal before planning.");
+		const withGoal = await setup();
+		await expect(withGoal.handle("enter")).rejects.toThrow("Drop or finish the goal before planning.");
 		expect(planState).toBeUndefined();
+		expect(frames).toEqual([]);
+
+		goalActive = false;
+		const disabled = await setup({ "plan.enabled": false });
+		await expect(disabled.handle("enter")).rejects.toThrow("Plan mode is disabled (plan.enabled).");
+		expect(planState).toBeUndefined();
+		expect(frames).toEqual([]);
 	});
 });
 
-describe("RPC plan mode across sessions", () => {
-	it("leaves plan mode when the host starts another conversation, so an old approval cannot touch it", async () => {
+describe("RPC plan mode across sessions and /plan interop", () => {
+	it("stays in sync across plan, /plan, get_state.planModeEnabled, and new_session", async () => {
 		const dir = await fs.mkdtemp(path.join(os.tmpdir(), "scient-rpc-plan-"));
 		const child = Bun.spawn([process.execPath, path.join(import.meta.dir, "..", "fixtures", "live-rpc-agent.ts")], {
 			cwd: dir,
@@ -195,10 +269,13 @@ describe("RPC plan mode across sessions", () => {
 		const stderr = new Response(child.stderr).text();
 		const lines = readLines(child.stdout, AbortSignal.timeout(30_000));
 		const decoder = new TextDecoder();
+		const notifications: Array<Record<string, unknown>> = [];
 		const receive = async () => {
 			const line = await lines.next();
 			if (line.done) throw new Error(await stderr);
-			return JSON.parse(decoder.decode(line.value)) as Record<string, unknown>;
+			const frame = JSON.parse(decoder.decode(line.value)) as Record<string, unknown>;
+			if (frame.type === "plan_updated") notifications.push(frame);
+			return frame;
 		};
 		const command = async (id: string, frame: object) => {
 			child.stdin.write(`${JSON.stringify({ ...frame, id })}\n`);
@@ -211,8 +288,11 @@ describe("RPC plan mode across sessions", () => {
 		try {
 			while ((await receive()).type !== "ready") {}
 			expect(await command("enter", { type: "plan", op: "enter" })).toMatchObject({ data: { enabled: true } });
+			expect(await command("state1", { type: "get_state" })).toMatchObject({ data: { planModeEnabled: true } });
 			expect(await command("new", { type: "new_session" })).toMatchObject({ success: true });
 			expect(await command("get", { type: "plan", op: "get" })).toMatchObject({ data: { enabled: false } });
+			expect(await command("state2", { type: "get_state" })).toMatchObject({ data: { planModeEnabled: false } });
+			expect(notifications.map(n => n.enabled)).toEqual([true, false]);
 		} finally {
 			child.kill();
 			await child.exited;

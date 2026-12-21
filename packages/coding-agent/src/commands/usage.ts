@@ -52,7 +52,7 @@ export default class Usage extends Command {
 		"# Usage-limit trend over the last 30 days\n  scient-agent usage --history --days 30",
 		"# Per-client token burn (which machine/app spent what) over the last 30 days\n  scient-agent usage clients --days 30",
 		"# OAuth identity keys for task.agentAccountPools (no tokens)\n  scient-agent usage accounts",
-		"# Saved Codex and Claude rate-limit resets per account, with each account's credential id\n  scient-agent usage reset",
+		"# Saved Codex, Claude and Scient Agent pass rate-limit resets per account, with each account's credential id\n  scient-agent usage reset",
 		"# Spend one saved reset on a listed account\n  scient-agent usage reset codex/3",
 		"# Invalidate cached usage reports for all providers\n  scient-agent usage invalidate",
 		"# Invalidate cached usage reports for a specific provider\n  scient-agent usage invalidate --provider anthropic",

@@ -139,7 +139,7 @@ export const frameDefs = {
 	),
 	PlanUpdatedEvent: doc(
 		{ type: "'plan_updated'", enabled: "boolean", "planFilePath?": "string" },
-		"Plan mode turned on or off: by the `plan` command, by approving a plan, or by a change of conversation.",
+		"Plan mode turned on or off: by `plan`, `/plan`, approving a plan, or a change of conversation.",
 	),
 	// scient(SA-PLAN-MODE): end
 	DictationStateEvent: doc(
@@ -217,6 +217,15 @@ export const frameDefs = {
 		"approval?": doc(
 			"boolean",
 			"The select asks for a permission (such as a tool approval), not an answer. Omitted otherwise.",
+		),
+		"toolCallId?": doc("string", "On a tool approval: the id of the tool call it gates."),
+		"parentToolCallId?": doc(
+			"string",
+			"On a tool approval of a call dispatched from an eval cell or `bash` tool command: the id of that enclosing call.",
+		),
+		"planFilePath?": doc(
+			"string",
+			"Absolute path of the plan a plan approval asks about; hosts can open it for review. Omitted otherwise.",
 		),
 		"timeout?": "number.integer",
 	},

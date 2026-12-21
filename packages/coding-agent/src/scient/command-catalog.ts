@@ -2,7 +2,7 @@ import type { Settings } from "../config/settings";
 import { cfgToolsCommandDocs, cfgToolsCommandInline } from "../tools/settings";
 import { truncateHeadBytes } from "../tools/streaming-output";
 import {
-	listToolCommands,
+	listUngroupedToolCommands,
 	planToolCommandPromptDocs,
 	type ToolCommandPromptDocs,
 	type ToolCommandState,
@@ -166,7 +166,7 @@ export function commandServices(state: ToolCommandState | undefined, settings: S
 			planToolCommandPromptDocs(state, cfgToolsCommandDocs.get(settings), cfgToolsCommandInline.get(settings)));
 	let projection: ReturnType<typeof projectCommandServices> | undefined;
 	const services = () => (projection ??= projectCommandServices(state, getDocs, only));
-	const routes = () => services().remaining(state ? listToolCommands(state) : []);
+	const routes = () => services().remaining(state ? listUngroupedToolCommands(state) : []);
 	return {
 		/** Names the service rows list. */
 		get names(): ReadonlySet<string> {

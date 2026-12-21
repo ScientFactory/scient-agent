@@ -1,33 +1,22 @@
 /**
- * Plan mode for RPC hosts. Oh My Pi offers plan mode only in its terminal and to
- * ACP clients; this controller gives an RPC host the same flow:
+ * Scient's RPC plan-mode contract on top of Oh My Pi's {@link RpcPlanController}.
  *
- * - `plan enter` turns plan mode on: the agent may read and draft a plan file,
- *   but changes nothing else, until it proposes the plan by writing its title to
- *   `xd://propose`.
- * - The proposal sends the plan to the host (`plan_proposed`), then asks Approve
- *   or Refine on the host's select card while the tool call waits. Approve leaves
- *   plan mode and the same run goes on to carry out the plan; Refine asks the
- *   host what to change and gives the answer to the model as feedback, and any
- *   other answer is read as feedback too. Both keep planning. A cancelled or
- *   abandoned question never approves: only an explicit Approve does.
- * - `plan exit` leaves plan mode without a plan.
- * - Every time plan mode turns on or off, for any reason, the host gets `plan_updated`.
+ * Oh My Pi's RPC plan controller owns tool swapping, journaled reopen, session-switch
+ * reconciliation and `/plan`. This module layers Scient Desktop's RPC host contract onto
+ * that single controller:
+ * - the `plan` RPC command (`get` | `enter` | `exit`), refusing when `plan.enabled` is
+ *   off, when a goal is active, or in `--plan-yolo` / `--no-tools` sessions;
+ * - `plan_updated` frames on every transition (from `plan`, `/plan`, approval, or a
+ *   session change), and `plan_proposed` frames with the full plan markdown before the
+ *   approval select;
+ * - interactive Refine follow-up `input` and custom typed select feedback, without
+ *   weakening upstream's explicit-approval-only rule.
  */
-import type { AgentToolResult } from "@oh-my-pi/pi-agent-core";
-import { ToolError } from "../tools/tool-errors";
-import { logger } from "@oh-my-pi/pi-utils";
-import type { ExtensionUIContext } from "../extensibility/extensions";
-import type { LocalProtocolOptions } from "../internal-urls";
-import { normalizePlanTitle, type PlanApprovalDetails, resolveApprovedPlan } from "../plan-mode/approved-plan";
-import { autosaveApprovedPlan } from "../plan-mode/plan-autosave";
-import { listPlanFiles, readPlanFile } from "../plan-mode/plan-files";
+import { prompt } from "@oh-my-pi/pi-utils";
+import feedbackTemplate from "./rpc-plan-feedback.md" with { type: "text" };
+import { normalizePlanTitle } from "../plan-mode/approved-plan";
 import { cfgPlanEnabled } from "../plan-mode/settings";
 import type { AgentSession } from "../session/agent-session";
-
-export const PLAN_APPROVE_OPTION = "Approve and carry out";
-export const PLAN_REFINE_OPTION = "Refine plan";
-const DEFAULT_PLAN_FILE_URL = "local://PLAN.md";
 
 export type RpcPlanOp = "get" | "enter" | "exit";
 
@@ -42,7 +31,7 @@ export interface RpcPlanResult {
 	planFilePath?: string;
 }
 
-/** Plan mode turned on or off: by the host, by an approval, or by a change of conversation. */
+/** Plan mode turned on or off: by `plan`, `/plan`, an approval, or a change of conversation. */
 export interface RpcPlanUpdatedFrame extends RpcPlanResult {
 	type: "plan_updated";
 }
@@ -55,155 +44,83 @@ export interface RpcPlanProposedFrame {
 	markdown: string;
 }
 
-export type RpcPlanSession = Pick<
+/** Scient host callbacks layered onto {@link RpcPlanController}. */
+export interface RpcPlanHooks {
+	/** Called once per on/off transition. */
+	onPlanUpdated?: (state: RpcPlanResult) => void;
+	/** Called with the full plan markdown strictly before the approval select is sent. */
+	onPlanProposed?: (proposed: Omit<RpcPlanProposedFrame, "type">) => void;
+	/** Called when the host picks Refine; returns the user's change text, or `undefined` if cancelled. */
+	requestRefineFeedback?: (signal: AbortSignal) => Promise<string | undefined>;
+}
+
+/** Read the current RPC plan-mode summary from the session. */
+export function rpcPlanState(session: Pick<AgentSession, "getPlanModeState">): RpcPlanResult {
+	const state = session.getPlanModeState();
+	return state?.enabled ? { enabled: true, planFilePath: state.planFilePath } : { enabled: false };
+}
+
+/** Build the Scient hooks that emit `plan_updated` and `plan_proposed` frames and prompt for Refine feedback. */
+export function rpcPlanHooks(
+	output: (frame: RpcPlanProposedFrame | RpcPlanUpdatedFrame) => void,
+	requestRefineFeedback: (signal: AbortSignal) => Promise<string | undefined>,
+): RpcPlanHooks {
+	return {
+		onPlanUpdated: state => output({ type: "plan_updated", ...state }),
+		onPlanProposed: proposed => output({ type: "plan_proposed", ...proposed }),
+		requestRefineFeedback,
+	};
+}
+
+/** Prompt text handed back to the model when the user gave concrete feedback during plan review. */
+export function formatCustomPlanFeedback(feedback: string, resolvedTitle: string): string {
+	const title = normalizePlanTitle(resolvedTitle).title;
+	return prompt.render(feedbackTemplate, { feedback, title }).trim();
+}
+
+/** Surface of {@link AgentSession} checked by the `plan` RPC command. */
+export type RpcPlanCommandSession = Pick<
 	AgentSession,
-	| "settings"
-	| "sessionManager"
-	| "getPlanModeState"
-	| "setPlanModeState"
-	| "setPlanProposalHandler"
-	| "setPlanReferencePath"
-	| "sendPlanModeContext"
-	| "getGoalModeState"
-	| "isStreaming"
+	"settings" | "getPlanModeState" | "getGoalModeState" | "planYoloConfigured" | "restrictToolNames"
 >;
 
-export class RpcPlanController {
-	readonly #session: RpcPlanSession;
-	readonly #ui: Pick<ExtensionUIContext, "select" | "input">;
-	readonly #output: (frame: RpcPlanProposedFrame | RpcPlanUpdatedFrame) => void;
-	/** Bumped when plan mode is left, so an approval answered afterwards changes nothing. */
-	#generation = 0;
-
-	constructor(
-		session: RpcPlanSession,
-		ui: Pick<ExtensionUIContext, "select" | "input">,
-		output: (frame: RpcPlanProposedFrame | RpcPlanUpdatedFrame) => void,
-	) {
-		this.#session = session;
-		this.#ui = ui;
-		this.#output = output;
-	}
-
-	get #state(): RpcPlanResult {
-		const state = this.#session.getPlanModeState();
-		return state?.enabled ? { enabled: true, planFilePath: state.planFilePath } : { enabled: false };
-	}
-
-	async handle(command: RpcPlanCommand): Promise<RpcPlanResult> {
-		switch (command.op) {
-			case "get":
-				return this.#state;
-			case "enter":
-				await this.#enter();
-				return this.#state;
-			case "exit":
-				this.#exit();
-				return this.#state;
-			default: {
-				const op: never = command.op;
-				throw new Error(`Unknown plan op: ${String(op)}`);
+/** Handle the `plan` RPC command (`get` | `enter` | `exit`) through the unified {@link RpcPlanController}. */
+export async function handleRpcPlanCommand(
+	controller: { setEnabled(enabled: boolean): Promise<void> },
+	session: RpcPlanCommandSession,
+	command: RpcPlanCommand,
+): Promise<RpcPlanResult> {
+	switch (command.op) {
+		case "get":
+			return rpcPlanState(session);
+		case "enter": {
+			if (!session.getPlanModeState()?.enabled) {
+				if (!cfgPlanEnabled.get(session.settings)) {
+					throw new Error("Plan mode is disabled (plan.enabled).");
+				}
+				if (session.planYoloConfigured) {
+					throw new Error("Plan mode is unavailable in a --plan-yolo session.");
+				}
+				if (session.restrictToolNames) {
+					throw new Error("Plan mode is unavailable in a --no-tools session.");
+				}
+				if (session.getGoalModeState()) {
+					throw new Error("Drop or finish the goal before planning.");
+				}
 			}
+			await controller.setEnabled(true);
+			return rpcPlanState(session);
 		}
-	}
-
-	async #enter(): Promise<void> {
-		const session = this.#session;
-		if (session.getPlanModeState()?.enabled) return;
-		if (!cfgPlanEnabled.get(session.settings)) throw new Error("Plan mode is disabled (plan.enabled).");
-		if (session.getGoalModeState()) throw new Error("Drop or finish the goal before planning.");
-		const previous = session.getPlanModeState();
-		session.setPlanModeState({
-			enabled: true,
-			planFilePath: previous?.planFilePath ?? DEFAULT_PLAN_FILE_URL,
-			workflow: previous?.workflow ?? "parallel",
-			reentry: previous !== undefined,
-		});
-		const generation = this.#generation;
-		session.setPlanProposalHandler(title => this.#propose(title, generation));
-		this.#output({ type: "plan_updated", ...this.#state });
-		if (session.isStreaming) await session.sendPlanModeContext({ deliverAs: "steer" });
-	}
-
-	#exit(): void {
-		this.#generation++;
-		const wasEnabled = this.#session.getPlanModeState()?.enabled === true;
-		this.#session.setPlanProposalHandler(null);
-		this.#session.setPlanModeState(undefined);
-		if (wasEnabled) this.#output({ type: "plan_updated", enabled: false });
-	}
-
-	#localProtocolOptions(): LocalProtocolOptions {
-		const manager = this.#session.sessionManager;
-		return { getArtifactsDir: () => manager.getArtifactsDir(), getSessionId: () => manager.getSessionId() };
-	}
-
-	async #propose(title: string, generation: number): Promise<AgentToolResult<PlanApprovalDetails>> {
-		const session = this.#session;
-		const state = session.getPlanModeState();
-		if (!state?.enabled || generation !== this.#generation) throw new ToolError("Plan mode is not active.");
-		const localProtocolOptions = this.#localProtocolOptions();
-		const cwd = session.sessionManager.getCwd();
-		const plan = await resolveApprovedPlan({
-			suppliedTitle: title,
-			statePlanFilePath: state.planFilePath,
-			readPlan: url => readPlanFile(url, { localProtocolOptions, cwd }),
-			listPlanFiles: () => listPlanFiles({ localProtocolOptions }),
-		});
-		const details: PlanApprovalDetails = { planFilePath: plan.planFilePath, title: plan.title, planExists: true };
-		this.#output({
-			type: "plan_proposed",
-			title: plan.title,
-			planFilePath: plan.planFilePath,
-			markdown: plan.planContent,
-		});
-		let answer = (
-			await this.#ui.select(`Carry out the plan "${plan.title}"?`, [PLAN_APPROVE_OPTION, PLAN_REFINE_OPTION])
-		)?.trim();
-		if (generation !== this.#generation) throw new ToolError("Plan mode ended before the plan was approved.");
-		// Refine asks what to change, so the model revises in the same run instead of proposing again.
-		if (answer === PLAN_REFINE_OPTION) {
-			answer = (await this.#ui.input("What should change in the plan?", "Describe the change"))?.trim() || answer;
-			if (generation !== this.#generation) throw new ToolError("Plan mode ended before the plan was approved.");
+		case "exit": {
+			if (session.getPlanModeState()?.enabled && session.planYoloConfigured) {
+				throw new Error("Plan mode is unavailable in a --plan-yolo session.");
+			}
+			await controller.setEnabled(false);
+			return rpcPlanState(session);
 		}
-		if (answer !== PLAN_APPROVE_OPTION) {
-			// The next planning turn targets the plan just reviewed.
-			if (state.planFilePath !== plan.planFilePath)
-				session.setPlanModeState({ ...state, planFilePath: plan.planFilePath });
-			const title = normalizePlanTitle(plan.title).title;
-			// Without feedback, the user says what to change in their next message.
-			const text =
-				answer && answer !== PLAN_REFINE_OPTION
-					? `The plan was not approved. The user asked: ${answer} Update the plan file, then write ${title} to xd://propose again when it is ready.`
-					: `The plan was not approved. Stop here and ask the user what to change; plan mode stays on. When they answer, update the plan file and write ${title} to xd://propose again.`;
-			return {
-				content: [{ type: "text", text }],
-				details,
-			};
+		default: {
+			const op: never = command.op;
+			throw new Error(`Unknown plan op: ${String(op)}`);
 		}
-		session.setPlanReferencePath(plan.planFilePath);
-		this.#exit();
-		session.sessionManager.appendModeChange("none", { approvedPlanFilePath: plan.planFilePath });
-		const autosaved = await autosaveApprovedPlan({
-			settings: session.settings,
-			cwd,
-			title: plan.title,
-			planContent: plan.planContent,
-		}).then(
-			() => true,
-			error => {
-				logger.warn("Failed to autosave approved plan", { error: String(error) });
-				return false;
-			},
-		);
-		return {
-			content: [
-				{
-					type: "text",
-					text: `Plan approved at ${plan.planFilePath}. Plan mode exited; proceed with the implementation.${autosaved ? "" : " (Plan autosave failed; continuing.)"}`,
-				},
-			],
-			details,
-		};
 	}
 }
