@@ -318,7 +318,6 @@
 			"upstream": [
 				"packages/browser-relay/extension/offscreen/main.ts",
 				"packages/browser-relay/extension/overlay/dom.ts",
-				"packages/browser-relay/extension/overlay/favicon.ts",
 				"packages/browser-relay/extension/panel/app.tsx",
 				"packages/browser-relay/extension/panel/header.tsx",
 				"packages/browser-relay/extension/panel/panel.css",
@@ -585,20 +584,22 @@
 		},
 		"SA-PLAN-MODE": {
 			"status": "active",
-			"contract": "An RPC host can plan with the agent: the plan command (op get, enter or exit) turns plan mode on or off. In plan mode the agent changes nothing but its plan file until it proposes the plan through xd://propose. The proposal sends a plan_proposed frame (title, planFilePath, markdown), then asks the host to approve it with a select request while the tool call waits. Only an explicit approve leaves plan mode, and the same run goes on to carry out the plan; Refine asks the host what to change (an input request), and that answer, like any typed answer, reaches the model as feedback; planning goes on. An answer that arrives after plan mode was left never approves, and a new, switched or forked conversation leaves plan mode. Each time plan mode turns on or off, a plan_updated frame ({ enabled, planFilePath? }) tells the host. Planning is refused while a goal is set. Hosts that do not send plan are unaffected.",
+			"contract": "An RPC host can plan with the agent through Oh My Pi's unified RpcPlanController: the plan command (op get, enter or exit), /plan slash command and get_state.planModeEnabled share one controller and tool-swap lifecycle. In plan mode the agent changes nothing but its plan file until it proposes the plan through propose. The proposal sends a plan_proposed frame (title, planFilePath, markdown) strictly before the approval select request while the tool call waits. Only an explicit approve leaves plan mode, and the same run goes on to carry out the plan; Refine asks the host what to change (an input request), and that answer, like any custom typed select answer, reaches the model as feedback while planning goes on. Cancel or dismissal keeps planning without approving. An answer that arrives after plan mode was left never approves, and a new, switched or forked conversation leaves plan mode. Each on/off transition emits one plan_updated frame ({ enabled, planFilePath? }). Planning is refused while a goal is set or plan.enabled is off. Headless hosts cannot enter plan mode.",
 			"owned": [
 				"packages/coding-agent/src/scient/rpc-plan.ts",
+				"packages/coding-agent/src/scient/rpc-plan-feedback.md",
 				"packages/coding-agent/test/scient/rpc-plan.test.ts"
 			],
 			"upstream": [
 				"packages/coding-agent/src/modes/rpc/rpc-mode.ts",
+				"packages/coding-agent/src/modes/rpc/rpc-plan.ts",
 				"packages/coding-agent/src/modes/rpc/rpc-types.ts",
 				"packages/coding-agent/src/modes/rpc/wire/commands.ts",
 				"packages/coding-agent/src/modes/rpc/wire/frames.ts",
 				"packages/coding-agent/src/modes/rpc/wire/index.ts",
 				"packages/coding-agent/src/modes/rpc/wire/state.ts"
 			],
-			"verification": ["bun --cwd=packages/coding-agent test test/scient/rpc-plan.test.ts"]
+			"verification": ["bun --cwd=packages/coding-agent test test/scient/rpc-plan.test.ts test/rpc-plan.test.ts"]
 		},
 		"SA-RELAY-CONNECT": {
 			"status": "upstreamed",
@@ -607,7 +608,7 @@
 		},
 		"SA-CONTEXT": {
 			"status": "active",
-			"contract": "When read is active, the command catalog shows each MCP server as one row, keyed by the id its extension sets (mcpServerId, such as a ChatGPT app id) or else its case-folded server name, which is all a shipped Desktop sends. Rows list at most 4,000 UTF-8 bytes of command names each and 8,000 overall, smallest rows first, so a large server mounted first never starves the rest; larger rows show a count. Servers mounted after the prompt is committed reach the mount notice as the same rows. Read-only help://services/<key> pages list live remote names, exact commands and summaries. Bash provides schema-derived --help and execution. Explicitly inlined help, tools without a server name and sessions without read retain upstream command discovery. Grouped command names and their wire aliases remain callable through eval without repeating in its advertised list. When the system prompt's skill list passes 16,000 UTF-8 bytes, plugin and package skill sources collapse, largest first, until it fits, each to one row of its name, count and exact skill names, every skill still loadable through skill://; the person's own and project skills keep their descriptions, and prompt attribution follows the rendered rows. The computer manual loads at help://eval/computer or inline without read, and computer policy stays in the system prompt; Oh My Pi does this itself since 19.6.0, and Scient's test keeps checking it.",
+			"contract": "Large servers use upstream MCP namespaces and server commands by default. For tools outside these namespaces, when read is active the command catalog shows each MCP server as one row, keyed by the id its extension sets (mcpServerId, such as a ChatGPT app id) or else its case-folded server name, which is all a shipped Desktop sends. Rows list at most 4,000 UTF-8 bytes of command names each and 8,000 overall, smallest rows first, so a large server mounted first never starves the rest; larger rows show a count. Servers mounted after the prompt is committed reach the mount notice as the same rows. Read-only help://services/<key> pages list live remote names, exact commands and summaries. Bash provides schema-derived --help and execution. Explicitly inlined help, tools without a server name and sessions without read retain upstream command discovery. Grouped command names and their wire aliases remain callable through eval without repeating in its advertised list. When the system prompt's skill list passes 16,000 UTF-8 bytes, plugin and package skill sources collapse, largest first, until it fits, each to one row of its name, count and exact skill names, every skill still loadable through skill://; the person's own and project skills keep their descriptions, and prompt attribution follows the rendered rows. The computer manual loads at help://eval/computer or inline without read, and computer policy stays in the system prompt; Oh My Pi does this itself since 19.6.0, and Scient's test keeps checking it.",
 			"owned": [
 				"packages/coding-agent/src/scient/command-catalog.ts",
 				"packages/coding-agent/src/scient/command-catalog.md",
@@ -803,27 +804,17 @@
 		},
 		"SA-GEMINI-HELIUM": {
 			"status": "active",
-			"contract": "Gemini Helium (gemini-helium), Google's successor to Gemini 4 Hydrogen, is in the bundled catalog on the Gemini API (google), Google AI Ultra (google-ai-ultra, whose default model it becomes) and the Antigravity CLI (antigravity-cli), with text and image input, tools, a 1,048,576-token context, the Gemini API list price ($1.50/$7.50 per million, $0.075 cached), the Gemini 4 lineage and long-decode output cap, and a minimal-to-xhigh thinking ladder defaulting to high on Google's APIs. This backports Oh My Pi commit af1af5eaf9, released in 19.8.3, ahead of the next alignment. One difference: on the Antigravity CLI the ladder is low to xhigh, defaulting to high, because agy 1.6.1 offers no minimal level for gemini-helium and refuses session/set_config_option thought_level=minimal with -32602 (probed 2026-12-19), while Oh My Pi lists it there; propose that fix upstream. Drop the hooks when aligning to 19.8.3 or later, keeping only the Antigravity CLI ladder while Oh My Pi still lists minimal there and agy still refuses it. models.json gains only the three gemini-helium rows; the generator's run for these providers also refreshed unrelated benchmark scores, which were left out.",
+			"contract": "On the Antigravity CLI, Gemini Helium's thinking ladder is low to xhigh (default high) because agy 1.6.1 offers no minimal level for gemini-helium and refuses session/set_config_option thought_level=minimal with -32602 (probed 2026-12-19), while Oh My Pi 19.8.6 still lists minimal there. The rest of the earlier backport (af1af5eaf9) landed in Oh My Pi 19.8.3 and was retired at the 19.8.6 alignment. Keep this override only while Oh My Pi still lists minimal for antigravity-cli and agy still refuses it.",
 			"owned": ["packages/catalog/test/scient/gemini-helium.test.ts"],
 			"upstream": [
-				"docs/providers.md",
-				"packages/ai/test/google-thinking-output-cap.test.ts",
-				"packages/catalog/src/compat/rules/classes/gemini.kdl",
-				"packages/catalog/src/compat/rules/providers/antigravity-cli.kdl",
-				"packages/catalog/src/compat/rules/providers/google-ai-ultra.kdl",
-				"packages/catalog/src/compat/rules/providers/google.kdl",
-				"packages/catalog/src/compat/rules/taxonomy/gemini.kdl",
-				"packages/catalog/test/build.test.ts",
-				"packages/catalog/test/gemini-4-carbon-image-reads.test.ts",
-				"packages/catalog/test/model-thinking.test.ts"
+				"packages/catalog/src/compat/rules/providers/antigravity-cli.kdl"
 			],
 			"unmarked": {
 				"packages/catalog/src/compat/rules.json": "Compiled from the KDL rules by bun run gen:compat; a binary blob that cannot hold a marker.",
-				"packages/catalog/src/models.json": "Generated bundled catalog, a binary blob that cannot hold a marker. Only the google, google-ai-ultra and antigravity-cli gemini-helium rows and those providers' hashes change."
+				"packages/catalog/src/models.json": "Generated bundled catalog, a binary blob that cannot hold a marker. Only the antigravity-cli gemini-helium row and its provider hash change."
 			},
 			"verification": [
-				"bun --cwd=packages/catalog test test/scient/gemini-helium.test.ts test/build.test.ts test/model-thinking.test.ts test/gemini-4-carbon-image-reads.test.ts",
-				"bun --cwd=packages/ai test test/google-thinking-output-cap.test.ts"
+				"bun --cwd=packages/catalog test test/scient/gemini-helium.test.ts test/build.test.ts test/model-thinking.test.ts test/gemini-4-carbon-image-reads.test.ts"
 			]
 		}
 	}
