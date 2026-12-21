@@ -15,7 +15,7 @@ import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manage
 import { __resetDirsFromEnvForTests, removeSyncWithRetries, setAgentDir } from "@oh-my-pi/pi-utils";
 import { createInteractiveModeContext, renderTranscript } from "./helpers/interactive-mode-context";
 
-const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+const originalAgentDir = process.env.SCIENT_AGENT_DIR;
 let root: string;
 
 beforeAll(async () => {
@@ -31,8 +31,8 @@ beforeEach(() => {
 
 afterEach(() => {
 	closeSessionIndex();
-	if (originalAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
-	else process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+	if (originalAgentDir === undefined) delete process.env.SCIENT_AGENT_DIR;
+	else process.env.SCIENT_AGENT_DIR = originalAgentDir;
 	__resetDirsFromEnvForTests();
 	removeSyncWithRetries(root);
 });

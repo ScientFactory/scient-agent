@@ -91,7 +91,7 @@ describe("DAP adapter configuration", () => {
 		const cwd = await project({
 			"build.gradle.kts": "plugins {}\n",
 			"Main.kt": "fun main() {}\n",
-			".omp/dap.yaml": [
+			".scient-agent/dap.yaml": [
 				"adapters:",
 				"  yaml-kotlin:",
 				"    command: bun",

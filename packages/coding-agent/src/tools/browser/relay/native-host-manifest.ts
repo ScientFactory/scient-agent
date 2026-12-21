@@ -27,8 +27,8 @@ export interface RelayNativeHostOptions {
  * otherwise the host unpacks a second addon and runs panel sessions against another agent dir.
  */
 const LAUNCHER_ENV = [
-	"PI_CONFIG_DIR",
-	"PI_NATIVES_DIR",
+	"SCIENT_AGENT_CONFIG_DIR",
+	"SCIENT_AGENT_NATIVES_DIR",
 	"XDG_CONFIG_HOME",
 	"XDG_DATA_HOME",
 	"XDG_STATE_HOME",

@@ -15,7 +15,7 @@ async function checkDenial(deny: "root" | "plugin"): Promise<void> {
 	using dir = TempDir.createSync("omp-plugin-denied-");
 	const cwd = dir.join("project");
 	const home = dir.join("home");
-	const root = dir.join("home", ".omp", "plugins");
+	const root = dir.join("home", ".scient-agent", "plugins");
 	await fs.mkdir(cwd);
 	await installPlugins(root, "a", "b");
 	await lockPlugins(root, "a", "b");

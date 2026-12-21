@@ -68,7 +68,7 @@ describe("MCPManager runtime mounts", () => {
 	}
 
 	async function writeProjectConfig(servers: Record<string, unknown>): Promise<string> {
-		const file = path.join(dirs.project, ".omp", "mcp.json");
+		const file = path.join(dirs.project, ".scient-agent", "mcp.json");
 		await fs.mkdir(path.dirname(file), { recursive: true });
 		await fs.writeFile(file, JSON.stringify({ mcpServers: servers }, null, 2));
 		return file;

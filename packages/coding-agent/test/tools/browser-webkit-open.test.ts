@@ -15,7 +15,7 @@ import { createFakeHost, type FakeHost, type FakeHostMode, isProcessAlive } from
 // Ambient browser env of the developer's shell (and of an omp running the suite) must not pick the backend.
 // PI_TERMINAL_OWNER_PID is inherited from an interactive omp when the tests run from its bash tool.
 const ENV_KEYS =
-	"PI_BROWSER_WEBKIT PI_BROWSER_WEBKIT_PATH PI_BROWSER_RELAY PI_BROWSER_TERN PI_BROWSER_CMUX TERN_PANE_SOCKET TERN_PANE CMUX_SOCKET_PATH PI_TERMINAL_OWNER_PID".split(
+	"PI_BROWSER_WEBKIT PI_BROWSER_WEBKIT_PATH SCIENT_AGENT_BROWSER_RELAY PI_BROWSER_TERN PI_BROWSER_CMUX TERN_PANE_SOCKET TERN_PANE CMUX_SOCKET_PATH PI_TERMINAL_OWNER_PID".split(
 		" ",
 	);
 

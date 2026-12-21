@@ -116,7 +116,7 @@ async function withRawRpc(run: (rpc: RawRpc) => Promise<void>, { holdFirstSetup 
 		],
 		{
 			cwd: dir.path(),
-			env: { ...Bun.env, PI_CODING_AGENT_DIR: dir.path(), PI_NO_TITLE: "1" },
+			env: { ...Bun.env, SCIENT_AGENT_DIR: dir.path(), PI_NO_TITLE: "1" },
 			stdin: "pipe",
 			stdout: "pipe",
 			stderr: "inherit",
@@ -601,7 +601,7 @@ describe("RpcPromptResults", () => {
 	});
 
 	test.each([
-		[400, "400 invalid_request_error: bad block", "\nraw-http-request=/home/u/.omp/logs/x.json", false],
+		[400, "400 invalid_request_error: bad block", "\nraw-http-request=/home/u/.scient-agent/logs/x.json", false],
 		[529, "529 overloaded_error: Overloaded", "", true],
 	] as const)(
 		"reports provider HTTP %d without local diagnostics",

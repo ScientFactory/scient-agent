@@ -9,7 +9,7 @@ describe("contextFileCapability", () => {
 	const key = contextFileCapability.key.bind(contextFileCapability);
 
 	test("user files share one key; project keys group by depth (default 0) and never collide with user", () => {
-		expect(key(contextFile("/home/user/.omp/agent/AGENTS.md", "user"))).toBe("user");
+		expect(key(contextFile("/home/user/.scient-agent/agent/AGENTS.md", "user"))).toBe("user");
 		expect(key(contextFile("/home/user/.agents/AGENTS.md", "user"))).toBe("user");
 		expect(key(contextFile("/repo/AGENTS.md", "project", 0))).toBe(
 			key(contextFile("/repo/.claude/CLAUDE.md", "project", 0)),

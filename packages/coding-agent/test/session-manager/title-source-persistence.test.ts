@@ -23,7 +23,7 @@ async function loadHeader(file: string): Promise<SessionHeader | undefined> {
 describe("session title source persistence", () => {
 	let testAgentDir: string;
 	let cwd: string;
-	const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+	const originalAgentDir = process.env.SCIENT_AGENT_DIR;
 
 	beforeEach(() => {
 		testAgentDir = fs.mkdtempSync(path.join(os.tmpdir(), "omp-title-source-"));
@@ -36,7 +36,7 @@ describe("session title source persistence", () => {
 		// Title changes open history.db under testAgentDir; Windows cannot delete an open file.
 		closeSessionIndex();
 		setAgentDir(originalAgentDir || path.join(getConfigRootDir(), "agent"));
-		if (!originalAgentDir) delete process.env.PI_CODING_AGENT_DIR;
+		if (!originalAgentDir) delete process.env.SCIENT_AGENT_DIR;
 		removeSyncWithRetries(testAgentDir);
 	});
 

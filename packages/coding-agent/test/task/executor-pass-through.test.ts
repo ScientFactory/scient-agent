@@ -80,7 +80,7 @@ function preloaded(extensionPath: string, toolPath: string) {
 describe("runSubprocess parent-discovery pass-through (issue #2190)", () => {
 	it("forwards rules, extension policy, preloaded sources, and the credential resolver by identity", async () => {
 		const rules: Rule[] = [{ name: "rule-a" } as unknown as Rule];
-		const sources = preloaded("/abs/parent/.omp/extensions/foo.ts", "tools/x.ts");
+		const sources = preloaded("/abs/parent/.scient-agent/extensions/foo.ts", "tools/x.ts");
 		const extensionRoots = () => ({
 			explicit: ["/abs/parent/explicit-extension"],
 			mode: "explicit-only" as const,
@@ -771,7 +771,7 @@ describe("runSubprocess names the main session of its subagent tree", () => {
 			await fs.promises.mkdir(home, { recursive: true });
 			restoreEnvValue("HOME", home);
 			vi.spyOn(os, "homedir").mockReturnValue(home);
-			setAgentDir(path.join(home, ".omp", "agent"));
+			setAgentDir(path.join(home, ".scient-agent", "agent"));
 			AgentLifecycleManager.resetGlobalForTests();
 			registerMockApi(MOCK_API_SOURCE);
 		}, 15_000);

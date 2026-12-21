@@ -21,7 +21,7 @@ describe("nested project roots", () => {
 	async function project(): Promise<string> {
 		tempDir = TempDir.createSync("omp-lsp-nested-root-");
 		const root = tempDir.path();
-		await Bun.write(path.join(root, ".omp", "lsp.json"), JSON.stringify({ servers: { "xyz-ls": SERVER } }));
+		await Bun.write(path.join(root, ".scient-agent", "lsp.json"), JSON.stringify({ servers: { "xyz-ls": SERVER } }));
 		await Bun.write(path.join(root, "apps", "web", "xyz.project"), "");
 		await Bun.write(path.join(root, "apps", "web", "src", "main.xyz"), "");
 		await Bun.write(path.join(root, "scripts", "loose.xyz"), "");
@@ -61,7 +61,7 @@ describe("nested project roots", () => {
 		const root = await project();
 		await Bun.write(path.join(root, "xyz.project"), "");
 		const cwd = path.join(root, "scripts");
-		await Bun.write(path.join(cwd, ".omp", "lsp.json"), JSON.stringify({ servers: { "xyz-ls": SERVER } }));
+		await Bun.write(path.join(cwd, ".scient-agent", "lsp.json"), JSON.stringify({ servers: { "xyz-ls": SERVER } }));
 		const config = loadConfig(cwd);
 
 		expect(getServersForFile(config, path.join(cwd, "loose.xyz")).map(([name]) => name)).toEqual(["xyz-ls"]);
@@ -72,7 +72,7 @@ describe("nested project roots", () => {
 		const root = tempDir.path();
 		const other = { command: process.execPath, fileTypes: [".abc"], rootMarkers: ["abc.project"] };
 		await Bun.write(
-			path.join(root, "session", ".omp", "lsp.json"),
+			path.join(root, "session", ".scient-agent", "lsp.json"),
 			JSON.stringify({ servers: { "xyz-ls": SERVER, "abc-ls": other } }),
 		);
 		await Bun.write(path.join(root, "checkout", "abc.project"), "");
@@ -90,7 +90,7 @@ describe("nested project roots", () => {
 		const root = tempDir.path();
 		const server = { command: "xyz-ls", fileTypes: [".xyz"], rootMarkers: ["pyproject.toml"] };
 		await Bun.write(
-			path.join(root, "session", ".omp", "lsp.json"),
+			path.join(root, "session", ".scient-agent", "lsp.json"),
 			JSON.stringify({ servers: { "xyz-ls": server } }),
 		);
 		await Bun.write(path.join(root, "a", "pyproject.toml"), "");

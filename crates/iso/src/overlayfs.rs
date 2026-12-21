@@ -121,25 +121,25 @@ mod mountinfo_tests {
 	use super::mountinfo_lists_mountpoint;
 
 	const TABLE: &[u8] = b"22 1 0:21 / / rw,relatime shared:1 - ext4 /dev/sda1 rw\n\
-		61 22 0:52 / /home/u/.omp/wt/t1/m/sub rw,nosuid - fuse.fuse-overlayfs fuse-overlayfs rw\n\
-		62 22 0:53 / /home/u/.omp/wt/t\\0402/m rw,nosuid - fuse.fuse-overlayfs fuse-overlayfs rw\n\
+		61 22 0:52 / /home/u/.scient-agent/wt/t1/m/sub rw,nosuid - fuse.fuse-overlayfs fuse-overlayfs rw\n\
+		62 22 0:53 / /home/u/.scient-agent/wt/t\\0402/m rw,nosuid - fuse.fuse-overlayfs fuse-overlayfs rw\n\
 		63 22 0:54 / /home/u/back\\134slash rw - tmpfs tmpfs rw\n";
 
 	#[test]
 	fn matches_exact_mountpoint_only() {
 		assert!(mountinfo_lists_mountpoint(TABLE, b"/"));
-		assert!(mountinfo_lists_mountpoint(TABLE, b"/home/u/.omp/wt/t1/m/sub"));
+		assert!(mountinfo_lists_mountpoint(TABLE, b"/home/u/.scient-agent/wt/t1/m/sub"));
 		// A nested mount under `merged` does not make `merged` itself a mount
 		// point, nor does a longer sibling path.
-		assert!(!mountinfo_lists_mountpoint(TABLE, b"/home/u/.omp/wt/t1/m"));
-		assert!(!mountinfo_lists_mountpoint(TABLE, b"/home/u/.omp/wt/t1/m/su"));
-		assert!(!mountinfo_lists_mountpoint(TABLE, b"/home/u/.omp/wt/t1/m/sub/x"));
+		assert!(!mountinfo_lists_mountpoint(TABLE, b"/home/u/.scient-agent/wt/t1/m"));
+		assert!(!mountinfo_lists_mountpoint(TABLE, b"/home/u/.scient-agent/wt/t1/m/su"));
+		assert!(!mountinfo_lists_mountpoint(TABLE, b"/home/u/.scient-agent/wt/t1/m/sub/x"));
 	}
 
 	#[test]
 	fn decodes_octal_escapes() {
-		assert!(mountinfo_lists_mountpoint(TABLE, b"/home/u/.omp/wt/t 2/m"));
-		assert!(!mountinfo_lists_mountpoint(TABLE, b"/home/u/.omp/wt/t\\0402/m"));
+		assert!(mountinfo_lists_mountpoint(TABLE, b"/home/u/.scient-agent/wt/t 2/m"));
+		assert!(!mountinfo_lists_mountpoint(TABLE, b"/home/u/.scient-agent/wt/t\\0402/m"));
 		assert!(mountinfo_lists_mountpoint(TABLE, b"/home/u/back\\slash"));
 	}
 

@@ -11,7 +11,7 @@ import { offlineFetch, providerIds, useRegistryFixture, writeProviders } from ".
 const OPUS = "us.anthropic.claude-opus-4-8";
 const SHORT: SimpleStreamOptions = { cacheRetention: "short" };
 const originalAgentDir = getAgentDir();
-const originalAgentDirEnv = process.env.PI_CODING_AGENT_DIR;
+const originalAgentDirEnv = process.env.SCIENT_AGENT_DIR;
 
 const customProvider = (id: string, model: Record<string, unknown> = {}) => ({
 	baseUrl: `https://${id}.example.com/v1`,
@@ -80,8 +80,8 @@ describe("ModelRegistry default custom models config", () => {
 	});
 	afterEach(() => {
 		setAgentDir(originalAgentDir);
-		if (originalAgentDirEnv === undefined) delete process.env.PI_CODING_AGENT_DIR;
-		else process.env.PI_CODING_AGENT_DIR = originalAgentDirEnv;
+		if (originalAgentDirEnv === undefined) delete process.env.SCIENT_AGENT_DIR;
+		else process.env.SCIENT_AGENT_DIR = originalAgentDirEnv;
 	});
 
 	test.each([
