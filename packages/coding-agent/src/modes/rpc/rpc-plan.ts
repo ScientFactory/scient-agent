@@ -322,7 +322,11 @@ export class RpcPlanController {
 		try {
 			choice = await this.#requestApproval(
 				{
-					title: `Approve plan "${resolvedTitle}" and start implementation?\n\n${preview}`,
+					// scient(SA-PLAN-MODE): begin - Hosts that received the full proposal already display it.
+					title: this.#hooks?.onPlanProposed
+						? `Approve plan "${resolvedTitle}" and start implementation?`
+						: `Approve plan "${resolvedTitle}" and start implementation?\n\n${preview}`,
+					// scient(SA-PLAN-MODE): end
 					options: [RPC_PLAN_APPROVE_OPTION, RPC_PLAN_REFINE_OPTION],
 					planFilePath: resolvePlanFilePath(planFilePath, planFileOptions),
 				},
