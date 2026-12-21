@@ -39,7 +39,7 @@ async function startController(options: Partial<LiveSessionControllerOptions>, b
 	});
 	const sentToSession: string[] = [];
 	const session = {
-		modelRegistry: { authStorage: {} },
+		modelRegistry: { authStorage: { credentials: { hasOAuth: () => true } } },
 		settings: Settings.isolated({}),
 		sessionId: "s1",
 		messages: [],

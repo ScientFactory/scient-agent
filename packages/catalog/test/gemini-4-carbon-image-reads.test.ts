@@ -8,9 +8,7 @@ describe("Gemini 4 Carbon snapcompact-image-reads", () => {
 			"catalog-endpoint",
 		);
 		// Sibling models, prefixed Carbon ids, and unmeasured routes stay opted out.
-		// scient(SA-GEMINI-HELIUM): begin - Backport Oh My Pi af1af5eaf9: Helium stays opted out too.
 		for (const id of ["gemini-helium", "gemini-4-neon", "gemini-4-hydrogen", "gemini-3.5-flash-lite"] as const) {
-			// scient(SA-GEMINI-HELIUM): end
 			expect(resolveCatalogPolicy(getBundledModel("google-ai-ultra", id)).snapcompactImageReads).toBeUndefined();
 		}
 		expect(

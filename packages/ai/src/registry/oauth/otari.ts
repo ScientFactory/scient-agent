@@ -4,7 +4,7 @@ import * as AIError from "../../error";
 import { validateApiKeyAgainstModelsEndpoint } from "../api-key-validation";
 import type { OAuthController } from "./types";
 
-const AUTH_URL = "https://app.otari.ai/settings/api-keys";
+const AUTH_URL = "https://app.otari.ai/keys";
 
 /**
  * Log in to Otari.
@@ -23,7 +23,7 @@ export async function loginOtari(options: OAuthController): Promise<string> {
 	// scient(SA-AUTH): begin - Announce the key portal before RPC asks for the region.
 	options.onAuth?.({
 		url: AUTH_URL,
-		instructions: "Create a workspace API key in Otari (Settings → API keys) and paste it here",
+		instructions: "Create a workspace API key in Otari (API keys) and paste it here",
 	});
 
 	// scient(SA-AUTH): end
@@ -57,7 +57,7 @@ export async function loginOtari(options: OAuthController): Promise<string> {
 
 	const apiKeyInput = await options.onPrompt({
 		message: "Paste your Otari workspace API key",
-		placeholder: "tk_...",
+		placeholder: "otk_v1_...",
 	});
 	if (options.signal?.aborted) throw new AIError.LoginCancelledError();
 	const apiKey = apiKeyInput.trim();

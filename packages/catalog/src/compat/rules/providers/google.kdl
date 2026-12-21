@@ -31,7 +31,6 @@ provider "google" {
 			cost input=1.5 output=30 cache-read=0 cache-write=0
 			limits context=131072 max-tokens=65536
 		}
-		// scient(SA-GEMINI-HELIUM): begin - Backport Oh My Pi af1af5eaf9: Gemini Helium on the Gemini API.
 		// Gemini Helium (2026-12-18), ahead of upstream discovery; a same-id
 		// catalog row wins once fetched. Same pricing as Hydrogen ($1.50/$7.50,
 		// $0.075 cache read), full ladder including `minimal` (default `high`).
@@ -42,7 +41,6 @@ provider "google" {
 			limits context=1048576 max-tokens=65536
 			supports-tools #true
 		}
-		// scient(SA-GEMINI-HELIUM): end
 	}
 
 	class "unknown" {

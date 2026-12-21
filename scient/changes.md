@@ -96,7 +96,7 @@ changing commands or events. Preserve optional fields for older hosts.
   navigation race. `SA-VISION-REQUEST-ORDER` preserves image request order.
 - `SA-BRAND` covers the sign-in page, dashboard, Chrome relay and Windows executable.
   The relay uses the Scient symbol for sharing, the toolbar, notifications, the
-  working tab and overlay, the side panel and GIF exports. Keep the icon filenames
+  working overlay, the side panel and GIF exports. Keep the icon filenames
   stable for extension updates.
   `SA-HOST-PAGES` lets a host open the dashboard itself with `SCIENT_AGENT_HOST_PAGES=1`.
   `SA-EXPORT` embeds the branded viewer in compiled HTML exports.
@@ -105,10 +105,10 @@ changing commands or events. Preserve optional fields for older hosts.
 
 ## Model catalog
 
-- `SA-GEMINI-HELIUM` backports Oh My Pi’s Gemini Helium rows ahead of the 19.8.3 alignment
-  and makes Helium Google AI Ultra’s default. On the Antigravity CLI its lowest thinking level
-  is `low`, because agy 1.6.1 refuses `minimal`. At alignment, keep that ladder only while
-  Oh My Pi still lists `minimal` for `antigravity-cli` and agy still refuses it.
+- `SA-GEMINI-HELIUM` keeps Gemini Helium's lowest thinking level on the Antigravity CLI
+  at `low` (instead of Oh My Pi's `minimal`), because agy 1.6.1 refuses `minimal`. Keep
+  this override only while Oh My Pi still lists `minimal` for `antigravity-cli` and agy
+  still refuses it.
 
 ## Left as upstream, on purpose
 
