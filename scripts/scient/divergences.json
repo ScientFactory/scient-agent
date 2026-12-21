@@ -740,6 +740,18 @@
 				"bun --cwd=packages/coding-agent test test/tools/browser-relay-tab-isolation.test.ts"
 			]
 		},
+		"SA-RELAY-FIXTURE": {
+			"status": "active",
+			"contract": "Backport Oh My Pi f7aba8549dcedd6c050d2d539e59df5306671ac3 so the Chromium fixture registers its extension in the isolated relay's install registry. Retire when the pinned release includes the fix.",
+			"upstream": [
+				"packages/coding-agent/test/tools/browser-background-input.test.ts",
+				"packages/coding-agent/test/tools/browser-relay-fixture.ts",
+				"packages/coding-agent/test/tools/browser-relay-tab-isolation.test.ts"
+			],
+			"verification": [
+				"bun --cwd=packages/coding-agent test test/tools/browser-background-input.test.ts test/tools/browser-relay-tab-isolation.test.ts"
+			]
+		},
 		"SA-RELAY-SAVE-CARD-TEST": {
 			"status": "upstreamed",
 			"contract": "Backport Oh My Pi 8398711e64 (not in a release yet) to the synthetic relay save-card test: poll the frame list instead of waiting on frame events, because Puppeteer waitForFrame re-checks only on an attach or navigation, and name the frame URLs on timeout. Remove when Oh My Pi ships it. The earlier fixture correction, 78610b4948, is in 19.4.4 already.",

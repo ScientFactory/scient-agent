@@ -1,12 +1,13 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import {
-	unpackedExtensionId,
-	writeRelayExtension,
-} from "@oh-my-pi/pi-coding-agent/tools/browser/relay/extension-files";
+// scient(SA-RELAY-FIXTURE): begin - Use the installer that registers the extension.
+import { unpackedExtensionId } from "@oh-my-pi/pi-coding-agent/tools/browser/relay/extension-files";
+import { installRelayExtension } from "@oh-my-pi/pi-coding-agent/tools/browser/relay/installs";
+// scient(SA-RELAY-FIXTURE): end
 import { writeRelayNativeHost } from "@oh-my-pi/pi-coding-agent/tools/browser/relay/native-host-manifest";
 import { NATIVE_HOST } from "@oh-my-pi/pi-coding-agent/tools/browser/relay/protocol";
-import { VERSION } from "@oh-my-pi/pi-utils/dirs";
+// scient(SA-RELAY-FIXTURE): begin - Let the installer select the version.
+// scient(SA-RELAY-FIXTURE): end
 import { $ } from "bun";
 
 export interface FixtureRelayExtension {
@@ -16,10 +17,18 @@ export interface FixtureRelayExtension {
 	dispose(): Promise<void>;
 }
 
-/** A real unpacked extension and stdio host, paired only with one another. `root` belongs to the test. */
-export async function prepareRelayExtension(root: string, port: number): Promise<FixtureRelayExtension> {
-	const dir = path.join(root, "extension");
-	await writeRelayExtension(dir, VERSION);
+// scient(SA-RELAY-FIXTURE): begin - Register the fixture in its own relay registry (OMP f7aba8549d).
+/**
+ * A real unpacked extension and stdio host, paired only with one another. `root` belongs to the test. The extension is
+ * recorded in `registryFile`, the relay's install registry: its `/ext` admits only registered extension ids.
+ */
+export async function prepareRelayExtension(
+	root: string,
+	port: number,
+	registryFile: string,
+): Promise<FixtureRelayExtension> {
+	const dir = await installRelayExtension(path.join(root, "extension"), { registryFile, relayUrl: null });
+	// scient(SA-RELAY-FIXTURE): end
 	const id = await unpackedExtensionId(dir);
 	if (!id) throw new Error("Missing relay extension directory");
 	const [manifest] = await writeRelayNativeHost([id], {
