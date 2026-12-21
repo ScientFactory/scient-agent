@@ -7,7 +7,6 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 
 // scient(SA-BRAND): begin - Embed the Scient overlay icon on arbitrary pages.
 declare const SCIENT_RELAY_ICON: string;
-const MARK_HREF = SCIENT_RELAY_ICON;
 // scient(SA-BRAND): end
 
 /** Create an HTML element with a class and children. */
@@ -56,7 +55,7 @@ export function icon(...shapes: SVGElement[]): SVGSVGElement {
 export function ompMark(): HTMLImageElement {
 	const mark = el("img", "mark");
 	mark.alt = "";
-	mark.src = MARK_HREF;
+	mark.src = SCIENT_RELAY_ICON;
 	return mark;
 }
 // scient(SA-BRAND): end
