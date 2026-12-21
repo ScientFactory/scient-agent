@@ -35,7 +35,7 @@ describe("RPC plan mode (Scient host contract)", () => {
 	let restrictToolNames = false;
 	let tools: string[] = [];
 	let frames: Array<RpcPlanProposedFrame | RpcPlanUpdatedFrame>;
-	let selectAnswers: Array<{ resolve: (value: string | undefined) => void; signal: AbortSignal }>;
+	let selectAnswers: Array<{ title: string; resolve: (value: string | undefined) => void; signal: AbortSignal }>;
 	let refineAnswers: Array<{ resolve: (value: string | undefined) => void; signal: AbortSignal }>;
 
 	async function setup(settingsOverrides: Record<string, unknown> = {}) {
@@ -80,10 +80,10 @@ describe("RPC plan mode (Scient host contract)", () => {
 		};
 		const controller = new RpcPlanController(
 			session,
-			(_request, signal) => {
+			(request, signal) => {
 				const pending = Promise.withResolvers<string | undefined>();
 				signal.addEventListener("abort", () => pending.resolve(undefined), { once: true });
-				selectAnswers.push({ resolve: pending.resolve, signal });
+				selectAnswers.push({ title: request.title, resolve: pending.resolve, signal });
 				return pending.promise;
 			},
 			rpcPlanHooks(
@@ -160,6 +160,7 @@ describe("RPC plan mode (Scient host contract)", () => {
 				markdown: "# Fit the model\n\n1. Load data\n",
 			},
 		]);
+		expect(selectAnswers[0]!.title).toBe('Approve plan "PLAN" and start implementation?');
 		selectAnswers[0]!.resolve(RPC_PLAN_APPROVE_OPTION);
 
 		expect(resultText(await result)).toContain("# Fit the model");
@@ -257,7 +258,7 @@ describe("RPC plan mode (Scient host contract)", () => {
 });
 
 describe("RPC plan mode across sessions and /plan interop", () => {
-	it("stays in sync across plan, /plan, get_state.planModeEnabled, and new_session", async () => {
+	it("leaves plan mode exactly once on new_session and branch", async () => {
 		const dir = await fs.mkdtemp(path.join(os.tmpdir(), "scient-rpc-plan-"));
 		const child = Bun.spawn([process.execPath, path.join(import.meta.dir, "..", "fixtures", "live-rpc-agent.ts")], {
 			cwd: dir,
@@ -293,6 +294,26 @@ describe("RPC plan mode across sessions and /plan interop", () => {
 			expect(await command("get", { type: "plan", op: "get" })).toMatchObject({ data: { enabled: false } });
 			expect(await command("state2", { type: "get_state" })).toMatchObject({ data: { planModeEnabled: false } });
 			expect(notifications.map(n => n.enabled)).toEqual([true, false]);
+
+			child.stdin.write(`${JSON.stringify({ id: "seed", type: "prompt", message: "Branch here" })}\n`);
+			await child.stdin.flush();
+			for (;;) {
+				const frame = await receive();
+				if (frame.type !== "prompt_result" || frame.id !== "seed") continue;
+				expect(frame.status).toBe("completed");
+				break;
+			}
+			const branches = (await command("branches", { type: "get_branch_messages" })).data as {
+				messages: { entryId: string }[];
+			};
+			expect(await command("reenter", { type: "plan", op: "enter" })).toMatchObject({ data: { enabled: true } });
+			expect(await command("branch", { type: "branch", entryId: branches.messages[0]!.entryId })).toMatchObject({
+				success: true,
+				data: { cancelled: false },
+			});
+			expect(await command("branched", { type: "plan", op: "get" })).toMatchObject({ data: { enabled: false } });
+			expect(await command("state3", { type: "get_state" })).toMatchObject({ data: { planModeEnabled: false } });
+			expect(notifications.map(n => n.enabled)).toEqual([true, false, true, false]);
 		} finally {
 			child.kill();
 			await child.exited;
