@@ -18,6 +18,9 @@ import type { AgentSession } from "../../session/agent-session";
 import type { SessionManager } from "../../session/session-manager";
 import type { PlanProposalHandler } from "../../tools/resolve";
 import { ToolError } from "../../tools/tool-errors";
+// scient(SA-PLAN-MODE): begin - Layer Scient's plan_updated, plan_proposed and Refine feedback hooks onto upstream's controller.
+import { formatCustomPlanFeedback, type RpcPlanHooks, type RpcPlanResult } from "../../scient/rpc-plan";
+// scient(SA-PLAN-MODE): end
 
 const DEFAULT_PLAN_FILE_URL = "local://PLAN.md";
 export const RPC_PLAN_APPROVE_OPTION = "Approve and execute";
@@ -75,6 +78,10 @@ interface ToolPresentation extends PlanToolSnapshot {
 export class RpcPlanController {
 	readonly #session: RpcPlanSession;
 	readonly #requestApproval: RpcPlanApprovalPrompt;
+	// scient(SA-PLAN-MODE): begin - Track reported plan-mode transitions for Scient host frames.
+	readonly #hooks: RpcPlanHooks | undefined;
+	#reportedEnabled = false;
+	// scient(SA-PLAN-MODE): end
 	/** Closes the open approval when plan mode ends under it. */
 	#review: AbortController | undefined;
 	/** The tool selection plan mode replaced; set while plan mode is on. */
@@ -93,9 +100,12 @@ export class RpcPlanController {
 	 * @param session the session whose plan mode this controller drives
 	 * @param requestApproval shows a plan approval to the host
 	 */
-	constructor(session: RpcPlanSession, requestApproval: RpcPlanApprovalPrompt) {
+	// scient(SA-PLAN-MODE): begin - Accept optional Scient host hooks while preserving upstream's 2-arg signature.
+	constructor(session: RpcPlanSession, requestApproval: RpcPlanApprovalPrompt, hooks?: RpcPlanHooks) {
 		this.#session = session;
 		this.#requestApproval = requestApproval;
+		this.#hooks = hooks;
+		// scient(SA-PLAN-MODE): end
 		// A transcript reopened in plan mode starts outside it, as a new, switched or forked one does.
 		this.#leaveJournaledPlanMode();
 		session.setSessionSwitchReconciler(async () => {
@@ -158,6 +168,9 @@ export class RpcPlanController {
 			await session.sendPlanModeContext({ deliverAs: "steer" });
 			if (superseded()) return;
 		}
+		// scient(SA-PLAN-MODE): begin - Notify host when plan mode turns on.
+		this.#reportPlanUpdated({ enabled: true, planFilePath });
+		// scient(SA-PLAN-MODE): end
 		session.sessionManager.appendModeChange("plan", { planFilePath });
 	}
 
@@ -203,6 +216,9 @@ export class RpcPlanController {
 		this.#restoring = restoring;
 		try {
 			await restoring;
+			// scient(SA-PLAN-MODE): begin - Notify host when plan mode turns off.
+			this.#reportPlanUpdated({ enabled: false });
+			// scient(SA-PLAN-MODE): end
 			return true;
 		} catch (error) {
 			const sessionId = session.sessionManager.getSessionId();
@@ -230,6 +246,14 @@ export class RpcPlanController {
 		const last = sessionManager.getBranch().findLast(entry => entry.type === "mode_change");
 		if (last?.type === "mode_change" && last.mode === "plan") sessionManager.appendModeChange("none");
 	}
+	// scient(SA-PLAN-MODE): begin - Emit plan_updated once per on/off transition.
+
+	#reportPlanUpdated(state: RpcPlanResult): void {
+		if (state.enabled === this.#reportedEnabled) return;
+		this.#reportedEnabled = state.enabled;
+		this.#hooks?.onPlanUpdated?.(state);
+	}
+	// scient(SA-PLAN-MODE): end
 
 	/**
 	 * Asks the host to approve a proposed plan and applies the answer.
@@ -285,6 +309,9 @@ export class RpcPlanController {
 
 		// Plan mode may have ended while the plan was read: no approval for a review that no longer applies.
 		if (ended()) return notApproved(replanning());
+		// scient(SA-PLAN-MODE): begin - Send full proposed plan markdown strictly before the approval select.
+		this.#hooks?.onPlanProposed?.({ title: resolvedTitle, planFilePath, markdown: planContent });
+		// scient(SA-PLAN-MODE): end
 
 		// The approval previews the plan's first lines and closes when the tool call aborts (Stop) or plan mode ends.
 		const lines = planContent.split("\n");
@@ -307,7 +334,10 @@ export class RpcPlanController {
 
 		// An answer applies only to the plan mode it was asked in: leaving and re-entering replaces the state.
 		if (ended()) return notApproved(replanning());
-		if (choice === RPC_PLAN_APPROVE_OPTION) {
+		// scient(SA-PLAN-MODE): begin - Trim host answers and support interactive Refine input and typed feedback.
+		const trimmedChoice = choice?.trim();
+		if (trimmedChoice === RPC_PLAN_APPROVE_OPTION) {
+			// scient(SA-PLAN-MODE): end
 			// The host may have edited the plan before approving: the agent executes the file as it is now.
 			const approvedContent = (await readPlanFile(planFilePath, planFileOptions)) ?? planContent;
 			// Plan mode may have ended or the call stopped during the read: the approval no longer applies.
@@ -329,6 +359,37 @@ export class RpcPlanController {
 			});
 			return { content: [{ type: "text", text }], details };
 		}
+		// scient(SA-PLAN-MODE): begin - Refine asks for change text; typed feedback reaches the model directly.
+		if (this.#hooks) {
+			let feedback: string | undefined;
+			if (trimmedChoice === RPC_PLAN_REFINE_OPTION && this.#hooks.requestRefineFeedback) {
+				const refineAbort = new AbortController();
+				this.#review = refineAbort;
+				try {
+					feedback = (
+						await this.#hooks.requestRefineFeedback(
+							signal ? AbortSignal.any([signal, refineAbort.signal]) : refineAbort.signal,
+						)
+					)?.trim();
+				} finally {
+					if (this.#review === refineAbort) this.#review = undefined;
+				}
+				if (ended()) return notApproved(replanning());
+			} else if (trimmedChoice && trimmedChoice !== RPC_PLAN_REFINE_OPTION) {
+				feedback = trimmedChoice;
+			}
+			if (feedback) {
+				if (state.planFilePath !== planFilePath) {
+					session.setPlanModeState({ ...state, planFilePath });
+					session.sessionManager.appendModeChange("plan", { planFilePath });
+				}
+				return {
+					content: [{ type: "text", text: formatCustomPlanFeedback(feedback, resolvedTitle) }],
+					details,
+				};
+			}
+		}
+		// scient(SA-PLAN-MODE): end
 
 		// Anything else keeps planning on the plan just reviewed, and the agent waits for the user's feedback.
 		if (state.planFilePath !== planFilePath) {
