@@ -118,10 +118,11 @@ provider "antigravity-cli" {
 		thinking-efforts "low" "medium" "high" "xhigh"
 		thinking-default-level "high"
 	}
-	// Gemini Helium adds `minimal` below `low` (default `high`).
+	// scient(SA-GEMINI-HELIUM): begin - agy 1.6.1 refuses thought_level=minimal for gemini-helium (-32602).
 	models "gemini-helium" {
 		thinking-mode "effort"
-		thinking-efforts "minimal" "low" "medium" "high" "xhigh"
+		thinking-efforts "low" "medium" "high" "xhigh"
 		thinking-default-level "high"
 	}
+	// scient(SA-GEMINI-HELIUM): end
 }
