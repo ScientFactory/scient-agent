@@ -116,6 +116,9 @@ import { RpcNextMessagePredictor } from "../../scient/next-message";
 // scient(SA-PROMPT-CACHE): begin - A host compacts an idle conversation before its prompt cache expires.
 import { withPromptCache } from "../../scient/prompt-cache";
 // scient(SA-PROMPT-CACHE): end
+// scient(SA-PLAN-MODE): begin - A host plans with the agent before it acts, and approves the plan.
+import { handleRpcPlanCommand, rpcPlanHooks } from "../../scient/rpc-plan";
+// scient(SA-PLAN-MODE): end
 import { pageRpcMessages, RPC_MESSAGES_PAGE_BUSY_ERROR, RpcMessagesPageError } from "./rpc-messages";
 import { RpcBtwController } from "./rpc-btw";
 import { RpcGoalController } from "./rpc-goal";
@@ -1902,16 +1905,30 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 
 	const pendingExtensionRequests = new RpcPendingExtensionRequests();
 	// Plan approvals are approval-flagged selects that name the plan file, so the host can open it.
-	const planController = new RpcPlanController(session, (request, signal) =>
-		requestRpcDialog(
-			pendingExtensionRequests,
-			output,
-			{ signal },
-			undefined,
-			{ method: "select", approval: true, ...request },
-			response => parseValueDialogResponse(response, undefined),
+	// scient(SA-PLAN-MODE): begin - Emit plan_updated/plan_proposed and prompt for Refine feedback.
+	const planController = new RpcPlanController(
+		session,
+		(request, signal) =>
+			requestRpcDialog(
+				pendingExtensionRequests,
+				output,
+				{ signal },
+				undefined,
+				{ method: "select", approval: true, ...request },
+				response => parseValueDialogResponse(response, undefined),
+			),
+		rpcPlanHooks(output, signal =>
+			requestRpcDialog(
+				pendingExtensionRequests,
+				output,
+				{ signal },
+				undefined,
+				{ method: "input", title: "What should change in the plan?", placeholder: "Describe the change" },
+				response => parseValueDialogResponse(response, undefined),
+			),
 		),
 	);
+	// scient(SA-PLAN-MODE): end
 	// The session's one switch reconciler runs once a transcript change commits, whoever started it: a loop on
 	// another transcript ends, and plan mode is reconciled.
 	session.setSessionSwitchReconciler(async () => {
@@ -2963,6 +2980,17 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 					return error(id, "goal", goalError instanceof Error ? goalError.message : String(goalError));
 				}
 			}
+			// scient(SA-PLAN-MODE): begin - A host plans with the agent before it acts, and approves the plan.
+
+			case "plan": {
+				try {
+					if (options.headless && command.op === "enter") return error(id, "plan", "Plan mode requires a UI.");
+					return success(id, "plan", await handleRpcPlanCommand(planController, session, command));
+				} catch (planError) {
+					return error(id, "plan", planError instanceof Error ? planError.message : String(planError));
+				}
+			}
+			// scient(SA-PLAN-MODE): end
 
 			case "set_ask_dialog":
 				return setAskDialog(command);
