@@ -1,0 +1,156 @@
+name: Scient Agent native addons
+
+on:
+   workflow_call:
+      inputs:
+         target:
+            type: string
+            required: true
+         runner:
+            type: string
+            required: true
+         bun-version:
+            type: string
+            required: true
+
+defaults:
+   run:
+      # Windows runners default to PowerShell.
+      shell: bash
+
+jobs:
+   native:
+      name: Native addon
+      runs-on: ${{ inputs.runner }}
+      timeout-minutes: 90
+      env:
+         OMP_NATIVE_BUILD_BACKEND: cargo
+         # Ephemeral runners discard target/incremental; disabling it saves disk I/O on cold builds.
+         CARGO_INCREMENTAL: "0"
+      steps:
+         - uses: actions/checkout@v7
+
+         - uses: oven-sh/setup-bun@v2
+           with:
+              bun-version: ${{ inputs.bun-version }}
+              # Windows ARM64 workspaces can move between C: and D:, away from the cached executable.
+              no-cache: ${{ inputs.target == 'windows-arm64' }}
+
+         - name: Check the build host matches its target
+           env:
+              EXPECTED_TARGET: ${{ inputs.target }}
+           run: |
+              # shellcheck disable=SC2016
+              bun -e '
+                const os = process.platform === "win32" ? "windows" : process.platform;
+                const actual = os + "-" + process.arch;
+                if (actual !== process.env.EXPECTED_TARGET) {
+                  console.error("Expected " + process.env.EXPECTED_TARGET + " build host, got " + actual);
+                  process.exit(1);
+                }
+              '
+
+         # Compute the exact build key BEFORE installing build tools or JS deps so
+         # cache hits skip rustup/ninja/bun-install completely. `rust-toolchain.toml`
+         # pins the exact nightly channel and is hashed inside `native-workflow-key.ts`.
+         # `main` pushes/dispatches seed the trusted base cache; PRs save to their
+         # own ref-scoped cache (`refs/pull/<n>/merge`) so subsequent pushes on the
+         # same PR reuse built addons without poisoning `main` or sibling PRs. An
+         # addon built for a pull request never enters `main`'s cache: the key is
+         # computed by the branch's own workflow, so a branch can store any bytes
+         # under any key in its own scope. v6 drops the v5 entries a push to `main`
+         # once copied from pull request runs.
+         - name: Name the native build environment
+           id: native-env
+           run: |
+              {
+                 echo "image=${ImageOS:-$RUNNER_OS}-${ImageVersion:-unknown}"
+                 cmake --version
+                 echo "bun=$(bun --version)"
+                 echo "CC=${CC:-} CFLAGS=${CFLAGS:-} CXX=${CXX:-} CXXFLAGS=${CXXFLAGS:-} LDFLAGS=${LDFLAGS:-}"
+                 echo "CARGO_ENCODED_RUSTFLAGS=${CARGO_ENCODED_RUSTFLAGS:-}"
+                 echo "RUSTFLAGS=${RUSTFLAGS:-} profile=${OMP_NATIVE_CARGO_PROFILE:-} features=${OMP_NATIVE_FEATURES:-} incremental=${CARGO_INCREMENTAL:-}"
+                 echo "SDKROOT=${SDKROOT:-} DEVELOPER_DIR=${DEVELOPER_DIR:-} MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-}"
+                 if [[ "$RUNNER_OS" == macOS ]]; then
+                    xcodebuild -version
+                    xcrun --sdk macosx --show-sdk-build-version
+                    if [[ "$(uname -m)" == arm64 ]]; then
+                       sh crates/natives/src/applefm/build-bridge.sh detect
+                    fi
+                 fi
+                 cc --version 2>/dev/null | head -1 || true
+                 bun scripts/scient/native-workflow-key.ts
+              } > "$RUNNER_TEMP/native-env.txt"
+              cat "$RUNNER_TEMP/native-env.txt"
+              digest="$(sha256sum < "$RUNNER_TEMP/native-env.txt" 2>/dev/null || shasum -a 256 < "$RUNNER_TEMP/native-env.txt")"
+              echo "name=$(printf %s "$digest" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+              if [[ ( "$GITHUB_REF" == refs/heads/main && ( "$GITHUB_EVENT_NAME" == push || "$GITHUB_EVENT_NAME" == workflow_dispatch ) ) || "$GITHUB_EVENT_NAME" == pull_request ]]; then
+                 echo 'save=true' >> "$GITHUB_OUTPUT"
+              fi
+
+         - name: Reuse the native addon for unchanged Rust inputs
+           id: native-cache
+           uses: actions/cache/restore@v6
+           with:
+              path: |
+                 packages/natives/native/*.node
+                 packages/natives/native/index.d.ts
+              key: scient-native-node-v6-${{ inputs.target }}-${{ steps.native-env.outputs.name }}
+
+         - name: Install build tools
+           if: steps.native-cache.outputs.cache-hit != 'true'
+           run: |
+              case "$RUNNER_OS" in
+                 macOS) brew install ninja ;;
+                 Linux) sudo apt-get update && sudo apt-get install -y ninja-build ;;
+                 Windows) choco install ninja -y --no-progress ;;
+              esac
+              rustup show active-toolchain || rustup toolchain install
+
+         - name: Install dependencies
+           if: steps.native-cache.outputs.cache-hit != 'true'
+           run: bun install --frozen-lockfile
+
+         # Bun 1.4.5 cannot delete a folder on ReFS (EFAULT), which some Windows
+         # runners use for D:. C: is NTFS, so the build's temporary folders go there
+         # through a link. The build copies its outputs out of them.
+         - name: Put the Windows build folder on C
+           if: runner.os == 'Windows' && steps.native-cache.outputs.cache-hit != 'true'
+           shell: pwsh
+           run: |
+              Get-Volume | Where-Object { $_.DriveLetter -in 'C', 'D' } | ForEach-Object { "$($_.DriveLetter): $($_.FileSystemType)" }
+              New-Item -ItemType Directory -Force -Path C:\scient-native-build | Out-Null
+              New-Item -ItemType Junction -Path packages/natives/native/.build -Target C:\scient-native-build | Out-Null
+
+         - name: Build the native addon
+           if: steps.native-cache.outputs.cache-hit != 'true'
+           run: bun run build:native
+
+         # The `local` profile keeps symbol tables and debug information, which
+         # make the shipped binary 2-8 MB bigger and each unpacked addon 29-78 MB
+         # bigger. Oh My Pi strips its release addons the same way.
+         - name: Strip the native addons
+           if: steps.native-cache.outputs.cache-hit != 'true'
+           run: bun scripts/scient/strip-native.ts
+
+         # Keep Cargo target directories out of the repository quota so they
+         # cannot evict these smaller entries.
+         - name: Save the native addon for the next run
+           id: save-native
+           if: steps.native-cache.outputs.cache-hit != 'true' && steps.native-env.outputs.save == 'true'
+           uses: actions/cache/save@v6
+           with:
+              path: |
+                 packages/natives/native/*.node
+                 packages/natives/native/index.d.ts
+              key: ${{ steps.native-cache.outputs.cache-primary-key }}
+
+         - uses: actions/upload-artifact@v7
+           with:
+              name: natives-${{ inputs.target }}
+              path: |
+                 packages/natives/native/*.node
+                 packages/natives/native/index.d.ts
+              if-no-files-found: error
+              retention-days: 1
+              compression-level: 0
