@@ -7,7 +7,7 @@ const BASE = "https://cloud.example.test";
 
 const USAGE_BODY = {
 	workspaceId: "wrk_test",
-	plan: { status: "active", tier: "pro", name: "omp pass Pro", interval: "month", exempt: false },
+	plan: { status: "active", tier: "pro", name: "Scient Agent pass Pro", interval: "month", exempt: false },
 	windows: {
 		rolling5h: { usedFraction: 0.42, resetsAt: 1_900_000_000, state: "ok" },
 		weekly7d: { usedFraction: 0.93, resetsAt: 1_900_500_000, state: "warning" },
@@ -44,7 +44,7 @@ describe("Stencil Cloud usage", () => {
 		]);
 		expect(first?.limits[0].window?.resetsAt).toBe(1_900_000_000_000);
 		expect(first?.metadata).toMatchObject({
-			subscriptionPlan: "omp pass Pro",
+			subscriptionPlan: "Scient Agent pass Pro",
 			accountId: "wrk_test",
 			pollAfterMs: 15_000,
 		});

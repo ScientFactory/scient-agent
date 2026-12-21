@@ -625,7 +625,7 @@ describe("providers.deltaTunnel", () => {
 		return (await stream.result()).content;
 	}
 
-	it("tunnels omp pass turns by default and keeps them on HTTP with the setting off", async () => {
+	it("tunnels Scient Agent pass turns by default and keeps them on HTTP with the setting off", async () => {
 		const cloud = startCloud();
 		try {
 			expect(await turn(Settings.isolated({ "providers.deltaTunnel": false }), cloud.origin, "off")).toEqual([

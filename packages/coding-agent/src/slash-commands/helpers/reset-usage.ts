@@ -199,9 +199,9 @@ export function describeRedeemOutcome(outcome: ResetCreditRedeemOutcome, label: 
 		case "nothing_to_reset":
 			return `${label}${provider}: nothing to reset right now — your covered limits aren't constrained, so no credit was spent.`;
 		case "plan_inactive":
-			return `${label}${provider}: the omp pass plan is not active, so no reset was spent.`;
+			return `${label}${provider}: the Scient Agent pass plan is not active, so no reset was spent.`;
 		case "reset_requires_login":
-			return `${label}${provider}: saved resets need an omp login, not an API key — run /login stencil.`;
+			return `${label}${provider}: saved resets need a Scient Agent login, not an API key — run /login stencil.`;
 		case "no_account":
 			return `Could not find the stored account ${label}${provider}.`;
 		case "account_unavailable":

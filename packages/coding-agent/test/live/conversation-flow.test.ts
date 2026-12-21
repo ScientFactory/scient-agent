@@ -700,7 +700,7 @@ describe("idle stop (live.idleStopMinutes)", () => {
 		expect(call.controller.endedIdleAfterMinutes).toBe(minutes);
 	});
 
-	test("a call on a caller-owned peer never idles out, because omp cannot hear its playback", async () => {
+	test("a call on a caller-owned peer never idles out, because Scient Agent cannot hear its playback", async () => {
 		vi.useFakeTimers();
 		const call = await startCall([], { settings: { "live.idleStopMinutes": 1 } });
 		vi.advanceTimersByTime(60 * MINUTE);

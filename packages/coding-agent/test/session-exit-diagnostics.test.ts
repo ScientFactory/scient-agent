@@ -386,7 +386,7 @@ describe("session exit diagnostics", () => {
 	it("treats a command the user ran as no turn: after an answer it leaves nothing to restore, mid-turn the turn goes on", () => {
 		const userCommand = {
 			role: "bashExecution" as const,
-			command: "omp update",
+			command: "scient-agent update",
 			output: "updated",
 			exitCode: 0,
 			cancelled: false,

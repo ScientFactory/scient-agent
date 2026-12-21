@@ -283,14 +283,17 @@ describe("provider context image budgets", () => {
 		["GPT on Cursor", CURSOR_GPT_MODEL, 64_000_000],
 		// Devin refuses a request over 32 MiB; a gateway gets no byte budget.
 		["Gemini through a Devin gateway", DEVIN_GATEWAY_GEMINI_MODEL, 33_554_432],
-	] as const)("keeps %s under its measured body limit at omp's 500 KiB image resize target", (_l, model, limit) => {
-		// No byte budget applies on these hosts, so the count alone bounds the inline bytes of resized screenshots.
-		const context = ctx(seq(1_000, i => user([image(RESIZED)], i)));
-		const kept = imageData(clampProviderContextImages(context, model));
-		expect(clampProviderContextImageBytes(context, model)).toBe(context);
-		expect(kept.length).toBeGreaterThan(5);
-		expect(kept.reduce((bytes, data) => bytes + data.length, 0)).toBeLessThan(limit);
-	});
+	] as const)(
+		"keeps %s under its measured body limit at Scient Agent's 500 KiB image resize target",
+		(_l, model, limit) => {
+			// No byte budget applies on these hosts, so the count alone bounds the inline bytes of resized screenshots.
+			const context = ctx(seq(1_000, i => user([image(RESIZED)], i)));
+			const kept = imageData(clampProviderContextImages(context, model));
+			expect(clampProviderContextImageBytes(context, model)).toBe(context);
+			expect(kept.length).toBeGreaterThan(5);
+			expect(kept.reduce((bytes, data) => bytes + data.length, 0)).toBeLessThan(limit);
+		},
+	);
 
 	describe("with eviction memory", () => {
 		// 13 images over UMANS's cap of 10 drop the oldest 2-image steps: images 0-3.

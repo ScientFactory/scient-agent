@@ -85,7 +85,7 @@ describe("reconcileOpenFilesFromDisk", () => {
 		expect(f.count("didChange")).toBe(2);
 	});
 
-	test("closes an open document deleted outside OMP", async () => {
+	test("closes an open document deleted outside Scient Agent", async () => {
 		using f = await openFile("consumer.py", undefined);
 		expect(await reconcileOpenFilesFromDisk(f.client)).toBe(0);
 		expect(f.count("textDocument/didClose")).toBe(1);
@@ -105,7 +105,7 @@ describe("reconcileOpenFilesFromDisk", () => {
 });
 
 describe("refreshFile", () => {
-	test("keeps a missing document open while an OMP write to it is pending", async () => {
+	test("keeps a missing document open while a Scient Agent write to it is pending", async () => {
 		// A new file's overlay is synced before the write commits it, so ENOENT means "not written yet".
 		using f = await openFile("new.ts", undefined);
 		beginPendingDiskWrite(f.file);

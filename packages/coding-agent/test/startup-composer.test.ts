@@ -488,7 +488,7 @@ describe("startup prepaint frame", () => {
 		const visible = term.screen().filter(row => row.includes("line-"));
 		expect(visible.length).toBeGreaterThan(0);
 		expect(visible.length).toBeLessThanOrEqual(4);
-		expect(screen()).not.toContain("Starting OMP");
+		expect(screen()).not.toContain("Starting Scient Agent");
 	});
 
 	it("clears a startup draft on Ctrl+C, then exits on the next before the mode takes over", async () => {
@@ -534,7 +534,7 @@ describe("startup prepaint frame", () => {
 		// The prepaint's speculative version; InteractiveMode's is authoritative.
 		const lease = await prepaint({ columns: 80, rows: 32, version: "9.9.8", preferences: { quiet: false } });
 		await term.waitFor(rows => rows.some(row => row.includes("v9.9.8")));
-		expect(screen()).not.toContain("Starting OMP");
+		expect(screen()).not.toContain("Starting Scient Agent");
 		const prepaintComposerRow = term.screen().findLastIndex(row => row.trim() !== "");
 		lease.frame.welcome.version.set("9.9.8-predicted");
 		await term.waitFor(rows => rows.some(row => row.includes("v9.9.8-predicted")));

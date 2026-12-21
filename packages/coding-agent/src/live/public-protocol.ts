@@ -112,7 +112,7 @@ export function stencilLiveErrorMessage(error: unknown): string {
 /** What Stencil Cloud's refusals of the live socket's upgrade mean, by HTTP status. */
 const UPGRADE_REFUSALS: Record<number, string> = {
 	401: "the Stencil sign-in was not accepted; sign in again with /login → Stencil",
-	402: "live calls need an active omp pass, paid up",
+	402: "live calls need an active Scient Agent pass, paid up",
 	403: "Stencil Cloud does not serve this account now (waitlisted, frozen billing, or no Cloud access)",
 	429: "this workspace runs as many live calls as it may at once; end one and retry",
 	503: "Stencil Cloud cannot take live calls right now; retry shortly",
@@ -155,7 +155,7 @@ export function toPublicLiveMessage(message: LiveClientMessage): PublicLiveClien
 		case "session.close":
 			return message;
 		default:
-			throw new Error(`${STENCIL_LIVE_LABEL} has no equivalent of omp's ${message.type} message`);
+			throw new Error(`${STENCIL_LIVE_LABEL} has no equivalent of Scient Agent's ${message.type} message`);
 	}
 }
 

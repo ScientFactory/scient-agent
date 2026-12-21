@@ -252,7 +252,7 @@ export const cfgProvidersMaxInFlightRequests = register({
 		group: "Services",
 		label: "Max In-Flight Requests",
 		description:
-			'Maximum concurrent LLM requests per provider id (for example "openai" or "anthropic"), shared across local OMP processes with this config root. Omitted providers use their auth rule\'s cap, if any, and are otherwise unlimited; an entry may lower that cap but never raise it.',
+			'Maximum concurrent LLM requests per provider id (for example "openai" or "anthropic"), shared across local Scient Agent processes with this config root. Omitted providers use their auth rule\'s cap, if any, and are otherwise unlimited; an entry may lower that cap but never raise it.',
 	},
 });
 effect(cfgProvidersMaxInFlightRequests, limits =>
@@ -1338,7 +1338,7 @@ export const cfgProvidersDeltaTunnel = register({
 		group: "Protocol",
 		label: "Delta Tunnel",
 		description:
-			"Send omp pass and auth-gateway requests over one WebSocket per session, uploading only what changed since the previous request; falls back to HTTP when the server refuses it",
+			"Send Scient Agent pass and auth-gateway requests over one WebSocket per session, uploading only what changed since the previous request; falls back to HTTP when the server refuses it",
 	},
 });
 

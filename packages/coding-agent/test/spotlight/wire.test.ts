@@ -404,7 +404,7 @@ describe("Spotlight request transport", () => {
 		});
 	});
 
-	it("names omp and the live session on each ranking, and no session outside one", async () => {
+	it("names Scient Agent and the live session on each ranking, and no session outside one", async () => {
 		const sent: Headers[] = [];
 		const credential = new StencilCredential();
 		vi.spyOn(credential, "resolve").mockResolvedValue("test-token");
@@ -459,7 +459,11 @@ describe("Spotlight request transport", () => {
 /** Cloud's refusals of an account that omp must not meet again on every ranking. */
 const ACCOUNT_REFUSALS = [
 	{ status: 403, error: "waitlisted", message: "This Stencil account does not have Stencil Cloud access yet." },
-	{ status: 402, error: "plan_required", message: "An active omp pass plan is required to use this endpoint." },
+	{
+		status: 402,
+		error: "plan_required",
+		message: "An active Scient Agent pass plan is required to use this endpoint.",
+	},
 ];
 
 describe("spotlight access denial", () => {

@@ -30,7 +30,7 @@ async function appendTurn(session: SessionManager, text: string): Promise<void> 
 	await session.close();
 }
 
-describe("omp session unpack against a local copy", () => {
+describe("scient-agent session unpack against a local copy", () => {
 	const dirs = useTempAgentDir("omp-session-transfer-copy-");
 
 	/** A one-turn laptop session packed to `out.tar`; returns its file and id. */

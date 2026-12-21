@@ -293,7 +293,7 @@ describe("update-cli install target detection", () => {
 		[
 			"a native executable that does not report an OMP version",
 			(target: string) => fs.copyFile(process.execPath, target),
-			() => "does not report an OMP version when run directly",
+			() => "does not report a Scient Agent version when run directly",
 		],
 	])("refuses to overwrite %s behind a foreign symlink", async (_, setup, error) => {
 		const dir = await makeTempDir();

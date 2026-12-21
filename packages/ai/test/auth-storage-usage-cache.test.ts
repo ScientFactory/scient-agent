@@ -765,7 +765,7 @@ describe("AuthStorage usage cache: header ingestion", () => {
 					if (++calls > 1) return new Response(null, { status: 304, headers: { etag: '"usage"' } });
 					return Response.json(
 						{
-							plan: { status: "active", name: "omp pass Pro" },
+							plan: { status: "active", name: "Scient Agent pass Pro" },
 							windows: {
 								rolling5h: { usedFraction: 0.25 },
 								weekly7d: { usedFraction: 0.1 },
@@ -798,7 +798,7 @@ describe("AuthStorage usage cache: header ingestion", () => {
 		).toBe(true);
 		const [passive] = (await poll()) ?? [];
 		expect(passive?.limits.map(limit => limit.amount.used)).toEqual([50, 10]);
-		expect(passive?.metadata?.subscriptionPlan).toBe("omp pass Pro");
+		expect(passive?.metadata?.subscriptionPlan).toBe("Scient Agent pass Pro");
 		expect(calls).toBe(1);
 
 		clock.mockReturnValue(start + 90_000);
