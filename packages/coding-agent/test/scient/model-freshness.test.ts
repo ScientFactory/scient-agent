@@ -338,7 +338,7 @@ test("legacy authoritative cache timestamps survive upgrade and scalar-only cros
 		"legacy-fingerprint",
 		dbPath,
 	);
-	using connection = retainModelCacheConnection(dbPath);
+	using _connection = retainModelCacheConnection(dbPath);
 	using db = new Database(dbPath);
 	db.run("DELETE FROM scient_model_cache_success");
 	const legacy = readModelCache("legacy-provider", 3600000, Date.now, dbPath);
