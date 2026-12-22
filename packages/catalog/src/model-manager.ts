@@ -458,7 +458,7 @@ export async function resolveProviderModels<TApi extends Api = Api, TModelsDevPa
 		throwIfAborted(signal);
 		if (anyRemoteFetchSucceeded) {
 			// scient(SA-MODEL-FRESHNESS): begin - Record successful non-authoritative catalogs too.
-			recordModelCacheSuccess(cacheProviderId, remoteUpdatedAt!, dbPath);
+			if (remoteResolutionComplete) recordModelCacheSuccess(cacheProviderId, remoteUpdatedAt!, dbPath);
 			// scient(SA-MODEL-FRESHNESS): end
 			await writeModelCacheAsync(
 				cacheProviderId,
@@ -554,7 +554,7 @@ export async function resolveProviderModels<TApi extends Api = Api, TModelsDevPa
 		stale: !resolutionAuthoritative,
 		source,
 		// scient(SA-MODEL-FRESHNESS): begin - Cache retry time is not a successful fetch.
-		...(remoteUpdatedAt !== undefined
+		...(remoteResolutionComplete && remoteUpdatedAt !== undefined
 			? { updatedAt: remoteUpdatedAt }
 			: cacheContributed && cache
 				? { updatedAt: cache.successfulAt }
