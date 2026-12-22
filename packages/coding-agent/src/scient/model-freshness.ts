@@ -8,6 +8,7 @@ export interface ModelFreshness {
 }
 
 interface RefreshState {
+	scope?: number;
 	lastSuccessAt: string | null;
 	pending?: Promise<void>;
 	forced?: boolean;
@@ -26,6 +27,12 @@ function stateFor(registry: ModelRegistry): RefreshState {
 
 export function modelFreshness(registry: ModelRegistry): ModelFreshness {
 	const state = stateFor(registry);
+	const scope = Bun.hash(JSON.stringify(registry.authStorage.credentials.all()));
+	if (state.scope !== scope) {
+		state.scope = scope;
+		state.lastSuccessAt = null;
+		state.error = null;
+	}
 	const configured = new Set(registry.getDiscoverableProviders());
 	const providers = registry
 		.getProviderDiscoveryStates()

@@ -2649,6 +2649,7 @@ export class ModelRegistry {
 	 * credential in; those load only through their model manager.
 	 */
 	// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+	#discoveryAccountScopes = new Map<string, string>();
 	#accountScopedCacheId(providerId: string, namespace: string): string {
 		if (providerId !== "openai-codex") return namespace;
 		const accounts = getOAuthCredentialsForProvider(this.authStorage, providerId)
@@ -4433,6 +4434,7 @@ export class ModelRegistry {
 	 */
 	#withRuntimeDiscovery(options: ModelManagerOptions<Api>, apiKey: string | undefined): ModelManagerOptions<Api> {
 		// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+		this.#discoveryAccountScopes.set(options.providerId, this.#accountScopedCacheId(options.providerId, ""));
 		options = {
 			...options,
 			cacheProviderId: this.#accountScopedCacheId(options.providerId, options.cacheProviderId ?? options.providerId),
@@ -5615,7 +5617,12 @@ export class ModelRegistry {
 
 	// scient(SA-MODEL-FRESHNESS): begin - Expose native discovery freshness to hosts.
 	getProviderDiscoveryStates(): ProviderDiscoveryState[] {
-		return [...this.#providerDiscoveryStates.values()];
+		return [...this.#providerDiscoveryStates.values()].map(state => {
+			const recorded = this.#discoveryAccountScopes.get(state.provider);
+			return recorded !== undefined && recorded !== this.#accountScopedCacheId(state.provider, "")
+				? { ...state, status: "idle", fetchedAt: undefined, models: [] }
+				: state;
+		});
 	}
 
 	// scient(SA-MODEL-FRESHNESS): end

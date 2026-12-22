@@ -211,6 +211,7 @@ test("native Codex failure retains successful time across restart and removing a
 	await reopened.refreshProvider("openai-codex", "offline");
 	expect(reopened.getProviderDiscoveryState("openai-codex")?.fetchedAt).toBe(good);
 	await fx.auth.credentials.set("openai-codex", [credential("account-b")]);
+	expect(modelFreshness(first).lastSuccessAt).toBeNull();
 	expect(first.getAvailable().map(model => model.id)).not.toContain("account-a-only");
 	expect(first.find("openai-codex", "account-a-only")).toBeUndefined();
 	await first.refresh("offline");
