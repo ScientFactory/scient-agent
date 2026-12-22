@@ -1073,6 +1073,9 @@ export interface CredentialsApi {
 
 /** Provider API-key resolution and runtime/configuration overrides. */
 export interface KeysApi {
+	// scient(SA-MODEL-FRESHNESS): begin - Non-resolving identity for discovery lease ownership.
+	discoveryIdentity?(provider: string): string;
+	// scient(SA-MODEL-FRESHNESS): end
 	/**
 	 * Get API key for a provider.
 	 * Priority (first match wins):

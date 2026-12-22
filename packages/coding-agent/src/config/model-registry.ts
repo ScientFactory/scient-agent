@@ -1,4 +1,6 @@
 // scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+import { untilAborted } from "@oh-my-pi/pi-utils";
+import type { ProviderDiscoveryLease } from "../scient/discovery-lease";
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
 	withoutCommandCredentials,
@@ -726,10 +728,10 @@ export class ModelRegistry {
 	readonly #landedStartupCacheStates = new WeakSet<ProviderDiscoveryState>();
 	#startupCacheResetEpoch = 0;
 	#credentialScopedCacheAuthPoll?: Promise<boolean | undefined>;
-	#configuredDiscoveryInFlight: Map<
-		DiscoveryProviderConfig,
-		Map<ModelRefreshStrategy | "forced-online", Promise<ConfiguredModelDiscoveryResult>>
-	> = new Map();
+	// scient(SA-MODEL-FRESHNESS): begin - Coalescing belongs to the active provider lease.
+	#configuredDiscoveryInFlight: Map<DiscoveryProviderConfig, Map<string, Promise<ConfiguredModelDiscoveryResult>>> =
+		new Map();
+	// scient(SA-MODEL-FRESHNESS): end
 	#policyReapply?: Promise<void>;
 	// Window tiers of models whose extended window is larger: per row as the
 	// hardcoded policies produced it (custom overlays replacing that row never
@@ -2698,10 +2700,9 @@ export class ModelRegistry {
 	 * credential in; those load only through their model manager.
 	 */
 	// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
-	#providerDiscoveryEpochs = new Map<string, { generation: number; controller: AbortController }>();
-	#discoveryEpochContext = new AsyncLocalStorage<
-		ReadonlyMap<string, { generation: number; controller: AbortController }>
-	>();
+	#discoveryRequestSequence = 0;
+	#providerDiscoveryEpochs = new Map<string, ProviderDiscoveryLease>();
+	#discoveryEpochContext = new AsyncLocalStorage<ReadonlyMap<string, ProviderDiscoveryLease>>();
 	#isCurrentDiscovery(provider: string): boolean {
 		const expected = this.#discoveryEpochContext.getStore()?.get(provider);
 		return !expected || this.#providerDiscoveryEpochs.get(provider) === expected;
@@ -3394,8 +3395,11 @@ export class ModelRegistry {
 		credentialScoped?: CredentialScopedCacheDiscovery,
 		forceLocalProbe = false,
 	): Promise<void> {
+		// scient(SA-MODEL-FRESHNESS): begin - Provider leases preserve stronger work for the same identity.
+		const sequence = ++this.#discoveryRequestSequence;
+		const owned = new Map<string, ProviderDiscoveryLease>();
+		const joined: Promise<void>[] = [];
 		try {
-			// scient(SA-MODEL-FRESHNESS): begin - Reject superseded provider discovery before publication.
 			const providers =
 				providerFilter ??
 				new Set([
@@ -3403,19 +3407,56 @@ export class ModelRegistry {
 					...this.#runtimeModelManagers.keys(),
 					...this.#discoverableProviders.map(config => config.provider),
 				]);
-			const epochs = new Map<string, { generation: number; controller: AbortController }>();
-			for (const provider of providers) {
+			const strength = strategy === "offline" ? 0 : strategy === "online-if-uncached" ? 1 : forceLocalProbe ? 3 : 2;
+			const identities = [...providers].map(
+				provider =>
+					[
+						provider,
+						Bun.hash(
+							JSON.stringify([
+								this.authStorage.keys.discoveryIdentity?.(provider) ??
+									this.authStorage.credentials.all()[provider],
+								this.#providerOverrides.get(provider),
+								this.#runtimeProviderOverrides.get(provider),
+							]),
+						),
+					] as const,
+			);
+
+			for (const [provider, identity] of identities) {
 				const previous = this.#providerDiscoveryEpochs.get(provider);
-				const next = { generation: (previous?.generation ?? 0) + 1, controller: new AbortController() };
+				if (previous && previous.generation > sequence) continue;
+				if (previous?.active && previous.identity === identity && previous.strength >= strength) {
+					joined.push(previous.done);
+					continue;
+				}
+				const completion = Promise.withResolvers<void>();
+				const next = {
+					generation: sequence,
+					controller: new AbortController(),
+					identity,
+					strength,
+					active: true,
+					done: completion.promise,
+					settle: completion.resolve,
+				};
 				previous?.controller.abort();
 				this.#providerDiscoveryEpochs.set(provider, next);
-				epochs.set(provider, next);
+				owned.set(provider, next);
 			}
-			await this.#discoveryEpochContext.run(epochs, () =>
-				this.#runRuntimeDiscoveries(strategy, providerFilter, credentialScoped, forceLocalProbe),
-			);
+			if (owned.size)
+				await this.#discoveryEpochContext.run(owned, () =>
+					this.#runRuntimeDiscoveries(strategy, new Set(owned.keys()), credentialScoped, forceLocalProbe),
+				);
+			await Promise.all(joined);
 			// scient(SA-MODEL-FRESHNESS): end
 		} finally {
+			// scient(SA-MODEL-FRESHNESS): begin - Only the owning lease completes its waiters.
+			for (const epoch of owned.values()) {
+				epoch.active = false;
+				epoch.settle();
+			}
+			// scient(SA-MODEL-FRESHNESS): end
 			// Mirrors follow every discovery-layer change the pass made, including failure states.
 			this.#scheduleMirrorFlush();
 			// A pass may land a roster that misses accounts the pool already holds.
@@ -3846,7 +3887,9 @@ export class ModelRegistry {
 		forceLocalProbe: boolean,
 	): Promise<ConfiguredModelDiscoveryResult> {
 		const force = forceLocalProbe && strategy === "online" && providerConfig.optional === true;
-		const key = force ? "forced-online" : strategy;
+		// scient(SA-MODEL-FRESHNESS): begin - The provider lease owns configured single-flight work.
+		const key = `${force ? "forced-online" : strategy}:${this.#discoveryEpochContext.getStore()?.get(providerConfig.provider)?.generation ?? 0}`;
+		// scient(SA-MODEL-FRESHNESS): end
 		let providerInFlight = this.#configuredDiscoveryInFlight.get(providerConfig);
 		const inFlight = providerInFlight?.get(key);
 		if (inFlight) return inFlight;
@@ -3954,6 +3997,11 @@ export class ModelRegistry {
 		strategy: ModelRefreshStrategy,
 		forceLocalProbe: boolean,
 	): Promise<ConfiguredModelDiscoveryResult> {
+		// scient(SA-MODEL-FRESHNESS): begin - Configured providers obey the same lease as native managers.
+		const abandoned = (): ConfiguredModelDiscoveryResult => ({ models: [], replaceRuntimeModels: false });
+		if (!this.#isCurrentDiscovery(providerConfig.provider)) return abandoned();
+		const epochSignal = this.#discoveryEpochContext.getStore()?.get(providerConfig.provider)?.controller.signal;
+		// scient(SA-MODEL-FRESHNESS): end
 		const cacheProviderId = this.#configuredDiscoveryCacheProviderId(providerConfig);
 		const cached = readModelCache<Api>(cacheProviderId, DEFAULT_CACHE_TTL_MS, Date.now, this.#cacheDbPath);
 		const cacheOlderThanConfig = cached !== null && this.#isDiscoveryCacheOlderThanModelsConfig(cached.updatedAt);
@@ -3970,6 +4018,9 @@ export class ModelRegistry {
 		const requiresAuth = !this.#keylessProviders.has(providerConfig.provider);
 		if (requiresAuth && willFetch) {
 			const apiKey = await this.#peekApiKeyForProvider(providerConfig.provider);
+			// scient(SA-MODEL-FRESHNESS): begin - Authentication preflight cannot publish after losing its lease.
+			if (!this.#isCurrentDiscovery(providerConfig.provider)) return abandoned();
+			// scient(SA-MODEL-FRESHNESS): end
 			if (!isAuthenticated(apiKey)) {
 				this.#providerDiscoveryStates.set(providerConfig.provider, {
 					provider: providerConfig.provider,
@@ -4071,9 +4122,22 @@ export class ModelRegistry {
 			cacheProviderId,
 			fetchDynamicModels,
 		});
-		const result = await manager.refresh(skipLocalProbe ? "offline" : effectiveStrategy).finally(() => {
+		// scient(SA-MODEL-FRESHNESS): begin - Cancellation fences both SQLite publication and local probe ownership.
+		let result: Awaited<ReturnType<typeof manager.refresh>>;
+		try {
+			result = await (epochSignal
+				? untilAborted(epochSignal, () =>
+						manager.refresh(skipLocalProbe ? "offline" : effectiveStrategy, epochSignal),
+					)
+				: manager.refresh(skipLocalProbe ? "offline" : effectiveStrategy));
+		} catch (error) {
+			if (!this.#isCurrentDiscovery(providerConfig.provider)) return abandoned();
+			throw error;
+		} finally {
 			finishLocalProbe?.(localProbeUnavailable ? DISCOVERY_RETRY_INTERVAL_MS : 0);
-		});
+		}
+		if (!this.#isCurrentDiscovery(providerConfig.provider)) return abandoned();
+		// scient(SA-MODEL-FRESHNESS): end
 		const status =
 			discoveryError || localProbeUnavailable || skipLocalProbe
 				? result.models.length > 0
@@ -4101,7 +4165,7 @@ export class ModelRegistry {
 			source: result.source,
 			error:
 				discoveryError ??
-				result.fetchError ??
+				(optionalLocal && localProbeUnavailable && result.models.length === 0 ? undefined : result.fetchError) ??
 				(localProbeUnavailable && result.models.length
 					? "Previously available local provider is unavailable"
 					: undefined),
@@ -4278,6 +4342,22 @@ export class ModelRegistry {
 	 * `undefined` for a credential-scoped catalog, whose namespace only the
 	 * account's credential determines (the write side hashes it in).
 	 */
+	// scient(SA-MODEL-FRESHNESS): begin - An attempted failed renewal must not disappear from discovery state.
+	#recordDiscoveryAuthFailure(providerId: string): void {
+		if (!this.#isCurrentDiscovery(providerId)) return;
+		const previous = this.#providerDiscoveryStates.get(providerId);
+		this.#providerDiscoveryStates.set(providerId, {
+			provider: providerId,
+			status: "unauthenticated",
+			optional: false,
+			stale: true,
+			models: previous?.models ?? [],
+			fetchedAt: previous?.fetchedAt,
+			source: previous?.source,
+			error: "Provider credential renewal failed",
+		});
+	}
+	// scient(SA-MODEL-FRESHNESS): end
 	async #resolveBuiltInDiscoveryApiKey(
 		providerId: string,
 		strategy: ModelRefreshStrategy,
@@ -4335,15 +4415,16 @@ export class ModelRegistry {
 				return peekedKey;
 			}
 		}
+		// scient(SA-MODEL-FRESHNESS): begin - Report only attempted OAuth renewal failures with sanitized diagnostics.
 		try {
-			return await this.getApiKeyForProvider(providerId);
-		} catch (error) {
-			logger.debug("OAuth refresh failed during model discovery preflight", {
-				provider: providerId,
-				error: error instanceof Error ? error.message : String(error),
-			});
+			const key = await this.getApiKeyForProvider(providerId);
+			if (!isAuthenticated(key)) this.#recordDiscoveryAuthFailure(providerId);
+			return key;
+		} catch {
+			this.#recordDiscoveryAuthFailure(providerId);
 			return peekedKey;
 		}
+		// scient(SA-MODEL-FRESHNESS): end
 	}
 
 	#hasStartupDiscoveryAuth(provider: string): boolean {

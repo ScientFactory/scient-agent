@@ -246,6 +246,26 @@ export class KeyCascade implements KeysApi {
 	 * Compact, structured counterpart to {@link KeyCascade.describe}; `env`
 	 * selects dedicated-only, alias-aware, or no environment fallback.
 	 */
+	// scient(SA-MODEL-FRESHNESS): begin - Snapshot identity without resolving keys or renewing OAuth.
+	discoveryIdentity(provider: string): string {
+		const accounts = this.#deps.pool
+			.credentials(provider)
+			.map(credential =>
+				credential.type === "oauth"
+					? [credential.type, credential.accountId ?? credential.email ?? credential.access]
+					: [credential.type, credential.key],
+			);
+		return Bun.hash(
+			JSON.stringify([
+				this.#deps.overrides.runtimeKey(provider),
+				this.#deps.overrides.configKey(provider),
+				this.#deps.overrides.fallbackKey(provider),
+				getEnvApiKey(provider),
+				accounts,
+			]),
+		).toString(36);
+	}
+	// scient(SA-MODEL-FRESHNESS): end
 	source(provider: string, { env = "dedicated" }: AuthSourceOptions = {}): AuthSource | undefined {
 		if (providerPauseReason(provider) !== undefined) return undefined;
 		if (this.#deps.overrides.runtimeKey(provider) !== undefined) return { kind: "runtime", concrete: true };
