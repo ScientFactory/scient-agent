@@ -10,21 +10,28 @@ export interface ModelFreshness {
 interface RefreshState {
 	scope?: bigint;
 	lastSuccessAt: string | null;
-	pending?: Promise<void>;
-	forced?: boolean;
+	/** The newest request; an older one it replaced may still be settling. */
+	pending?: PendingRefresh;
 	error: string | null;
+}
+interface PendingRefresh {
+	forced: boolean;
+	/** Credentials the request started with, so a changed account never joins it. */
+	credentials: bigint;
+	done: Promise<void>;
 }
 // Registry identity owns auth, profile, endpoints and cache namespaces. Never share across sessions.
 const states = new WeakMap<ModelRegistry, RefreshState>();
+function scopeOf(registry: ModelRegistry): bigint {
+	return Bun.hash.wyhash(`${registry.discoveryCredentialIdentity()}:${registry.getDiscoveryScopeRevision()}`);
+}
 function stateFor(registry: ModelRegistry): RefreshState {
 	let state = states.get(registry);
 	if (!state) {
 		state = {
 			error: null,
 			lastSuccessAt: null,
-			scope: Bun.hash(
-				JSON.stringify([registry.authStorage.credentials.all(), registry.getDiscoveryScopeRevision()]),
-			),
+			scope: scopeOf(registry),
 		};
 		states.set(registry, state);
 	}
@@ -33,9 +40,7 @@ function stateFor(registry: ModelRegistry): RefreshState {
 
 export function modelFreshness(registry: ModelRegistry): ModelFreshness {
 	const state = stateFor(registry);
-	const scope = Bun.hash(
-		JSON.stringify([registry.authStorage.credentials.all(), registry.getDiscoveryScopeRevision()]),
-	);
+	const scope = scopeOf(registry);
 	if (state.scope !== scope) {
 		state.scope = scope;
 		state.lastSuccessAt = null;
@@ -87,30 +92,35 @@ export function modelFreshness(registry: ModelRegistry): ModelFreshness {
 /** Explicit refresh bypasses the warm cache; passive opens use upstream TTL and never mint command keys. */
 export async function refreshModels(registry: ModelRegistry, force = true): Promise<ModelFreshness> {
 	const state = stateFor(registry);
-	if (state.pending) {
-		const wasForced = state.forced;
-		await state.pending;
-		if (!force || wasForced) return modelFreshness(registry);
+	const credentials = registry.discoveryCredentialIdentity();
+	const active = state.pending;
+	if (active?.credentials === credentials) {
+		await active.done;
 		// An explicit refresh must not be satisfied by a passive cache read.
-		return refreshModels(registry, true);
+		if (force && !active.forced) return refreshModels(registry, true);
+		while (state.pending) await state.pending.done;
+		return modelFreshness(registry);
 	}
-	state.forced = force;
-	state.pending = (async () => {
-		await registry.awaitBackgroundRefresh();
-		try {
-			if (force) await registry.refresh("online", { refreshCommandCredentials: true });
-			else await withoutCommandCredentials(() => registry.refreshIfStale());
-			state.error = null;
-		} catch {
-			// Provider details may contain credentials; expose a safe aggregate failure only.
-			state.error = "Model discovery refresh failed";
-		}
-	})();
+	const completion = Promise.withResolvers<void>();
+	const request: PendingRefresh = { forced: force, credentials, done: completion.promise };
+	state.pending = request;
+	let error: string | null = null;
 	try {
-		await state.pending;
-	} finally {
-		state.pending = undefined;
-		state.forced = undefined;
+		await registry.awaitBackgroundRefresh();
+		if (force) await registry.refresh("online", { refreshCommandCredentials: true });
+		else await withoutCommandCredentials(() => registry.refreshIfStale());
+	} catch {
+		// Provider details may contain credentials; expose a safe aggregate failure only.
+		error = "Model discovery refresh failed";
 	}
+	// A replaced request leaves the outcome to its successor.
+	if (state.pending === request) {
+		// Adopt a scope this pass discovered first; adopting it later would clear the error.
+		modelFreshness(registry);
+		state.error = error;
+		state.pending = undefined;
+	}
+	completion.resolve();
+	while (state.pending) await state.pending.done;
 	return modelFreshness(registry);
 }

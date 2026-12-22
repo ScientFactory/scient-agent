@@ -743,3 +743,177 @@ test("attempted native OAuth renewal failure preserves cached models and reports
 		renewal.mockRestore();
 	}
 });
+
+test("an explicit refresh after a credential change supersedes the pending one instead of joining it", async () => {
+	const file = fx.dir.join("rpc-identity.yml");
+	await Bun.write(
+		file,
+		JSON.stringify({
+			providers: { "openai-codex": { baseUrl: "https://identity.invalid", api: "openai-codex-responses" } },
+		}),
+	);
+	const entered = Promise.withResolvers<void>();
+	const release = Promise.withResolvers<void>();
+	const bearers: string[] = [];
+	const registry = new ModelRegistry(fx.auth, file, {
+		settings: Settings.isolated({ disabledProviders: ["ollama", "llama.cpp", "lm-studio"] }),
+		fetch: async (input, init) => {
+			if (!String(input).startsWith("https://identity.invalid")) return new Response("unused", { status: 503 });
+			const bearer = new Headers(init?.headers).get("authorization") ?? "none";
+			bearers.push(bearer);
+			if (bearer === "Bearer account-a") {
+				entered.resolve();
+				await release.promise;
+			}
+			return Response.json({
+				models: [{ slug: bearer === "Bearer account-a" ? "only-a" : "only-b", supported_in_api: true }],
+			});
+		},
+	});
+	fx.auth.keys.setRuntime("openai-codex", "account-a");
+	const first = refreshModels(registry);
+	await entered.promise;
+	fx.auth.keys.setRuntime("openai-codex", "account-b");
+	const second = refreshModels(registry);
+	const repeated = refreshModels(registry);
+	const current = await second;
+	await repeated;
+	expect(current).toMatchObject({ pending: false, error: null });
+	expect(providerIds(registry, "openai-codex")).toContain("only-b");
+	release.resolve();
+	// The replaced caller reports the outcome that is actually in effect.
+	expect(await first).toEqual(current);
+	expect(providerIds(registry, "openai-codex")).not.toContain("only-a");
+	expect(bearers).toEqual(["Bearer account-a", "Bearer account-b"]);
+});
+
+for (const overlap of ["policy-reapply", "second-force", "changed-endpoint"] as const) {
+	test(`configured discovery lands across a static rebuild (${overlap})`, async () => {
+		const file = fx.dir.join("rebuild.yml");
+		const configure = (host: string) =>
+			Bun.write(
+				file,
+				JSON.stringify({
+					providers: {
+						ollama: {
+							baseUrl: `http://${host}.invalid`,
+							api: "openai-completions",
+							auth: "none",
+							discovery: { type: "ollama" },
+						},
+					},
+				}),
+			);
+		await configure("first-host");
+		const entered = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const registry = new ModelRegistry(fx.auth, file, {
+			settings: Settings.isolated({ disabledProviders: ["llama.cpp", "lm-studio"] }),
+			fetch: async input => {
+				const name = String(input).includes("second-host") ? "from-second-host" : "from-first-host";
+				if (String(input).includes("first-host")) {
+					entered.resolve();
+					await release.promise;
+				}
+				return Response.json({
+					models: [{ name, model: name, details: { family: "llama", parameter_size: "1B" } }],
+				});
+			},
+		});
+		const force = registry.refresh("online", { refreshCommandCredentials: true });
+		await entered.promise;
+		if (overlap === "changed-endpoint") await configure("second-host");
+		const overlapping =
+			overlap === "policy-reapply"
+				? registry.reapplyModelPolicies()
+				: registry.refresh("online", { refreshCommandCredentials: true });
+		await Bun.sleep(10);
+		release.resolve();
+		await Promise.all([force, overlapping]);
+		const expected = overlap === "changed-endpoint" ? "from-second-host" : "from-first-host";
+		expect(providerIds(registry, "ollama")).toEqual([expected]);
+		expect(registry.getProviderDiscoveryState("ollama")?.models).toEqual([expected]);
+	});
+}
+
+test("a full refresh discovers a gateway known only by its override and replaces catalog metrics", async () => {
+	const file = fx.dir.join("full-pass.yml");
+	const scored = "gpt-5.7-sol";
+	await Bun.write(
+		file,
+		JSON.stringify({
+			providers: {
+				static: {
+					baseUrl: "https://static.invalid/v1",
+					api: "openai-completions",
+					apiKey: "synthetic",
+					models: [{ id: scored }],
+				},
+				"custom-gateway": { baseUrl: "https://gateway.invalid", apiKey: "synthetic", transport: "pi-native" },
+			},
+		}),
+	);
+	let int = 10;
+	const registry = new ModelRegistry(fx.auth, file, {
+		settings: Settings.isolated({ disabledProviders: ["ollama", "llama.cpp", "lm-studio"] }),
+		fetch: async input => {
+			const url = String(input);
+			if (url.startsWith("https://gateway.invalid"))
+				return Response.json({ models: [testModel({ provider: "custom-gateway", id: "gateway-only" })] });
+			if (url !== "https://catalog.stencil.so/models.json.zstd") return new Response("unused", { status: 503 });
+			const model = { id: scored, name: scored, tool_call: true, int, tps: 50 };
+			return Response.json({ openai: { id: "openai", name: "OpenAI", models: { [scored]: model } } });
+		},
+	});
+	await registry.refresh("online");
+	expect(providerIds(registry, "custom-gateway")).toContain("gateway-only");
+	expect(registry.find("static", scored)?.int).toBe(10);
+	int = 20;
+	await registry.refresh("online");
+	expect(registry.find("static", scored)?.int).toBe(20);
+});
+
+test("a superseded caller waits for the request that replaced it", async () => {
+	const f = setup();
+	const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+	const entered = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+	let calls = 0;
+	f.registry.registerProvider(
+		"gated",
+		{
+			baseUrl: "https://gated.invalid/v1",
+			api: "openai-completions",
+			apiKey: "synthetic",
+			fetchDynamicModels: async () => {
+				const call = calls++;
+				entered[call]?.resolve();
+				await gates[call]?.promise;
+				const id = `call-${call}`;
+				return [
+					{
+						id,
+						name: id,
+						contextWindow: 128000,
+						maxTokens: 8192,
+						input: ["text"] as const,
+						cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+					},
+				];
+			},
+		},
+		"ext://gated",
+	);
+	let settled = false;
+	const passive = f.registry.refreshDiscoverableProviders(["gated"]).then(() => {
+		settled = true;
+	});
+	await entered[0]!.promise;
+	const force = f.registry.refresh("online", { refreshCommandCredentials: true });
+	await entered[1]!.promise;
+	gates[0]!.resolve();
+	await Bun.sleep(10);
+	expect(settled).toBe(false);
+	gates[1]!.resolve();
+	await Promise.all([passive, force]);
+	expect(providerIds(f.registry, "gated")).toEqual(["call-1"]);
+});
