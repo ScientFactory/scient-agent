@@ -463,6 +463,17 @@
 				"clientOmit": []
 			},
 			{
+				"name": "refresh_models",
+				"doc": "Refresh native provider discovery. Explicit force defaults true; false revalidates stale catalogs without command credential refresh.",
+				"params": "RefreshModelsParams",
+				"result": "RefreshModelsResult",
+				"nullable": false,
+				"unwrap": null,
+				"timeoutMs": 120000,
+				"completion": null,
+				"clientOmit": []
+			},
+			{
 				"name": "get_model_picker",
 				"doc": "Model picker rows ordered and ranked as Scient Agent's session model picker shows them; a query starting with `@` lists quick roles.",
 				"params": "GetModelPickerParams",
@@ -2166,6 +2177,39 @@
 				}
 			],
 			"description": "Streaming update for one assistant message, discriminated by `type`."
+		},
+		"ModelFreshness": {
+			"type": "object",
+			"properties": {
+				"lastSuccessAt": {
+					"anyOf": [
+						{
+							"type": "string"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"pending": {
+					"type": "boolean"
+				},
+				"error": {
+					"anyOf": [
+						{
+							"type": "string"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": [
+				"lastSuccessAt",
+				"pending",
+				"error"
+			]
 		},
 		"Effort": {
 			"enum": [
@@ -7601,10 +7645,39 @@
 					"items": {
 						"$ref": "#/$defs/ModelInfo"
 					}
+				},
+				"freshness": {
+					"$ref": "#/$defs/ModelFreshness"
 				}
 			},
 			"required": [
 				"models"
+			]
+		},
+		"RefreshModelsParams": {
+			"type": "object",
+			"properties": {
+				"force": {
+					"type": "boolean"
+				}
+			}
+		},
+		"RefreshModelsResult": {
+			"type": "object",
+			"properties": {
+				"models": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/ModelInfo"
+					}
+				},
+				"freshness": {
+					"$ref": "#/$defs/ModelFreshness"
+				}
+			},
+			"required": [
+				"models",
+				"freshness"
 			]
 		},
 		"GetModelPickerParams": {

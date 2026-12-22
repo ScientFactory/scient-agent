@@ -1745,6 +1745,29 @@ func (v *AssistantMessageEvent) decodeFrom(raw map[string]json.RawMessage) error
 	return nil
 }
 
+type ModelFreshness struct {
+	LastSuccessAt *string `json:"lastSuccessAt"`
+	Pending       bool    `json:"pending"`
+	Error         *string `json:"error"`
+}
+
+func (v *ModelFreshness) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "ModelFreshness", v.decodeFrom)
+}
+
+func (v *ModelFreshness) decodeFrom(raw map[string]json.RawMessage) error {
+	var out ModelFreshness
+	d := fieldDecoder{raw: raw, owner: "ModelFreshness"}
+	d.nullable("lastSuccessAt", &out.LastSuccessAt)
+	d.required("pending", &out.Pending)
+	d.nullable("error", &out.Error)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
 type Effort string
 
 const (
@@ -8421,7 +8444,8 @@ func (v *DictationStopResult) decodeFrom(raw map[string]json.RawMessage) error {
 }
 
 type GetAvailableModelsResult struct {
-	Models []ModelInfo `json:"models"`
+	Models    []ModelInfo     `json:"models"`
+	Freshness *ModelFreshness `json:"freshness,omitempty"`
 }
 
 func (v *GetAvailableModelsResult) UnmarshalJSON(data []byte) error {
@@ -8432,6 +8456,28 @@ func (v *GetAvailableModelsResult) decodeFrom(raw map[string]json.RawMessage) er
 	var out GetAvailableModelsResult
 	d := fieldDecoder{raw: raw, owner: "GetAvailableModelsResult"}
 	d.required("models", &out.Models)
+	d.optional("freshness", &out.Freshness)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
+type RefreshModelsResult struct {
+	Models    []ModelInfo    `json:"models"`
+	Freshness ModelFreshness `json:"freshness"`
+}
+
+func (v *RefreshModelsResult) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "RefreshModelsResult", v.decodeFrom)
+}
+
+func (v *RefreshModelsResult) decodeFrom(raw map[string]json.RawMessage) error {
+	var out RefreshModelsResult
+	d := fieldDecoder{raw: raw, owner: "RefreshModelsResult"}
+	d.required("models", &out.Models)
+	d.required("freshness", &out.Freshness)
 	if d.err != nil {
 		return d.err
 	}
@@ -9187,6 +9233,18 @@ func (c Commands) GetAvailableModels(ctx context.Context) ([]ModelInfo, error) {
 	var out GetAvailableModelsResult
 	err := c.call(ctx, "get_available_models", nil, 0, &out)
 	return out.Models, err
+}
+
+// RefreshModelsCommand holds the parameters of "refresh_models".
+type RefreshModelsCommand struct {
+	Force *bool `json:"force,omitempty"`
+}
+
+// RefreshModels sends "refresh_models": Refresh native provider discovery. Explicit force defaults true; false revalidates stale catalogs without command credential refresh.
+func (c Commands) RefreshModels(ctx context.Context, p RefreshModelsCommand) (RefreshModelsResult, error) {
+	var out RefreshModelsResult
+	err := c.call(ctx, "refresh_models", p, 120*time.Second, &out)
+	return out, err
 }
 
 // GetModelPickerCommand holds the parameters of "get_model_picker".
