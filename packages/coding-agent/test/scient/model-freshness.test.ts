@@ -518,3 +518,98 @@ test("cache success metadata commits atomically with payload and survives cancel
 	).toBe("refreshed");
 	expect(readModelCache("atomic", 3600000, Date.now, file)?.successfulAt).toBe(at + 2);
 });
+
+for (const scenario of ["late-success", "late-failure", "a-b-a", "full-refresh"] as const) {
+	test(`native provider epochs reject ${scenario} from a superseded identity`, async () => {
+		const file = fx.dir.join("epochs.yml");
+		await Bun.write(
+			file,
+			JSON.stringify({
+				providers: { "openai-codex": { baseUrl: "https://epochs.invalid", api: "openai-codex-responses" } },
+			}),
+		);
+		const entered = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		let countA = 0;
+		const registry = new ModelRegistry(fx.auth, file, {
+			settings: Settings.isolated({ disabledProviders: ["ollama", "llama.cpp", "lm-studio"] }),
+			fetch: async (input, init) => {
+				if (!String(input).startsWith("https://epochs.invalid")) return new Response("unused", { status: 503 });
+				const a = new Headers(init?.headers).get("authorization") === "Bearer epoch-a";
+				if (a && ++countA === 1) {
+					entered.resolve();
+					await release.promise;
+					return scenario === "late-failure"
+						? new Response("synthetic old failure", { status: 503 })
+						: Response.json({ models: [{ slug: "obsolete-a", supported_in_api: true }] });
+				}
+				return Response.json({ models: [{ slug: a ? "current-a" : "current-b", supported_in_api: true }] });
+			},
+		});
+		fx.auth.keys.setRuntime("openai-codex", "epoch-a");
+		const old =
+			scenario === "full-refresh" ? registry.refresh("online") : registry.refreshProvider("openai-codex", "online");
+		await entered.promise;
+		fx.auth.keys.setRuntime("openai-codex", "epoch-b");
+		await registry.refreshProvider("openai-codex", "online");
+		let expected = "current-b";
+		if (scenario === "a-b-a") {
+			fx.auth.keys.setRuntime("openai-codex", "epoch-a");
+			await registry.refreshProvider("openai-codex", "online");
+			expected = "current-a";
+		}
+		const state = registry.getProviderDiscoveryState("openai-codex");
+		const freshness = modelFreshness(registry);
+		expect(providerIds(registry, "openai-codex")).toContain(expected);
+		release.resolve();
+		await old;
+		expect(providerIds(registry, "openai-codex")).toContain(expected);
+		expect(providerIds(registry, "openai-codex")).not.toContain("obsolete-a");
+		expect(registry.getProviderDiscoveryState("openai-codex")).toEqual(state);
+		expect(modelFreshness(registry)).toEqual(freshness);
+		// The cancelled pass must not overwrite the same-identity disk row in the A->B->A case either.
+		const reopened = new ModelRegistry(fx.auth, file, {
+			fetch: async () => {
+				throw new Error("offline");
+			},
+		});
+		await reopened.hydrateCredentialScopedModelCaches(new Set(["openai-codex"]));
+		expect(providerIds(reopened, "openai-codex")).toContain(expected);
+		expect(providerIds(reopened, "openai-codex")).not.toContain("obsolete-a");
+	});
+}
+
+test("explicit native command-key failure reports safe authentication state while passive suppression stays silent", async () => {
+	const file = fx.dir.join("failed-helper.yml");
+	const mode = fx.dir.join("helper-mode");
+	await Bun.write(mode, "fail");
+	const helper = `!if [ "$(cat '${mode}')" = ok ]; then printf credential-fixture; else printf private-command-output; exit 1; fi`;
+	await Bun.write(
+		file,
+		JSON.stringify({
+			providers: {
+				"openai-codex": { apiKey: helper, baseUrl: "https://helper-codex.invalid", api: "openai-codex-responses" },
+			},
+		}),
+	);
+	const registry = new ModelRegistry(fx.auth, file, {
+		settings: Settings.isolated({ disabledProviders: ["ollama", "llama.cpp", "lm-studio"] }),
+		fetch: async () => Response.json({ models: [{ slug: "last-good-helper-model", supported_in_api: true }] }),
+	});
+	await registry.refresh("online");
+	expect(modelFreshness(registry).error).toBeNull();
+	const cold = await refreshModels(registry, true);
+	expect(cold.error).not.toBeNull();
+	expect(JSON.stringify(cold)).not.toContain("private-command-output");
+	expect(JSON.stringify(cold)).not.toContain(helper);
+	await Bun.write(mode, "ok");
+	const good = await refreshModels(registry, true);
+	expect(good.error).toBeNull();
+	expect(providerIds(registry, "openai-codex")).toContain("last-good-helper-model");
+	await Bun.write(mode, "fail");
+	const failed = await refreshModels(registry, true);
+	expect(failed.error).not.toBeNull();
+	expect(failed.lastSuccessAt).toBe(good.lastSuccessAt);
+	expect(providerIds(registry, "openai-codex")).toContain("last-good-helper-model");
+	expect(JSON.stringify(failed)).not.toContain("private-command-output");
+});

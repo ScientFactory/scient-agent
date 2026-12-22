@@ -1,4 +1,5 @@
 // scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
 	withoutCommandCredentials,
 	commandCredentialsDisabled,
@@ -2697,6 +2698,15 @@ export class ModelRegistry {
 	 * credential in; those load only through their model manager.
 	 */
 	// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+	#providerDiscoveryEpochs = new Map<string, { generation: number; controller: AbortController }>();
+	#discoveryEpochContext = new AsyncLocalStorage<
+		ReadonlyMap<string, { generation: number; controller: AbortController }>
+	>();
+	#isCurrentDiscovery(provider: string): boolean {
+		const expected = this.#discoveryEpochContext.getStore()?.get(provider);
+		return !expected || this.#providerDiscoveryEpochs.get(provider) === expected;
+	}
+
 	#discoveryScopeRevision = 0;
 	#effectiveDiscoveryScopes = new Map<string, string>();
 	getDiscoveryScopeRevision(): number {
@@ -3385,7 +3395,26 @@ export class ModelRegistry {
 		forceLocalProbe = false,
 	): Promise<void> {
 		try {
-			await this.#runRuntimeDiscoveries(strategy, providerFilter, credentialScoped, forceLocalProbe);
+			// scient(SA-MODEL-FRESHNESS): begin - Reject superseded provider discovery before publication.
+			const providers =
+				providerFilter ??
+				new Set([
+					...STARTUP_MODEL_CACHE_PROVIDER_IDS,
+					...this.#runtimeModelManagers.keys(),
+					...this.#discoverableProviders.map(config => config.provider),
+				]);
+			const epochs = new Map<string, { generation: number; controller: AbortController }>();
+			for (const provider of providers) {
+				const previous = this.#providerDiscoveryEpochs.get(provider);
+				const next = { generation: (previous?.generation ?? 0) + 1, controller: new AbortController() };
+				previous?.controller.abort();
+				this.#providerDiscoveryEpochs.set(provider, next);
+				epochs.set(provider, next);
+			}
+			await this.#discoveryEpochContext.run(epochs, () =>
+				this.#runRuntimeDiscoveries(strategy, providerFilter, credentialScoped, forceLocalProbe),
+			);
+			// scient(SA-MODEL-FRESHNESS): end
 		} finally {
 			// Mirrors follow every discovery-layer change the pass made, including failure states.
 			this.#scheduleMirrorFlush();
@@ -3645,7 +3674,23 @@ export class ModelRegistry {
 		references: PreparedDiscoveryReferences,
 		startup: StartupModelCachePass | undefined,
 	): void {
-		this.#captureCatalogMetrics(builtInDiscovery.models, providerFilter === undefined);
+		// scient(SA-MODEL-FRESHNESS): begin - Reject superseded provider discovery before publication.
+		const current = (provider: string) => this.#isCurrentDiscovery(provider);
+		const epochs = this.#discoveryEpochContext.getStore();
+		if (epochs && [...epochs.keys()].every(provider => !current(provider))) return;
+		configuredDiscoveryResults = configuredDiscoveryResults.filter(result => current(result.provider.provider));
+		builtInDiscovery = {
+			models: builtInDiscovery.models.filter(model => current(model.provider)),
+			authoritativeProviders: new Set([...builtInDiscovery.authoritativeProviders].filter(current)),
+			replaceRuntimeProviders: new Set([...builtInDiscovery.replaceRuntimeProviders].filter(current)),
+		};
+		// scient(SA-MODEL-FRESHNESS): end
+		// scient(SA-MODEL-FRESHNESS): begin - A partial or superseded full pass cannot clear newer provider metrics.
+		this.#captureCatalogMetrics(
+			builtInDiscovery.models,
+			providerFilter === undefined && (!epochs || [...epochs.keys()].every(current)),
+		);
+		// scient(SA-MODEL-FRESHNESS): end
 		const { discovered, replacedConfiguredProviders, touchedProviders } = this.#runtimeDiscoveryLanding(
 			configuredDiscoveryResults,
 			builtInDiscovery,
@@ -4243,6 +4288,26 @@ export class ModelRegistry {
 		if (isAuthenticated(peekedKey)) {
 			return peekedKey;
 		}
+		// scient(SA-MODEL-FRESHNESS): begin - Reject superseded provider discovery before publication.
+		if (
+			!commandCredentialsDisabled() &&
+			!isAuthenticated(peekedKey) &&
+			this.hasCommandBackedApiKey(providerId) &&
+			this.#isCurrentDiscovery(providerId)
+		) {
+			const previous = this.#providerDiscoveryStates.get(providerId);
+			this.#providerDiscoveryStates.set(providerId, {
+				provider: providerId,
+				status: "unauthenticated",
+				optional: false,
+				stale: true,
+				models: previous?.models ?? [],
+				fetchedAt: previous?.fetchedAt,
+				source: previous?.source,
+				error: "Explicit credential refresh failed",
+			});
+		}
+		// scient(SA-MODEL-FRESHNESS): end
 		if (strategy === "offline") {
 			// Offline discovery only reads the cache. An expired access token still
 			// names its account (Cursor scopes rows on the JWT subject), so it keys
@@ -4502,6 +4567,7 @@ export class ModelRegistry {
 	 */
 	#withRuntimeDiscovery(options: ModelManagerOptions<Api>, apiKey: string | undefined): ModelManagerOptions<Api> {
 		// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+		if (!this.#isCurrentDiscovery(options.providerId)) return options;
 		const scope = this.#accountScopedCacheId(
 			options.providerId,
 			options.cacheProviderId ?? options.providerId,
@@ -4573,12 +4639,31 @@ export class ModelRegistry {
 		snapshots: ReadonlyMap<string, CacheEntry<Api>> | undefined,
 		startup: StartupModelCachePass | undefined,
 	): Promise<BuiltInDiscoveryResult> {
+		// scient(SA-MODEL-FRESHNESS): begin - Reject superseded provider discovery before publication.
+		const superseded = (): BuiltInDiscoveryResult => ({
+			models: [],
+			authoritativeProviders: new Set(),
+			replaceRuntimeProviders: new Set(),
+		});
+		if (!this.#isCurrentDiscovery(options.providerId)) return superseded();
+		const epochSignal = this.#discoveryEpochContext.getStore()?.get(options.providerId)?.controller.signal;
+		// scient(SA-MODEL-FRESHNESS): end
 		const runtimeManager = startup ? this.#runtimeModelManagers.get(options.providerId)?.options : undefined;
 		let failure: string | undefined;
 		try {
+			// scient(SA-MODEL-FRESHNESS): begin - Bind cache writes to the provider request cancellation signal.
 			const result = await withModelDiscoveryTimeout(RUNTIME_DYNAMIC_MODEL_FETCH_TIMEOUT_MS, signal =>
-				resolveProviderModels({ ...options, cacheDbPath: this.#cacheDbPath }, strategy, snapshots, signal),
+				resolveProviderModels(
+					{ ...options, cacheDbPath: this.#cacheDbPath },
+					strategy,
+					snapshots,
+					epochSignal ? AbortSignal.any([signal, epochSignal]) : signal,
+				),
 			);
+			// scient(SA-MODEL-FRESHNESS): end
+			// scient(SA-MODEL-FRESHNESS): begin - Reject superseded provider discovery before publication.
+			if (!this.#isCurrentDiscovery(options.providerId)) return superseded();
+			// scient(SA-MODEL-FRESHNESS): end
 			const models = result.models.map(model =>
 				model.provider === options.providerId ? model : { ...model, provider: options.providerId },
 			);
@@ -4640,6 +4725,9 @@ export class ModelRegistry {
 			}
 			return { models, authoritativeProviders, replaceRuntimeProviders };
 		} catch (error) {
+			// scient(SA-MODEL-FRESHNESS): begin - Reject superseded provider discovery before publication.
+			if (!this.#isCurrentDiscovery(options.providerId)) return superseded();
+			// scient(SA-MODEL-FRESHNESS): end
 			failure = error instanceof Error ? error.message : String(error);
 			const previous = this.#providerDiscoveryStates.get(options.providerId);
 			// Same auth-rejection surfacing as the configured-discovery path: a
