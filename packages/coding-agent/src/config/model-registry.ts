@@ -1,6 +1,10 @@
 // scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
 import { untilAborted } from "@oh-my-pi/pi-utils";
-import type { ProviderDiscoveryLease } from "../scient/discovery-lease";
+import {
+	sameDiscoveryIdentity,
+	type ProviderDiscoveryIdentity,
+	type ProviderDiscoveryLease,
+} from "../scient/discovery-lease";
 import { AsyncLocalStorage } from "node:async_hooks";
 import {
 	withoutCommandCredentials,
@@ -2708,6 +2712,58 @@ export class ModelRegistry {
 		return !expected || this.#providerDiscoveryEpochs.get(provider) === expected;
 	}
 
+	/** Every provider an unfiltered pass can discover, including gateways known only by an override. */
+	#allDiscoveryProviders(): Set<string> {
+		return new Set([
+			...STARTUP_MODEL_CACHE_PROVIDER_IDS,
+			...this.#runtimeModelManagers.keys(),
+			...this.#discoverableProviders.map(config => config.provider),
+			...this.#providerOverrides.keys(),
+			...this.#runtimeProviderOverrides.keys(),
+		]);
+	}
+
+	#discoveryCredentialIdentity(provider: string): unknown {
+		return this.authStorage.keys.discoveryIdentity?.(provider) ?? this.authStorage.credentials.all()[provider];
+	}
+
+	#discoveryIdentity(provider: string): ProviderDiscoveryIdentity {
+		return {
+			inputs: Bun.hash.wyhash(
+				JSON.stringify([
+					this.#discoveryCredentialIdentity(provider),
+					this.#providerOverrides.get(provider),
+					this.#runtimeProviderOverrides.get(provider),
+					this.#discoverableProviders.filter(config => config.provider === provider),
+				]),
+			),
+			manager: this.#runtimeModelManagers.get(provider),
+			hook: this.#runtimeDiscoveries.get(provider),
+		};
+	}
+
+	/** Identity of the credentials discovery would use now; resolves no key and runs no helper. */
+	discoveryCredentialIdentity(): bigint {
+		return Bun.hash.wyhash(
+			JSON.stringify(
+				[...this.#allDiscoveryProviders()].map(provider => [provider, this.#discoveryCredentialIdentity(provider)]),
+			),
+		);
+	}
+
+	/** Waits until no pass owns these providers, so a joined or superseded caller sees the landed result. */
+	async #awaitDiscoveryLeases(providers: Iterable<string>): Promise<void> {
+		for (const provider of providers) {
+			for (
+				let lease = this.#providerDiscoveryEpochs.get(provider);
+				lease?.active;
+				lease = this.#providerDiscoveryEpochs.get(provider)
+			) {
+				await lease.done;
+			}
+		}
+	}
+
 	#discoveryScopeRevision = 0;
 	#effectiveDiscoveryScopes = new Map<string, string>();
 	getDiscoveryScopeRevision(): number {
@@ -3398,36 +3454,17 @@ export class ModelRegistry {
 		// scient(SA-MODEL-FRESHNESS): begin - Provider leases preserve stronger work for the same identity.
 		const sequence = ++this.#discoveryRequestSequence;
 		const owned = new Map<string, ProviderDiscoveryLease>();
-		const joined: Promise<void>[] = [];
 		try {
-			const providers =
-				providerFilter ??
-				new Set([
-					...STARTUP_MODEL_CACHE_PROVIDER_IDS,
-					...this.#runtimeModelManagers.keys(),
-					...this.#discoverableProviders.map(config => config.provider),
-				]);
+			const providers = providerFilter ?? this.#allDiscoveryProviders();
 			const strength = strategy === "offline" ? 0 : strategy === "online-if-uncached" ? 1 : forceLocalProbe ? 3 : 2;
-			const identities = [...providers].map(
-				provider =>
-					[
-						provider,
-						Bun.hash(
-							JSON.stringify([
-								this.authStorage.keys.discoveryIdentity?.(provider) ??
-									this.authStorage.credentials.all()[provider],
-								this.#providerOverrides.get(provider),
-								this.#runtimeProviderOverrides.get(provider),
-							]),
-						),
-					] as const,
-			);
-
-			for (const [provider, identity] of identities) {
+			for (const provider of providers) {
+				const identity = this.#discoveryIdentity(provider);
 				const previous = this.#providerDiscoveryEpochs.get(provider);
-				if (previous && previous.generation > sequence) continue;
-				if (previous?.active && previous.identity === identity && previous.strength >= strength) {
-					joined.push(previous.done);
+				if (
+					previous?.active &&
+					previous.strength >= strength &&
+					sameDiscoveryIdentity(previous.identity, identity)
+				) {
 					continue;
 				}
 				const completion = Promise.withResolvers<void>();
@@ -3444,19 +3481,25 @@ export class ModelRegistry {
 				this.#providerDiscoveryEpochs.set(provider, next);
 				owned.set(provider, next);
 			}
-			if (owned.size)
-				await this.#discoveryEpochContext.run(owned, () =>
-					this.#runRuntimeDiscoveries(strategy, new Set(owned.keys()), credentialScoped, forceLocalProbe),
-				);
-			await Promise.all(joined);
+			try {
+				if (owned.size) {
+					// Owning every provider keeps the unfiltered pass, which replaces the catalog metrics.
+					const filter =
+						providerFilter === undefined && owned.size === providers.size ? undefined : new Set(owned.keys());
+					await this.#discoveryEpochContext.run(owned, () =>
+						this.#runRuntimeDiscoveries(strategy, filter, credentialScoped, forceLocalProbe),
+					);
+				}
+			} finally {
+				// Settle before waiting: a successor may itself be waiting on another of these leases.
+				for (const lease of owned.values()) {
+					lease.active = false;
+					lease.settle();
+				}
+			}
+			await this.#awaitDiscoveryLeases(providers);
 			// scient(SA-MODEL-FRESHNESS): end
 		} finally {
-			// scient(SA-MODEL-FRESHNESS): begin - Only the owning lease completes its waiters.
-			for (const epoch of owned.values()) {
-				epoch.active = false;
-				epoch.settle();
-			}
-			// scient(SA-MODEL-FRESHNESS): end
 			// Mirrors follow every discovery-layer change the pass made, including failure states.
 			this.#scheduleMirrorFlush();
 			// A pass may land a roster that misses accounts the pool already holds.
@@ -3627,10 +3670,11 @@ export class ModelRegistry {
 		configuredDiscoveryResults: readonly ConfiguredDiscoveryPassResult[],
 		builtInDiscovery: BuiltInDiscoveryResult,
 	): RuntimeDiscoveryLanding {
-		const currentDiscoverableProviders = new Set(this.#discoverableProviders);
+		// scient(SA-MODEL-FRESHNESS): begin - A static reload rebuilds equal configurations while a shared pass runs.
 		const currentConfiguredDiscoveryResults = configuredDiscoveryResults.filter(result =>
-			currentDiscoverableProviders.has(result.provider),
+			this.#discoverableProviders.some(config => Bun.deepEquals(config, result.provider)),
 		);
+		// scient(SA-MODEL-FRESHNESS): end
 		const configuredDiscovered = currentConfiguredDiscoveryResults.flatMap(result => result.models);
 		const replacedConfiguredProviders = currentConfiguredDiscoveryResults.flatMap(result =>
 			result.replaceRuntimeModels ? [result.provider.provider] : [],
@@ -4733,12 +4777,15 @@ export class ModelRegistry {
 		let failure: string | undefined;
 		try {
 			// scient(SA-MODEL-FRESHNESS): begin - Bind cache writes to the provider request cancellation signal.
-			const result = await withModelDiscoveryTimeout(RUNTIME_DYNAMIC_MODEL_FETCH_TIMEOUT_MS, signal =>
-				resolveProviderModels(
-					{ ...options, cacheDbPath: this.#cacheDbPath },
-					strategy,
-					snapshots,
-					epochSignal ? AbortSignal.any([signal, epochSignal]) : signal,
+			// A fetcher that ignores the signal must not hold up the request that replaced this one.
+			const result = await untilAborted(epochSignal, () =>
+				withModelDiscoveryTimeout(RUNTIME_DYNAMIC_MODEL_FETCH_TIMEOUT_MS, signal =>
+					resolveProviderModels(
+						{ ...options, cacheDbPath: this.#cacheDbPath },
+						strategy,
+						snapshots,
+						epochSignal ? AbortSignal.any([signal, epochSignal]) : signal,
+					),
 				),
 			);
 			// scient(SA-MODEL-FRESHNESS): end
