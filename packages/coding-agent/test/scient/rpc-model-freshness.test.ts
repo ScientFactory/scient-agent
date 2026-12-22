@@ -14,11 +14,15 @@ test("real RPC refresh discovers a new warm-cache model and preserves it after p
 	let ids = ["first"];
 	let fail = false;
 	let requests = 0;
+	let gate: Promise<void> | undefined;
+	let entered: (() => void) | undefined;
 	const server = Bun.serve({
 		hostname: "127.0.0.1",
 		port: 0,
-		fetch() {
+		async fetch() {
 			requests++;
+			entered?.();
+			if (gate) await gate;
 			return fail
 				? new Response("synthetic failure", { status: 503 })
 				: Response.json({ data: ids.map(id => ({ id })) });
@@ -100,7 +104,21 @@ test("real RPC refresh discovers a new warm-cache model and preserves it after p
 		const warm = await rpc("get_available_models");
 		expect(warm.models.some(m => m.id === "new-model")).toBe(false);
 		expect(requests).toBe(count);
-		const fresh = await rpc("refresh_models", true);
+		const release = Promise.withResolvers<void>();
+		const started = Promise.withResolvers<void>();
+		gate = release.promise;
+		entered = started.resolve;
+		const before = requests;
+		const a = rpc("refresh_models", true);
+		const b = rpc("refresh_models", true);
+		await started.promise;
+		const pending = await rpc("get_available_models");
+		expect(pending.freshness.pending).toBe(true);
+		release.resolve();
+		const [fresh] = await Promise.all([a, b]);
+		expect(requests).toBe(before + 1);
+		gate = undefined;
+		entered = undefined;
 		expect(fresh.models.some(m => m.id === "new-model")).toBe(true);
 		expect(fresh.freshness.lastSuccessAt).not.toBeNull();
 		fail = true;

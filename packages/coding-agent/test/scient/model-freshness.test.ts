@@ -1,4 +1,6 @@
 import { expect, test, vi } from "bun:test";
+import { withoutCommandCredentials } from "../../src/scient/discovery-credentials";
+import { resolveConfigValue, invalidateCommandConfig } from "../../src/config/resolve-config-value";
 import { Settings } from "../../src/config/settings";
 import { ModelRegistry } from "../../src/config/model-registry";
 import { modelFreshness, refreshModels } from "../../src/scient/model-freshness";
@@ -129,4 +131,121 @@ test("reopening a profile reads the prior remote timestamp, including after fail
 	const failed = await refreshModels(reopened.registry, true);
 	expect(failed.error).not.toBeNull();
 	expect(failed.lastSuccessAt).toBe(success.lastSuccessAt);
+});
+
+test("passive discovery never executes cold command keys or headers while explicit resolution stays available", async () => {
+	const marker = fx.dir.join("command-ran");
+	const command = `!printf ran > '${marker}'; printf synthetic-key`;
+	invalidateCommandConfig(command);
+	expect(await withoutCommandCredentials(() => resolveConfigValue(command))).toBeUndefined();
+	expect(await Bun.file(marker).exists()).toBe(false);
+	await Promise.all([withoutCommandCredentials(() => resolveConfigValue(command)), resolveConfigValue(command)]);
+	expect(await Bun.file(marker).text()).toBe("ran");
+});
+
+test("absent default optional local providers do not fail a successful native catalog", async () => {
+	const registry = new ModelRegistry(fx.auth, fx.dir.join("defaults.yml"), {
+		fetch: async () => {
+			throw new Error("offline");
+		},
+	});
+	registry.registerProvider(
+		"freshness-test",
+		{
+			baseUrl: "https://example.invalid",
+			api: "openai-completions",
+			apiKey: "synthetic",
+			fetchDynamicModels: async () => [
+				{
+					id: "default-local-check",
+					name: "default-local-check",
+					contextWindow: 128000,
+					maxTokens: 8192,
+					input: ["text"],
+					cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+				},
+			],
+		},
+		"ext://freshness",
+	);
+	const result = await refreshModels(registry, true);
+	expect(result.error).toBeNull();
+	expect(result.lastSuccessAt).not.toBeNull();
+});
+
+test("native Codex failure retains successful time across restart and removing an account drops its roster", async () => {
+	const credential = (id: string) => ({
+		type: "oauth" as const,
+		accountId: id,
+		access: `token-${id}`,
+		refresh: `refresh-${id}`,
+		expires: Date.now() + 3600000,
+	});
+	await fx.auth.credentials.set("openai-codex", [credential("account-a"), credential("account-b")]);
+	let failing = false;
+	const open = () =>
+		new ModelRegistry(fx.auth, fx.dir.join("codex-models.yml"), {
+			settings: Settings.isolated({ disabledProviders: ["ollama", "llama.cpp", "lm-studio"] }),
+			fetch: async (input, init) => {
+				if (!String(input).includes("/models")) return new Response("not used", { status: 404 });
+				if (failing) return new Response("temporary", { status: 503 });
+				const account = new Headers(init?.headers).get("chatgpt-account-id");
+				return Response.json({
+					models: [
+						{ slug: account === "account-a" ? "account-a-only" : "account-b-only", supported_in_api: true },
+					],
+				});
+			},
+		});
+	const first = open();
+	await first.refreshProvider("openai-codex", "online");
+	expect(providerIds(first, "openai-codex")).toContain("account-a-only");
+	expect(providerIds(first, "openai-codex")).toContain("account-b-only");
+	const good = first.getProviderDiscoveryState("openai-codex")?.fetchedAt;
+	expect(good).toBeDefined();
+	failing = true;
+	await first.refreshProvider("openai-codex", "online");
+	expect(modelFreshness(first).error).not.toBeNull();
+	expect(providerIds(first, "openai-codex")).toContain("account-a-only");
+	const reopened = open();
+	await reopened.refreshProvider("openai-codex", "offline");
+	expect(reopened.getProviderDiscoveryState("openai-codex")?.fetchedAt).toBe(good);
+	await fx.auth.credentials.set("openai-codex", [credential("account-b")]);
+	await first.refresh("offline");
+	expect(providerIds(first, "openai-codex")).not.toContain("account-a-only");
+	const onlyB = open();
+	await onlyB.refreshProvider("openai-codex", "offline");
+	expect(providerIds(onlyB, "openai-codex")).not.toContain("account-a-only");
+	failing = false;
+	await onlyB.refreshProvider("openai-codex", "online");
+	expect(providerIds(onlyB, "openai-codex")).toContain("account-b-only");
+	expect(providerIds(onlyB, "openai-codex")).not.toContain("account-a-only");
+});
+
+test("startup background discovery and endpoint probing cannot run cold helper commands", async () => {
+	const marker = fx.dir.join("background-command-ran");
+	const command = `!printf ran > '${marker}'; printf synthetic-key`;
+	await Bun.write(
+		fx.dir.join("passive.yml"),
+		JSON.stringify({
+			providers: {
+				passive: {
+					api: "openai-completions",
+					baseUrl: "https://passive.invalid/v1",
+					apiKey: command,
+					headers: { "X-Secret": command },
+					discovery: { type: "openai-models-list" },
+				},
+			},
+		}),
+	);
+	const registry = new ModelRegistry(fx.auth, fx.dir.join("passive.yml"), {
+		fetch: async () => Response.json({ data: [{ id: "passive-model" }] }),
+		settings: Settings.isolated({ disabledProviders: ["ollama", "llama.cpp", "lm-studio"] }),
+	});
+	registry.refreshInBackground("online");
+	await registry.awaitBackgroundRefresh();
+	expect(await Bun.file(marker).exists()).toBe(false);
+	await refreshModels(registry, true);
+	expect(await Bun.file(marker).text()).toBe("ran");
 });

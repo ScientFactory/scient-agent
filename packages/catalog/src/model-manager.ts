@@ -1,3 +1,6 @@
+// scient(SA-MODEL-FRESHNESS): begin - Keep the remote success timestamp independent of cache backoff.
+import { recordModelCacheSuccess } from "./model-cache";
+// scient(SA-MODEL-FRESHNESS): end
 import { type } from "@oh-my-pi/omptype";
 import { logger, VERSION } from "@oh-my-pi/pi-utils";
 import { buildModel } from "./build";
@@ -354,7 +357,9 @@ export async function resolveProviderModels<TApi extends Api = Api, TModelsDevPa
 			models: collapseBuiltVariants(restoredCache.models),
 			stale: false,
 			source,
-			...(source === "cache" ? { updatedAt: cache.updatedAt } : {}),
+			// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+			...(source === "cache" ? { updatedAt: cache.successfulAt } : {}),
+			// scient(SA-MODEL-FRESHNESS): end
 		};
 	}
 
@@ -452,6 +457,9 @@ export async function resolveProviderModels<TApi extends Api = Api, TModelsDevPa
 	if (shouldFetchFromNetwork) {
 		throwIfAborted(signal);
 		if (anyRemoteFetchSucceeded) {
+			// scient(SA-MODEL-FRESHNESS): begin - Record successful non-authoritative catalogs too.
+			recordModelCacheSuccess(cacheProviderId, remoteUpdatedAt!, dbPath);
+			// scient(SA-MODEL-FRESHNESS): end
 			await writeModelCacheAsync(
 				cacheProviderId,
 				remoteUpdatedAt!,
@@ -545,11 +553,13 @@ export async function resolveProviderModels<TApi extends Api = Api, TModelsDevPa
 		models,
 		stale: !resolutionAuthoritative,
 		source,
+		// scient(SA-MODEL-FRESHNESS): begin - Cache retry time is not a successful fetch.
 		...(remoteUpdatedAt !== undefined
 			? { updatedAt: remoteUpdatedAt }
 			: cacheContributed && cache
-				? { updatedAt: cache.updatedAt }
+				? { updatedAt: cache.successfulAt }
 				: {}),
+		// scient(SA-MODEL-FRESHNESS): end
 		...(dynamicFetch?.error !== undefined ? { fetchError: dynamicFetch.error } : {}),
 	};
 }
@@ -583,7 +593,11 @@ async function fetchDynamicModels<TApi extends Api>(
 ): Promise<{ models: DiscoveredModelSet<TApi> | null; error?: string }> {
 	try {
 		const models = await fetcher(signal);
-		return { models: models === null ? null : await buildDiscoveredModelSpecs<TApi>(models) };
+		// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+		return models === null
+			? { models: null, error: "Provider model discovery did not return a catalog" }
+			: { models: await buildDiscoveredModelSpecs<TApi>(models) };
+		// scient(SA-MODEL-FRESHNESS): end
 	} catch (error) {
 		return { models: null, error: error instanceof Error ? error.message : String(error) };
 	}

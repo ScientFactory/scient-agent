@@ -489,6 +489,10 @@ export function dispatchRpcControlFrame(parsed: unknown, deps: RpcInputFrameDeps
  * A Set, not a Record: `type` is untrusted input and must not hit prototype keys.
  */
 const BACKGROUND_COMMANDS: ReadonlySet<string> = new Set<RpcCommand["type"]>([
+	// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+	"refresh_models",
+	"get_available_models",
+	// scient(SA-MODEL-FRESHNESS): end
 	"bash",
 	"predict_word",
 	// scient(SA-NEXT-MESSAGE): begin - A host shows the agent's prediction of the user's next message.
