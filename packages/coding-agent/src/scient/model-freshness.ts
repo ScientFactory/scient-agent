@@ -52,7 +52,8 @@ export function modelFreshness(registry: ModelRegistry): ModelFreshness {
 					provider.models.length === 0 &&
 					(provider.status === "unavailable" || provider.status === "unauthenticated")
 				) &&
-				(registry.hasConcreteAuth(provider.provider) ||
+				((provider.status === "unauthenticated" && provider.error !== undefined) ||
+					registry.hasConcreteAuth(provider.provider) ||
 					(configured.has(provider.provider) && !provider.optional) ||
 					(provider.optional && provider.models.length > 0)),
 		);

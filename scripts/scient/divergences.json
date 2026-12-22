@@ -838,7 +838,8 @@
 				"packages/coding-agent/src/scient/model-freshness.ts",
 				"packages/coding-agent/test/scient/model-freshness.test.ts",
 				"packages/coding-agent/test/scient/rpc-model-freshness.test.ts",
-				"packages/coding-agent/src/scient/discovery-credentials.ts"
+				"packages/coding-agent/src/scient/discovery-credentials.ts",
+				"packages/coding-agent/src/scient/discovery-lease.ts"
 			],
 			"upstream": [
 				"packages/coding-agent/src/config/model-registry.ts",
@@ -848,6 +849,8 @@
 				"packages/coding-agent/src/modes/rpc/wire/commands.ts",
 				"packages/catalog/src/model-cache.ts",
 				"packages/catalog/src/model-manager.ts",
+				"packages/ai/src/auth/types.ts",
+				"packages/ai/src/auth/cascade.ts",
 				"packages/coding-agent/test/agent-session-retry-fallback.test.ts",
 				"packages/coding-agent/src/sdk.ts",
 				"packages/catalog/src/provider-models/cache-provider-id.ts",

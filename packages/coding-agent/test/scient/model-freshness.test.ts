@@ -613,3 +613,125 @@ test("explicit native command-key failure reports safe authentication state whil
 	expect(providerIds(registry, "openai-codex")).toContain("last-good-helper-model");
 	expect(JSON.stringify(failed)).not.toContain("private-command-output");
 });
+
+for (const mode of ["offline", "warm", "full-offline"] as const) {
+	test(`weaker same-identity ${mode} discovery joins an active forced native refresh`, async () => {
+		const file = fx.dir.join("strength.yml");
+		await Bun.write(
+			file,
+			JSON.stringify({
+				providers: { "openai-codex": { baseUrl: "https://strength.invalid", api: "openai-codex-responses" } },
+			}),
+		);
+		const entered = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		let warm = false;
+		let calls = 0;
+		const registry = new ModelRegistry(fx.auth, file, {
+			settings: Settings.isolated({ disabledProviders: ["ollama", "llama.cpp", "lm-studio"] }),
+			fetch: async () => {
+				calls++;
+				if (warm) {
+					entered.resolve();
+					await release.promise;
+				}
+				return Response.json({ models: [{ slug: warm ? "forced-new" : "warm-old", supported_in_api: true }] });
+			},
+		});
+		fx.auth.keys.setRuntime("openai-codex", "same-identity");
+		await registry.refreshProvider("openai-codex", "online");
+		warm = true;
+		const force = registry.refreshProvider("openai-codex", "online", { refreshCommandCredentials: true });
+		await entered.promise;
+		let joined = false;
+		const passive = (
+			mode === "offline"
+				? registry.refreshProvider("openai-codex", "offline")
+				: mode === "warm"
+					? registry.refreshDiscoverableProviders(["openai-codex"])
+					: registry.refresh("offline")
+		).then(() => {
+			joined = true;
+		});
+		await new Promise(resolve => setTimeout(resolve, 10));
+		const prematurelyCompleted = joined;
+		release.resolve();
+		await Promise.all([force, passive]);
+		expect(prematurelyCompleted).toBe(false);
+		expect(providerIds(registry, "openai-codex")).toContain("forced-new");
+		expect(registry.getProviderDiscoveryState("openai-codex")?.error).toBeUndefined();
+		expect(calls).toBe(2);
+	});
+}
+
+test("configured Ollama lease cancels a superseded slow probe before state and disk publication", async () => {
+	const file = fx.dir.join("configured-epochs.yml");
+	await Bun.write(
+		file,
+		JSON.stringify({
+			providers: { ollama: { baseUrl: "http://configured-ollama.invalid", discovery: { type: "ollama" } } },
+		}),
+	);
+	const entered = Promise.withResolvers<void>();
+	const release = Promise.withResolvers<void>();
+	let calls = 0;
+	const registry = new ModelRegistry(fx.auth, file, {
+		settings: Settings.isolated({ disabledProviders: ["llama.cpp", "lm-studio"] }),
+		fetch: async () => {
+			const call = ++calls;
+			if (call === 1) {
+				entered.resolve();
+				await release.promise;
+			}
+			const name = call === 1 ? "slow-old-local" : "fast-new-local";
+			return Response.json({ models: [{ name, model: name, details: { family: "llama", parameter_size: "1B" } }] });
+		},
+	});
+	const old = registry.refreshProvider("ollama", "online");
+	await entered.promise;
+	const guard = setTimeout(() => release.resolve(), 100);
+	await registry.refreshProvider("ollama", "online", { refreshCommandCredentials: true });
+	clearTimeout(guard);
+	const state = registry.getProviderDiscoveryState("ollama");
+	expect(providerIds(registry, "ollama")).toContain("fast-new-local");
+	release.resolve();
+	await old;
+	expect(registry.getProviderDiscoveryState("ollama")).toEqual(state);
+	expect(providerIds(registry, "ollama")).not.toContain("slow-old-local");
+	const reopened = new ModelRegistry(fx.auth, file);
+	expect(providerIds(reopened, "ollama")).toContain("fast-new-local");
+	expect(providerIds(reopened, "ollama")).not.toContain("slow-old-local");
+});
+
+test("attempted native OAuth renewal failure preserves cached models and reports a sanitized error", async () => {
+	const account = {
+		type: "oauth" as const,
+		accountId: "renewal-account",
+		access: "synthetic-oauth-access",
+		refresh: "synthetic-oauth-refresh",
+		expires: Date.now() + 3600000,
+	};
+	await fx.auth.credentials.set("openai-codex", account);
+	const registry = new ModelRegistry(fx.auth, fx.dir.join("oauth-renewal.yml"), {
+		settings: Settings.isolated({ disabledProviders: ["ollama", "llama.cpp", "lm-studio"] }),
+		fetch: async () => Response.json({ models: [{ slug: "cached-oauth-model", supported_in_api: true }] }),
+	});
+	await registry.refreshProvider("openai-codex", "online");
+	const good = registry.getProviderDiscoveryState("openai-codex")?.fetchedAt;
+	expect(providerIds(registry, "openai-codex")).toContain("cached-oauth-model");
+	await fx.auth.credentials.set("openai-codex", { ...account, expires: Date.now() - 60000 });
+	const failedFetch = Object.assign(async () => new Response("private renewal error", { status: 503 }), {
+		preconnect: globalThis.fetch.preconnect,
+	});
+	const renewal = vi.spyOn(globalThis, "fetch").mockImplementation(failedFetch);
+	try {
+		await registry.refreshProvider("openai-codex", "online");
+		expect(renewal).toHaveBeenCalled();
+		expect(modelFreshness(registry).error).not.toBeNull();
+		expect(providerIds(registry, "openai-codex")).toContain("cached-oauth-model");
+		expect(registry.getProviderDiscoveryState("openai-codex")?.fetchedAt).toBe(good);
+		expect(JSON.stringify(modelFreshness(registry))).not.toContain("private renewal error");
+	} finally {
+		renewal.mockRestore();
+	}
+});
