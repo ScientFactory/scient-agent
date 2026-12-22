@@ -836,7 +836,8 @@
 			"contract": "Hosts can explicitly force native provider discovery or request TTL revalidation without command credential execution; registry-scoped concurrent requests coalesce and expose truthful freshness and retained last-good catalogs.",
 			"owned": [
 				"packages/coding-agent/src/scient/model-freshness.ts",
-				"packages/coding-agent/test/scient/model-freshness.test.ts"
+				"packages/coding-agent/test/scient/model-freshness.test.ts",
+				"packages/coding-agent/test/scient/rpc-model-freshness.test.ts"
 			],
 			"upstream": [
 				"packages/coding-agent/src/config/model-registry.ts",
