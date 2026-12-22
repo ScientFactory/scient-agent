@@ -1,5 +1,9 @@
 // scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
-import { withoutCommandCredentials } from "../scient/discovery-credentials";
+import {
+	withoutCommandCredentials,
+	commandCredentialsDisabled,
+	withDiscoveryCredentials,
+} from "../scient/discovery-credentials";
 // scient(SA-MODEL-FRESHNESS): end
 import { deserialize, serialize } from "bun:jsc";
 import * as path from "node:path";
@@ -1248,6 +1252,11 @@ export class ModelRegistry {
 		strategy: ModelRefreshStrategy = "online-if-uncached",
 		options?: ModelRegistryRefreshOptions,
 	): Promise<void> {
+		// scient(SA-MODEL-FRESHNESS): begin - Centralize discovery credential and cache identity policy.
+		const allow = options?.refreshCommandCredentials === true;
+		if (commandCredentialsDisabled() !== !allow)
+			return withDiscoveryCredentials(allow, () => this.refresh(strategy, options));
+		// scient(SA-MODEL-FRESHNESS): end
 		if (this.#owner) return this.#owner.refresh(strategy, options);
 		// Credential minting is opt-in. `strategy: "online"` only means "hit the
 		// network for catalogs" — the unscoped model hub opens with that strategy
@@ -1638,6 +1647,11 @@ export class ModelRegistry {
 		strategy: ModelRefreshStrategy = "online",
 		options?: ModelRegistryRefreshOptions,
 	): Promise<void> {
+		// scient(SA-MODEL-FRESHNESS): begin - Centralize discovery credential and cache identity policy.
+		const allow = options?.refreshCommandCredentials === true;
+		if (commandCredentialsDisabled() !== !allow)
+			return withDiscoveryCredentials(allow, () => this.refreshProvider(providerId, strategy, options));
+		// scient(SA-MODEL-FRESHNESS): end
 		if (this.#owner) return this.#owner.refreshProvider(providerId, strategy, options);
 		// Hover / auto-refresh uses `"online"` for a live catalog. Only F5 (and
 		// other explicit callers) pass refreshCommandCredentials to re-mint
@@ -1664,7 +1678,11 @@ export class ModelRegistry {
 			[...this.#runtimeModelManagers.keys()].filter(runtimeId => runtimeId !== providerId),
 		);
 		if (otherRuntimeProviderIds.size > 0) {
-			await this.#refreshRuntimeDiscoveries("online-if-uncached", otherRuntimeProviderIds);
+			// scient(SA-MODEL-FRESHNESS): begin - Restoring unrelated providers is passive even inside an explicit scoped refresh.
+			await withoutCommandCredentials(() =>
+				this.#refreshRuntimeDiscoveries("online-if-uncached", otherRuntimeProviderIds),
+			);
+			// scient(SA-MODEL-FRESHNESS): end
 		}
 	}
 
@@ -1678,6 +1696,10 @@ export class ModelRegistry {
 		providerIds: Iterable<string>,
 		strategy: ModelRefreshStrategy = "online-if-uncached",
 	): Promise<void> {
+		// scient(SA-MODEL-FRESHNESS): begin - Centralize discovery credential and cache identity policy.
+		if (!commandCredentialsDisabled())
+			return withoutCommandCredentials(() => this.refreshDiscoverableProviders(providerIds, strategy));
+		// scient(SA-MODEL-FRESHNESS): end
 		if (this.#owner) return this.#owner.refreshDiscoverableProviders([...providerIds], strategy);
 		const filter = new Set(providerIds);
 		if (filter.size === 0) return;
@@ -1850,6 +1872,9 @@ export class ModelRegistry {
 	 * cache TTL (2 h); a non-authoritative one is retried after five minutes.
 	 */
 	async refreshRuntimeProviders(strategy: ModelRefreshStrategy = "online-if-uncached"): Promise<void> {
+		// scient(SA-MODEL-FRESHNESS): begin - Extension discovery is passive unless an explicit credential refresh owns it.
+		if (!commandCredentialsDisabled()) return withoutCommandCredentials(() => this.refreshRuntimeProviders(strategy));
+		// scient(SA-MODEL-FRESHNESS): end
 		if (this.#owner) return this.#owner.refreshRuntimeProviders(strategy);
 		if (this.#runtimeModelManagers.size === 0) {
 			return;
@@ -2032,6 +2057,23 @@ export class ModelRegistry {
 					!configuredDiscoveryProviders.has(providerId) && !isCredentialScopedModelCacheProvider(providerId),
 			),
 		);
+		// scient(SA-MODEL-FRESHNESS): begin - Centralize discovery credential and cache identity policy.
+		for (const provider of SPECIAL_MODEL_MANAGER_PROVIDER_IDS) {
+			if (
+				!getDisabledProviderIdsFromSettings(this.#settings).has(provider) &&
+				this.#hasStartupDiscoveryAuth(provider) &&
+				!this.#providerDiscoveryStates.has(provider)
+			)
+				this.#providerDiscoveryStates.set(provider, {
+					provider,
+					status: "idle",
+					optional: false,
+					stale: false,
+					source: "bundled",
+					models: [],
+				});
+		}
+		// scient(SA-MODEL-FRESHNESS): end
 		this.#cachedDiscoverableModels = logger.time("modelRegistry:loadDiscoverableModels", () =>
 			this.#applyHardcodedModelPolicies(this.#loadCachedDiscoverableModels()),
 		);
@@ -2655,6 +2697,11 @@ export class ModelRegistry {
 	 * credential in; those load only through their model manager.
 	 */
 	// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+	#discoveryScopeRevision = 0;
+	#effectiveDiscoveryScopes = new Map<string, string>();
+	getDiscoveryScopeRevision(): number {
+		return this.#discoveryScopeRevision;
+	}
 	#discoveryAccountScopes = new Map<string, string>();
 	#accountScopedCacheId(providerId: string, namespace: string, effectiveKey?: string): string {
 		if (providerId !== "openai-codex") return namespace;
@@ -4455,6 +4502,23 @@ export class ModelRegistry {
 	 */
 	#withRuntimeDiscovery(options: ModelManagerOptions<Api>, apiKey: string | undefined): ModelManagerOptions<Api> {
 		// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+		const scope = this.#accountScopedCacheId(
+			options.providerId,
+			options.cacheProviderId ?? options.providerId,
+			apiKey,
+		);
+		const old = this.#effectiveDiscoveryScopes.get(options.providerId);
+		if (old !== undefined && old !== scope) {
+			const provider = options.providerId;
+			this.#discoveryScopeRevision++;
+			this.#runtimeDiscoveredModels = this.#runtimeDiscoveredModels.filter(model => model.provider !== provider);
+			this.#runtimeAuthoritativeProviders.delete(provider);
+			this.#cachedStandardModelsByProvider.delete(provider);
+			this.#cachedDiscoverableModels = this.#cachedDiscoverableModels.filter(model => model.provider !== provider);
+			this.#providerDiscoveryStates.delete(provider);
+			this.#dropComposedCatalog();
+		}
+		this.#effectiveDiscoveryScopes.set(options.providerId, scope);
 		this.#discoveryAccountScopes.set(options.providerId, this.#accountScopedCacheId(options.providerId, ""));
 		options = {
 			...options,
@@ -4532,9 +4596,23 @@ export class ModelRegistry {
 								: "empty";
 			// A throwing fetcher still resolves (cache or bundled), but the failure must reach the state and the log.
 			failure = result.fetchError;
+			// scient(SA-MODEL-FRESHNESS): begin - A hydrated authoritative empty roster is settled, never a cold pending lookup.
+			const emptyCache =
+				strategy === "offline"
+					? readModelCache<Api>(
+							options.cacheProviderId ?? options.providerId,
+							options.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS,
+							Date.now,
+							this.#cacheDbPath,
+						)
+					: null;
+			const settledEmpty = emptyCache?.authoritative === true && emptyCache.models.length === 0;
+			// scient(SA-MODEL-FRESHNESS): end
 			const state: ProviderDiscoveryState = {
 				provider: options.providerId,
-				status,
+				// scient(SA-MODEL-FRESHNESS): begin - Preserve the existing empty-cache warning contract.
+				status: settledEmpty ? "unavailable" : status,
+				// scient(SA-MODEL-FRESHNESS): end
 				optional: false,
 				stale: result.stale,
 				fetchedAt: result.updatedAt,

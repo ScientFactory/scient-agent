@@ -1,5 +1,4 @@
 // scient(SA-MODEL-FRESHNESS): begin - Keep the remote success timestamp independent of cache backoff.
-import { recordModelCacheSuccess } from "./model-cache";
 // scient(SA-MODEL-FRESHNESS): end
 import { type } from "@oh-my-pi/omptype";
 import { logger, VERSION } from "@oh-my-pi/pi-utils";
@@ -458,7 +457,6 @@ export async function resolveProviderModels<TApi extends Api = Api, TModelsDevPa
 		throwIfAborted(signal);
 		if (anyRemoteFetchSucceeded) {
 			// scient(SA-MODEL-FRESHNESS): begin - Record successful non-authoritative catalogs too.
-			if (remoteResolutionComplete) recordModelCacheSuccess(cacheProviderId, remoteUpdatedAt!, dbPath);
 			// scient(SA-MODEL-FRESHNESS): end
 			await writeModelCacheAsync(
 				cacheProviderId,
@@ -470,6 +468,9 @@ export async function resolveProviderModels<TApi extends Api = Api, TModelsDevPa
 				staticModels,
 				restorableHeaderFallback,
 				signal,
+				// scient(SA-MODEL-FRESHNESS): begin - Centralize discovery credential and cache identity policy.
+				remoteResolutionComplete ? remoteUpdatedAt : undefined,
+				// scient(SA-MODEL-FRESHNESS): end
 			);
 		} else {
 			// Remote fetch failed. Re-persist any prior catalog as a

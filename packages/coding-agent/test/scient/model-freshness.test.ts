@@ -1,7 +1,13 @@
+import { resolveProviderModels } from "@oh-my-pi/pi-catalog/model-manager";
 import { Database } from "bun:sqlite";
-import { readModelCache, writeModelCache, retainModelCacheConnection } from "@oh-my-pi/pi-catalog/model-cache";
+import {
+	readModelCache,
+	writeModelCache,
+	writeModelCacheAsync,
+	retainModelCacheConnection,
+} from "@oh-my-pi/pi-catalog/model-cache";
 import { expect, test, vi } from "bun:test";
-import { withoutCommandCredentials } from "../../src/scient/discovery-credentials";
+import { withoutCommandCredentials, withDiscoveryCredentials } from "../../src/scient/discovery-credentials";
 import { resolveConfigValue, invalidateCommandConfig } from "../../src/config/resolve-config-value";
 import { Settings } from "../../src/config/settings";
 import { ModelRegistry } from "../../src/config/model-registry";
@@ -361,4 +367,154 @@ test("legacy authoritative cache timestamps survive upgrade and scalar-only cros
 	const failed = readModelCache("legacy-provider", 3600000, Date.now, dbPath);
 	expect(failed?.updatedAt).toBe(newer + 1000);
 	expect(failed?.successfulAt).toBe(newer);
+});
+
+test("every public discovery boundary overrides inherited explicit permission while requests and explicit refresh still resolve", async () => {
+	const marker = fx.dir.join("public-command");
+	const command = `!printf ran > '${marker}'; printf synthetic`;
+	const file = fx.dir.join("boundaries.yml");
+	await Bun.write(
+		file,
+		JSON.stringify({
+			providers: {
+				boundary: {
+					api: "openai-completions",
+					baseUrl: "https://boundary.invalid",
+					apiKey: command,
+					headers: { "X-Key": command },
+					discovery: { type: "openai-models-list" },
+				},
+			},
+		}),
+	);
+	const registry = new ModelRegistry(fx.auth, file, {
+		fetch: async () => Response.json({ data: [{ id: "boundary-model" }] }),
+		settings: Settings.isolated({ disabledProviders: ["ollama", "llama.cpp", "lm-studio"] }),
+	});
+	for (const run of [
+		() => registry.refresh("online"),
+		() => registry.refreshProvider("boundary", "online"),
+		() => registry.refreshDiscoverableProviders(["boundary"], "online"),
+		() => registry.refreshRuntimeProviders("online"),
+		() => registry.hydrateCredentialScopedModelCaches(),
+		() => registry.createStartupModelCacheHydrator()(),
+	]) {
+		invalidateCommandConfig(command);
+		await withDiscoveryCredentials(true, run);
+		expect(await Bun.file(marker).exists()).toBe(false);
+	}
+	expect(await registry.getApiKeyForProvider("boundary")).toBe("synthetic");
+	expect(await Bun.file(marker).text()).toBe("ran");
+	invalidateCommandConfig(command);
+	await withoutCommandCredentials(() =>
+		registry.refreshProvider("boundary", "online", { refreshCommandCredentials: true }),
+	);
+	expect(await Bun.file(marker).text()).toBe("ran");
+});
+
+test("live effective Codex bearer change cannot retain another identity's roster or success time", async () => {
+	const file = fx.dir.join("live-bearer.yml");
+	await Bun.write(
+		file,
+		JSON.stringify({
+			providers: { "openai-codex": { baseUrl: "https://live-codex.invalid", api: "openai-codex-responses" } },
+		}),
+	);
+	let failed = false;
+	const registry = new ModelRegistry(fx.auth, file, {
+		fetch: async () =>
+			failed
+				? new Response("offline", { status: 503 })
+				: Response.json({ models: [{ slug: "only-for-a", supported_in_api: true }] }),
+		settings: Settings.isolated({ disabledProviders: ["ollama", "llama.cpp", "lm-studio"] }),
+	});
+	registry.registerProvider(
+		"unrelated",
+		{
+			api: "openai-completions",
+			apiKey: "fixture",
+			baseUrl: "https://unrelated.invalid",
+			models: [
+				{
+					id: "preserved",
+					name: "preserved",
+					contextWindow: 128000,
+					maxTokens: 8192,
+					input: ["text"],
+					cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+				},
+			],
+		},
+		"ext://unrelated",
+	);
+	fx.auth.keys.setRuntime("openai-codex", "live-a");
+	await registry.refreshProvider("openai-codex", "online");
+	expect(modelFreshness(registry).lastSuccessAt).not.toBeNull();
+	expect(providerIds(registry, "openai-codex")).toContain("only-for-a");
+	failed = true;
+	fx.auth.keys.setRuntime("openai-codex", "live-b");
+	await registry.refreshProvider("openai-codex", "online");
+	expect(modelFreshness(registry).lastSuccessAt).toBeNull();
+	expect(modelFreshness(registry).error).not.toBeNull();
+	expect(providerIds(registry, "openai-codex")).not.toContain("only-for-a");
+	expect(registry.find("unrelated", "preserved")).toBeDefined();
+});
+
+test("cache success metadata commits atomically with payload and survives cancelled or failed publication", async () => {
+	const file = fx.dir.join("atomic.db");
+	const original = testModel({ id: "old", provider: "atomic" });
+	const at = Date.now() - 10000;
+	writeModelCache("atomic", at, [original], true, "", file);
+	const abort = new AbortController();
+	abort.abort();
+	expect(
+		await writeModelCacheAsync(
+			"atomic",
+			at + 1,
+			[testModel({ id: "aborted", provider: "atomic" })],
+			false,
+			"",
+			file,
+			[],
+			undefined,
+			abort.signal,
+			at + 1,
+		),
+	).toBe("aborted");
+	expect(readModelCache("atomic", 3600000, Date.now, file)?.successfulAt).toBe(at);
+	using db = new Database(file);
+	db.run(
+		"CREATE TRIGGER reject_payload BEFORE INSERT ON model_cache BEGIN SELECT RAISE(ABORT,'synthetic publication failure'); END",
+	);
+	await resolveProviderModels(
+		{
+			providerId: "atomic",
+			cacheProviderId: "atomic",
+			cacheDbPath: file,
+			staticModels: [],
+			fetchDynamicModels: async () => [
+				{
+					id: "new",
+					name: "new",
+					api: "openai-completions",
+					provider: "atomic",
+					baseUrl: "https://atomic.invalid",
+					contextWindow: 128000,
+					maxTokens: 8192,
+					input: ["text"],
+					reasoning: false,
+					cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+				},
+			],
+		},
+		"online",
+	);
+	const unchanged = readModelCache("atomic", 3600000, Date.now, file);
+	expect(unchanged?.models.map(model => model.id)).toEqual(["old"]);
+	expect(unchanged?.successfulAt).toBe(at);
+	db.run("DROP TRIGGER reject_payload");
+	expect(
+		await writeModelCacheAsync("atomic", at + 2, [original], false, "", file, [], undefined, undefined, at + 2),
+	).toBe("refreshed");
+	expect(readModelCache("atomic", 3600000, Date.now, file)?.successfulAt).toBe(at + 2);
 });

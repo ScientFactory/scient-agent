@@ -22,7 +22,9 @@ function stateFor(registry: ModelRegistry): RefreshState {
 		state = {
 			error: null,
 			lastSuccessAt: null,
-			scope: Bun.hash(JSON.stringify(registry.authStorage.credentials.all())),
+			scope: Bun.hash(
+				JSON.stringify([registry.authStorage.credentials.all(), registry.getDiscoveryScopeRevision()]),
+			),
 		};
 		states.set(registry, state);
 	}
@@ -31,7 +33,9 @@ function stateFor(registry: ModelRegistry): RefreshState {
 
 export function modelFreshness(registry: ModelRegistry): ModelFreshness {
 	const state = stateFor(registry);
-	const scope = Bun.hash(JSON.stringify(registry.authStorage.credentials.all()));
+	const scope = Bun.hash(
+		JSON.stringify([registry.authStorage.credentials.all(), registry.getDiscoveryScopeRevision()]),
+	);
 	if (state.scope !== scope) {
 		state.scope = scope;
 		state.lastSuccessAt = null;
