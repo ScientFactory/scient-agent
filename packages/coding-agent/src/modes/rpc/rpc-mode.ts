@@ -11,6 +11,9 @@
  * - Prompt completion: one `prompt_result` per accepted prompt, correlated by the command `id`
  * - Extension UI: Extension UI requests are emitted, client responds with extension_ui_response
  */
+// scient(SA-MODEL-FRESHNESS): begin - Expose native discovery freshness to hosts.
+import { modelFreshness, refreshModels } from "../../scient/model-freshness";
+// scient(SA-MODEL-FRESHNESS): end
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { type AgentMessage, ThinkingLevel } from "@oh-my-pi/pi-agent-core";
@@ -3123,10 +3126,21 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 				return success(id, "cycle_model", result);
 			}
 
+			// scient(SA-MODEL-FRESHNESS): begin - Expose native discovery freshness to hosts.
+			case "refresh_models": {
+				if (command.force !== undefined && typeof command.force !== "boolean")
+					return error(id, "refresh_models", "`force` must be a boolean.");
+				const freshness = await refreshModels(session.modelRegistry, command.force ?? true);
+				return success(id, "refresh_models", { models: session.getAvailableModels(), freshness });
+			}
+
+			// scient(SA-MODEL-FRESHNESS): end
 			case "get_available_models": {
 				await session.modelRegistry.awaitBackgroundRefresh();
 				const models = session.getAvailableModels();
-				return success(id, "get_available_models", { models });
+				// scient(SA-MODEL-FRESHNESS): begin - Expose native discovery freshness to hosts.
+				return success(id, "get_available_models", { models, freshness: modelFreshness(session.modelRegistry) });
+				// scient(SA-MODEL-FRESHNESS): end
 			}
 
 			case "get_model_picker": {

@@ -107,6 +107,15 @@ changing commands or events. Preserve optional fields for older hosts.
 
 ## Model catalog
 
+- `SA-MODEL-FRESHNESS` exposes `refresh_models {force?: boolean}` (default true).
+  Explicit refresh bypasses discovery caches and remints command credentials;
+  `force: false` revalidates only stale catalogs using the registry TTL.
+  `get_available_models` also returns optional `freshness`, with an ISO
+  `lastSuccessAt` or null, `pending`, and a safe aggregate `error` or null.
+  The runtime advertises `capabilities.modelDiscoveryRefresh`.
+  Picker hosts revalidate on open, then use `get_model_picker` for search.
+
+
 - `SA-GEMINI-HELIUM` keeps Gemini Helium's lowest thinking level on the Antigravity CLI
   at `low` (instead of Oh My Pi's `minimal`), because agy 1.6.1 refuses `minimal`. Keep
   this override only while Oh My Pi still lists `minimal` for `antigravity-cli` and agy

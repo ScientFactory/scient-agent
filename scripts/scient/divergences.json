@@ -38,6 +38,7 @@
 				".github/workflows/scient-native.yml",
 				".github/workflows/scient-platform.yml",
 				".github/workflows/scient-compress.yml",
+				".github/workflows/scient-desktop-qualification.yml",
 				"scripts/scient/install-native.sh",
 				"scripts/scient/isolation-check.ts",
 				"scripts/scient/isolation-check.test.ts",
@@ -45,6 +46,7 @@
 				"scripts/scient/lib/within.ts",
 				"scripts/scient/lib/scratch.ts",
 				"scripts/scient/ci-workflow.test.ts",
+				"scripts/scient/desktop-qualification.test.ts",
 				"scripts/scient/capability-check.ts",
 				"scripts/scient/fixtures/desktop-0.6.34-wire.json",
 				"scripts/scient/fixtures/desktop-0.6.34-extension.mjs",
@@ -829,6 +831,24 @@
 			},
 			"verification": [
 				"bun --cwd=packages/catalog test test/scient/gemini-helium.test.ts test/build.test.ts test/model-thinking.test.ts test/gemini-4-carbon-image-reads.test.ts"
+			]
+		},
+		"SA-MODEL-FRESHNESS": {
+			"status": "active",
+			"contract": "Hosts can explicitly force native provider discovery or request TTL revalidation without command credential execution; registry-scoped concurrent requests coalesce and expose truthful freshness and retained last-good catalogs.",
+			"owned": [
+				"packages/coding-agent/src/scient/model-freshness.ts",
+				"packages/coding-agent/test/scient/model-freshness.test.ts"
+			],
+			"upstream": [
+				"packages/coding-agent/src/config/model-registry.ts",
+				"packages/coding-agent/src/modes/rpc/rpc-mode.ts",
+				"packages/coding-agent/src/modes/rpc/rpc-types.ts",
+				"packages/coding-agent/src/modes/rpc/wire/content.ts",
+				"packages/coding-agent/src/modes/rpc/wire/commands.ts"
+			],
+			"verification": [
+				"bun test packages/coding-agent/test/scient/model-freshness.test.ts"
 			]
 		}
 	}
