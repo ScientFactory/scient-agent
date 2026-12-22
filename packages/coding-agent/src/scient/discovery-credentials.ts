@@ -6,3 +6,7 @@ export function withoutCommandCredentials<T>(run: () => T): T {
 export function commandCredentialsDisabled(): boolean {
 	return policy.getStore() === true;
 }
+
+export function withDiscoveryCredentials<T>(allow: boolean, run: () => T): T {
+	return policy.run(!allow, run);
+}

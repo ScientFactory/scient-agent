@@ -1377,6 +1377,9 @@ export type ModelCacheWriteOutcome = "written" | "refreshed" | "skipped" | "supe
 
 /** A provider snapshot serialized for storage as one payload row. */
 interface CacheRowWrite {
+	// scient(SA-MODEL-FRESHNESS): begin - Centralize discovery credential and cache identity policy.
+	successfulAt?: number;
+	// scient(SA-MODEL-FRESHNESS): end
 	providerId: string;
 	updatedAt: number;
 	authoritative: boolean;
@@ -1509,7 +1512,14 @@ function storedStateMatches(stored: StoredRowState, write: CacheRowWrite): boole
 /** Whether the stored row already equals `write` exactly; read before taking the write lock. */
 function storedRowUnchanged(db: Database, write: CacheRowWrite): boolean {
 	const stored = matchingStoredRow(db, write);
-	return stored !== null && storedStateMatches(stored, write);
+	// scient(SA-MODEL-FRESHNESS): begin - Centralize discovery credential and cache identity policy.
+	const successfulAt = write.successfulAt ?? (write.authoritative ? write.updatedAt : undefined);
+	return (
+		stored !== null &&
+		storedStateMatches(stored, write) &&
+		(successfulAt === undefined || readSuccessfulAt(db, write.providerId, stored) === successfulAt)
+	);
+	// scient(SA-MODEL-FRESHNESS): end
 }
 
 /**
@@ -1519,10 +1529,10 @@ function storedRowUnchanged(db: Database, write: CacheRowWrite): boolean {
  */
 function applyCacheRowWrite(db: Database, write: CacheRowWrite): "skipped" | "refreshed" | "written" {
 	// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
-	if (write.authoritative)
+	if (write.successfulAt !== undefined || write.authoritative)
 		db.run(
 			"INSERT INTO scient_model_cache_success VALUES (?, ?) ON CONFLICT(provider_id) DO UPDATE SET updated_at = excluded.updated_at",
-			[write.providerId, write.updatedAt],
+			[write.providerId, write.successfulAt ?? write.updatedAt],
 		);
 	// scient(SA-MODEL-FRESHNESS): end
 	const policy = compactModelPolicy;
@@ -1670,6 +1680,9 @@ export async function writeModelCacheAsync<TApi extends Api>(
 	staticHeaderSources: readonly Model<TApi>[] = [],
 	restorableHeaderFallback?: Record<string, string>,
 	signal?: AbortSignal,
+	// scient(SA-MODEL-FRESHNESS): begin - Centralize discovery credential and cache identity policy.
+	successfulAt?: number,
+	// scient(SA-MODEL-FRESHNESS): end
 ): Promise<ModelCacheWriteOutcome> {
 	if (signal?.aborted) return "aborted";
 	let target: { resolvedPath: string; shared: boolean };
@@ -1688,6 +1701,9 @@ export async function writeModelCacheAsync<TApi extends Api>(
 		await forEachInSlices(models, model => builder.add(model));
 		if (signal?.aborted) return "aborted";
 		const write = builder.finish(providerId, updatedAt, authoritative, staticFingerprint);
+		// scient(SA-MODEL-FRESHNESS): begin - Centralize discovery credential and cache identity policy.
+		write.successfulAt = successfulAt;
+		// scient(SA-MODEL-FRESHNESS): end
 		if (isSuperseded(key, claim)) return "superseded";
 		if (runModelCacheDb(resolvedPath, shared, db => storedRowUnchanged(db, write))) {
 			recordLandedClaim(key, claim);
@@ -1853,18 +1869,4 @@ function beginImmediateWithoutWaiting(db: Database): boolean {
 	}
 }
 // scient(SA-MODEL-FRESHNESS): begin - Track successful remote fetches separately from retry backoff.
-export function recordModelCacheSuccess(providerId: string, at: number, dbPath?: string): void {
-	try {
-		const { resolvedPath, shared } = resolveCacheDb(dbPath);
-		runModelCacheDb(resolvedPath, shared, db =>
-			db.run(
-				"INSERT INTO scient_model_cache_success VALUES (?, ?) ON CONFLICT(provider_id) DO UPDATE SET updated_at = excluded.updated_at",
-				[providerId, at],
-			),
-		);
-		readRowCache.delete(readCacheKey(resolvedPath, providerId));
-	} catch {
-		/* Cache metadata is best effort, like the catalog payload. */
-	}
-}
 // scient(SA-MODEL-FRESHNESS): end
