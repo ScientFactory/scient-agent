@@ -4,6 +4,9 @@
  * Commands are sent as JSON lines on stdin.
  * Responses and events are emitted as JSON lines on stdout.
  */
+// scient(SA-MODEL-FRESHNESS): begin - Expose native discovery freshness to hosts.
+import type { ModelFreshness } from "../../scient/model-freshness";
+// scient(SA-MODEL-FRESHNESS): end
 import type { AgentMessage, AgentToolResult, ThinkingLevel, ToolLoadMode } from "@oh-my-pi/pi-agent-core";
 import type { CompactionResult } from "@oh-my-pi/pi-agent-core/compaction";
 import type {
@@ -140,6 +143,9 @@ export type RpcCommand =
 			role?: string;
 	  }
 	| { id?: string; type: "cycle_model" }
+	// scient(SA-MODEL-FRESHNESS): begin - Expose native discovery freshness to hosts.
+	| { id?: string; type: "refresh_models"; force?: boolean }
+	// scient(SA-MODEL-FRESHNESS): end
 	| { id?: string; type: "get_available_models" }
 	| { id?: string; type: "get_model_picker"; query?: string; limit?: number }
 
@@ -659,7 +665,9 @@ export type RpcResponse =
 			type: "response";
 			command: "get_available_models";
 			success: true;
-			data: { models: Model[] };
+			// scient(SA-MODEL-FRESHNESS): begin - Expose native discovery freshness to hosts.
+			data: { models: Model[]; freshness?: ModelFreshness };
+			// scient(SA-MODEL-FRESHNESS): end
 	  }
 	| {
 			id?: string;
@@ -669,6 +677,15 @@ export type RpcResponse =
 			data: RpcModelPickerResult;
 	  }
 
+	// scient(SA-MODEL-FRESHNESS): begin - Expose native discovery freshness to hosts.
+	| {
+			id?: string;
+			type: "response";
+			command: "refresh_models";
+			success: true;
+			data: { models: Model[]; freshness: ModelFreshness };
+	  }
+	// scient(SA-MODEL-FRESHNESS): end
 	// Thinking
 	| { id?: string; type: "response"; command: "set_thinking_level"; success: true }
 	| {

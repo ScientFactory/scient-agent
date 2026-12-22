@@ -3958,10 +3958,9 @@ export class ModelRegistry {
 			status,
 			optional: providerConfig.optional ?? false,
 			stale: result.stale || status === "cached" || ((cacheOlderThanConfig || bypassFreshCache) && status !== "ok"),
-			fetchedAt:
-				discoveryError || localProbeUnavailable || skipLocalProbe
-					? (result.updatedAt ?? cached?.updatedAt)
-					: Date.now(),
+			// scient(SA-MODEL-FRESHNESS): begin - Cache reads retain the remote fetch timestamp.
+			fetchedAt: result.updatedAt ?? cached?.updatedAt,
+			// scient(SA-MODEL-FRESHNESS): end
 			models: result.models.map(model => model.id),
 			error: discoveryError,
 		});
@@ -5552,6 +5551,12 @@ export class ModelRegistry {
 		);
 	}
 
+	// scient(SA-MODEL-FRESHNESS): begin - Expose native discovery freshness to hosts.
+	getProviderDiscoveryStates(): ProviderDiscoveryState[] {
+		return [...this.#providerDiscoveryStates.values()];
+	}
+
+	// scient(SA-MODEL-FRESHNESS): end
 	getProviderDiscoveryState(provider: string): ProviderDiscoveryState | undefined {
 		return this.#providerDiscoveryStates.get(provider);
 	}

@@ -16,6 +16,7 @@ describe("--runtime-info", () => {
 			upstream: UPSTREAM,
 			buildId: BUILD_ID,
 		});
+		expect(info.capabilities?.modelDiscoveryRefresh).toBe(true);
 		expect(info.rpcProtocolVersions).toContain(2);
 		expect(info.hostCommands).toEqual(expect.arrayContaining(["apps", "dictate", "mcp"]));
 		expect(info.enableSources).toEqual(expect.arrayContaining(["claude-plugins", "codex-plugins"]));

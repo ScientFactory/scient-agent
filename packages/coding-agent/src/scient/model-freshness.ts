@@ -1,0 +1,92 @@
+import type { ModelRegistry } from "../config/model-registry";
+
+export interface ModelFreshness {
+	lastSuccessAt: string | null;
+	pending: boolean;
+	error: string | null;
+}
+
+interface RefreshState {
+	lastSuccessAt: string | null;
+	pending?: Promise<void>;
+	forced?: boolean;
+	error: string | null;
+}
+// Registry identity owns auth, profile, endpoints and cache namespaces. Never share across sessions.
+const states = new WeakMap<ModelRegistry, RefreshState>();
+function stateFor(registry: ModelRegistry): RefreshState {
+	let state = states.get(registry);
+	if (!state) {
+		state = { error: null, lastSuccessAt: null };
+		states.set(registry, state);
+	}
+	return state;
+}
+
+export function modelFreshness(registry: ModelRegistry): ModelFreshness {
+	const state = stateFor(registry);
+	const configured = new Set(registry.getDiscoverableProviders());
+	const providers = registry
+		.getProviderDiscoveryStates()
+		.filter(
+			provider =>
+				provider.status !== "idle" &&
+				(registry.hasConcreteAuth(provider.provider) ||
+					(configured.has(provider.provider) && !provider.optional) ||
+					provider.status === "ok" ||
+					provider.status === "empty" ||
+					(provider.optional && provider.models.length > 0)),
+		);
+	const failures = providers.filter(
+		provider => provider.error || provider.status === "unavailable" || provider.status === "unauthenticated",
+	);
+	// Cached rows carry their last remote fetch time, including retained rows after failure.
+	const dates = providers.map(provider => provider.fetchedAt);
+	if (
+		dates.length &&
+		dates.every((date): date is number => date !== undefined) &&
+		((!state.error && !failures.length) || state.lastSuccessAt === null)
+	) {
+		state.lastSuccessAt = new Date(Math.min(...dates)).toISOString();
+	}
+	return {
+		lastSuccessAt: state.lastSuccessAt,
+		pending: state.pending !== undefined || registry.isBackgroundRefreshPending(),
+		error:
+			state.error ??
+			(failures.length
+				? `Model discovery failed for: ${failures.map(provider => provider.provider).join(", ")}`
+				: null),
+	};
+}
+
+/** Explicit refresh bypasses the warm cache; passive opens use upstream TTL and never mint command keys. */
+export async function refreshModels(registry: ModelRegistry, force = true): Promise<ModelFreshness> {
+	const state = stateFor(registry);
+	if (state.pending) {
+		const wasForced = state.forced;
+		await state.pending;
+		if (!force || wasForced) return modelFreshness(registry);
+		// An explicit refresh must not be satisfied by a passive cache read.
+		return refreshModels(registry, true);
+	}
+	state.forced = force;
+	state.pending = (async () => {
+		await registry.awaitBackgroundRefresh();
+		try {
+			if (force) await registry.refresh("online", { refreshCommandCredentials: true });
+			else await registry.refreshIfStale();
+			state.error = null;
+		} catch {
+			// Provider details may contain credentials; expose a safe aggregate failure only.
+			state.error = "Model discovery refresh failed";
+		}
+	})();
+	try {
+		await state.pending;
+	} finally {
+		state.pending = undefined;
+		state.forced = undefined;
+	}
+	return modelFreshness(registry);
+}
