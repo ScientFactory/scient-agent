@@ -1363,7 +1363,9 @@ export class ModelRegistry {
 	 * by other registries or processes even when its auth/config hasn't changed.
 	 */
 	hydrateCredentialScopedModelCaches(providers?: ReadonlySet<string>): Promise<void> {
-		return this.#hydrateCredentialScopedModelCaches(providers);
+		// scient(SA-MODEL-FRESHNESS): begin - Keep startup discovery non-executing and cache freshness scoped.
+		return withoutCommandCredentials(() => this.#hydrateCredentialScopedModelCaches(providers));
+		// scient(SA-MODEL-FRESHNESS): end
 	}
 
 	/**
@@ -1373,7 +1375,9 @@ export class ModelRegistry {
 	 */
 	createStartupModelCacheHydrator(): HydrateStartupModelCaches {
 		const launch: StartupModelCacheLaunch = { hits: new Map(), inFlight: new Map() };
-		return providers => this.#hydrateCredentialScopedModelCaches(providers, launch);
+		// scient(SA-MODEL-FRESHNESS): begin - Keep startup discovery non-executing and cache freshness scoped.
+		return providers => withoutCommandCredentials(() => this.#hydrateCredentialScopedModelCaches(providers, launch));
+		// scient(SA-MODEL-FRESHNESS): end
 	}
 
 	async #hydrateCredentialScopedModelCaches(
@@ -2305,7 +2309,9 @@ export class ModelRegistry {
 							stored,
 							startup.providers,
 							namespaces,
-							sources.updatedAt,
+							// scient(SA-MODEL-FRESHNESS): begin - Keep startup discovery non-executing and cache freshness scoped.
+							sources.successfulAt,
+							// scient(SA-MODEL-FRESHNESS): end
 							observedMatch,
 						);
 				}
@@ -2650,19 +2656,20 @@ export class ModelRegistry {
 	 */
 	// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
 	#discoveryAccountScopes = new Map<string, string>();
-	#accountScopedCacheId(providerId: string, namespace: string): string {
+	#accountScopedCacheId(providerId: string, namespace: string, effectiveKey?: string): string {
 		if (providerId !== "openai-codex") return namespace;
 		const accounts = getOAuthCredentialsForProvider(this.authStorage, providerId)
 			.map(credential => oauthAccountKey(credential) ?? credential.access)
 			.sort();
-		const scope = accounts.length
-			? accounts
-			: [
-					getEnvApiKey(providerId) ??
-						this.#runtimeProviderApiKeys.get(providerId)?.keyConfig ??
-						this.#providerOverrides.get(providerId)?.apiKey ??
-						"",
-				];
+		// Without an effective credential, synchronous startup must not restore a bearer roster.
+		const oauthKey =
+			effectiveKey &&
+			getOAuthCredentialsForProvider(this.authStorage, providerId).some(
+				credential => credential.access === effectiveKey,
+			);
+		const scope =
+			accounts.length && (!effectiveKey || oauthKey) ? accounts : [effectiveKey ?? "unresolved-credential"];
+
 		return `${namespace}:accounts-v1:${Bun.hash(JSON.stringify(scope)).toString(36)}`;
 	}
 
@@ -2867,7 +2874,9 @@ export class ModelRegistry {
 					status: cacheContributed ? "cached" : stale ? "unavailable" : "idle",
 					optional: false,
 					stale,
-					...(cacheContributed ? { fetchedAt: cache.updatedAt } : {}),
+					// scient(SA-MODEL-FRESHNESS): begin - Keep startup discovery non-executing and cache freshness scoped.
+					...(cacheContributed ? { fetchedAt: cache.successfulAt } : {}),
+					// scient(SA-MODEL-FRESHNESS): end
 					source: cacheContributed ? "cache" : "bundled",
 					models: cachedModels.map(model => model.id),
 				});
@@ -2879,7 +2888,9 @@ export class ModelRegistry {
 					status: hasCachedModels ? "cached" : "unavailable",
 					optional: false,
 					stale,
-					...(hasCachedModels ? { fetchedAt: cache.updatedAt } : {}),
+					// scient(SA-MODEL-FRESHNESS): begin - Keep startup discovery non-executing and cache freshness scoped.
+					...(hasCachedModels ? { fetchedAt: cache.successfulAt } : {}),
+					// scient(SA-MODEL-FRESHNESS): end
 					source: hasCachedModels ? "cache" : "bundled",
 					models: cachedModels.map(model => model.id),
 				});
@@ -2985,7 +2996,9 @@ export class ModelRegistry {
 					!cache.authoritative ||
 					configStale ||
 					hasUnrestoredHeaders,
-				fetchedAt: cache.updatedAt,
+				// scient(SA-MODEL-FRESHNESS): begin - Keep startup discovery non-executing and cache freshness scoped.
+				fetchedAt: cache.successfulAt,
+				// scient(SA-MODEL-FRESHNESS): end
 				models: models.map(model => model.id),
 			});
 		}
@@ -3992,7 +4005,15 @@ export class ModelRegistry {
 			fetchedAt: result.updatedAt ?? cached?.successfulAt,
 			// scient(SA-MODEL-FRESHNESS): end
 			models: result.models.map(model => model.id),
-			error: discoveryError,
+			// scient(SA-MODEL-FRESHNESS): begin - Keep startup discovery non-executing and cache freshness scoped.
+			source: result.source,
+			error:
+				discoveryError ??
+				result.fetchError ??
+				(localProbeUnavailable && result.models.length
+					? "Previously available local provider is unavailable"
+					: undefined),
+			// scient(SA-MODEL-FRESHNESS): end
 		});
 		if (discoveryError) {
 			this.#warnProviderDiscoveryFailure(providerConfig, discoveryError);
@@ -4437,7 +4458,11 @@ export class ModelRegistry {
 		this.#discoveryAccountScopes.set(options.providerId, this.#accountScopedCacheId(options.providerId, ""));
 		options = {
 			...options,
-			cacheProviderId: this.#accountScopedCacheId(options.providerId, options.cacheProviderId ?? options.providerId),
+			cacheProviderId: this.#accountScopedCacheId(
+				options.providerId,
+				options.cacheProviderId ?? options.providerId,
+				apiKey,
+			),
 		};
 		// scient(SA-MODEL-FRESHNESS): end
 		const discover = this.#runtimeDiscoveries.get(options.providerId);

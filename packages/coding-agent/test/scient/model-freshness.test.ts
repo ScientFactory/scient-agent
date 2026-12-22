@@ -1,10 +1,12 @@
+import { Database } from "bun:sqlite";
+import { readModelCache, writeModelCache, retainModelCacheConnection } from "@oh-my-pi/pi-catalog/model-cache";
 import { expect, test, vi } from "bun:test";
 import { withoutCommandCredentials } from "../../src/scient/discovery-credentials";
 import { resolveConfigValue, invalidateCommandConfig } from "../../src/config/resolve-config-value";
 import { Settings } from "../../src/config/settings";
 import { ModelRegistry } from "../../src/config/model-registry";
 import { modelFreshness, refreshModels } from "../../src/scient/model-freshness";
-import { providerIds, useRegistryFixture } from "../helpers/t-model-3";
+import { providerIds, testModel, useRegistryFixture } from "../helpers/t-model-3";
 
 const fx = useRegistryFixture("scient-model-freshness-");
 function setup() {
@@ -251,4 +253,112 @@ test("startup background discovery and endpoint probing cannot run cold helper c
 	expect(await Bun.file(marker).exists()).toBe(false);
 	await refreshModels(registry, true);
 	expect(await Bun.file(marker).text()).toBe("ran");
+});
+
+test("native Codex custom endpoint cache follows the effective runtime bearer and defers unknown identity", async () => {
+	const file = fx.dir.join("bearer-models.yml");
+	await Bun.write(
+		file,
+		JSON.stringify({
+			providers: { "openai-codex": { baseUrl: "https://custom-codex.invalid", api: "openai-codex-responses" } },
+		}),
+	);
+	const open = () =>
+		new ModelRegistry(fx.auth, file, {
+			fetch: async (_input, init) =>
+				Response.json({
+					models: [
+						{
+							slug:
+								new Headers(init?.headers).get("authorization") === "Bearer key-a"
+									? "bearer-a-only"
+									: "bearer-b-only",
+							supported_in_api: true,
+						},
+					],
+				}),
+		});
+	fx.auth.keys.setRuntime("openai-codex", "key-a");
+	const a = open();
+	await a.refreshProvider("openai-codex", "online");
+	expect(providerIds(a, "openai-codex")).toContain("bearer-a-only");
+	fx.auth.keys.setRuntime("openai-codex", "key-b");
+	const b = open();
+	expect(providerIds(b, "openai-codex")).not.toContain("bearer-a-only");
+	await b.hydrateCredentialScopedModelCaches(new Set(["openai-codex"]));
+	expect(providerIds(b, "openai-codex")).not.toContain("bearer-a-only");
+	await b.refreshProvider("openai-codex", "online");
+	expect(providerIds(b, "openai-codex")).toContain("bearer-b-only");
+	const again = open();
+	await again.hydrateCredentialScopedModelCaches(new Set(["openai-codex"]));
+	expect(providerIds(again, "openai-codex")).toContain("bearer-b-only");
+	expect(providerIds(again, "openai-codex")).not.toContain("bearer-a-only");
+});
+
+test("previously available optional Ollama keeps its roster but reports an outage and startup success time", async () => {
+	let failed = false;
+	const file = fx.dir.join("local.yml");
+	const open = () =>
+		new ModelRegistry(fx.auth, file, {
+			fetch: async () => {
+				if (failed) throw new Error("offline");
+				return Response.json({
+					models: [
+						{
+							name: "retained-local",
+							model: "retained-local",
+							details: { family: "llama", parameter_size: "1B" },
+						},
+					],
+				});
+			},
+		});
+	const registry = open();
+	await registry.refreshProvider("ollama", "online", { refreshCommandCredentials: true });
+	expect(providerIds(registry, "ollama")).toContain("retained-local");
+	const good = registry.getProviderDiscoveryState("ollama")?.fetchedAt;
+	expect(good).toBeDefined();
+	failed = true;
+	await registry.refreshProvider("ollama", "online", { refreshCommandCredentials: true });
+	expect(providerIds(registry, "ollama")).toContain("retained-local");
+	expect(modelFreshness(registry).error).not.toBeNull();
+	const reopened = open();
+	reopened.getAll("all");
+	expect(reopened.getProviderDiscoveryState("ollama")?.fetchedAt).toBe(good);
+});
+
+test("legacy authoritative cache timestamps survive upgrade and scalar-only cross-process refresh", async () => {
+	const dbPath = fx.dir.join("legacy-models.db");
+	const at = Date.now() - 60000;
+	writeModelCache(
+		"legacy-provider",
+		at,
+		[testModel({ id: "legacy-row", provider: "legacy-provider" })],
+		true,
+		"legacy-fingerprint",
+		dbPath,
+	);
+	using connection = retainModelCacheConnection(dbPath);
+	using db = new Database(dbPath);
+	db.run("DELETE FROM scient_model_cache_success");
+	const legacy = readModelCache("legacy-provider", 3600000, Date.now, dbPath);
+	expect(legacy?.successfulAt).toBe(at);
+	const newer = at + 1000;
+	const modulePath = new URL("../../../catalog/src/model-cache.ts", import.meta.url).pathname;
+	// Run a real second writer, preserving payload bytes while refreshing the success scalar.
+	const source = `import {readModelCache,writeModelCache} from ${JSON.stringify(modulePath)}; const db=process.env.CACHE_DB; const row=readModelCache('legacy-provider',3600000,Date.now,db); writeModelCache('legacy-provider',${newer},row.models,true,row.staticFingerprint,db);`;
+	const child = Bun.spawn([process.execPath, "-e", source], {
+		env: { ...process.env, CACHE_DB: dbPath },
+		stdout: "pipe",
+		stderr: "pipe",
+	});
+	const errors = new Response(child.stderr).text();
+	expect(await child.exited).toBe(0);
+	expect(await errors).toBe("");
+	expect(readModelCache("legacy-provider", 3600000, Date.now, dbPath)?.successfulAt).toBe(newer);
+	// A failed retry changes freshness/backoff while the prior success stays fixed.
+	writeModelCache("legacy-provider", newer + 1000, legacy!.models, false, "legacy-fingerprint", dbPath);
+	const failed = readModelCache("legacy-provider", 3600000, Date.now, dbPath);
+	expect(failed?.updatedAt).toBe(newer + 1000);
+	expect(failed?.successfulAt).toBe(newer);
 });

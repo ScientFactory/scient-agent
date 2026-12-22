@@ -20,6 +20,9 @@ export interface ModelCacheProviderIdOptions {
 }
 
 const CREDENTIAL_SCOPED_MODEL_CACHE_PROVIDERS: Readonly<Record<string, true>> = {
+	// scient(SA-MODEL-FRESHNESS): begin - Keep startup discovery non-executing and cache freshness scoped.
+	"openai-codex": true,
+	// scient(SA-MODEL-FRESHNESS): end
 	arkanecloud: true,
 	"opencode-go": true,
 	"opencode-zen": true,

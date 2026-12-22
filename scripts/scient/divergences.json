@@ -848,6 +848,8 @@
 				"packages/coding-agent/src/modes/rpc/wire/commands.ts",
 				"packages/catalog/src/model-cache.ts",
 				"packages/catalog/src/model-manager.ts",
+				"packages/coding-agent/src/sdk.ts",
+				"packages/catalog/src/provider-models/cache-provider-id.ts",
 				"packages/coding-agent/src/config/resolve-config-value.ts"
 			],
 			"verification": [
