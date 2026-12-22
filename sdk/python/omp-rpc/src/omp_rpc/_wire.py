@@ -541,6 +541,13 @@ class SelectOptionDetail(TypedDict):
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
+class ModelFreshness:
+    last_success_at: str | None
+    pending: bool
+    error: str | None
+
+
+@dataclass(slots=True, frozen=True, kw_only=True)
 class ModelCost:
     """Per-million-token USD rates."""
     input: float
@@ -2002,6 +2009,12 @@ class LiveConnectResult:
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
+class RefreshModelsResult:
+    models: tuple[ModelInfo, ...]
+    freshness: ModelFreshness
+
+
+@dataclass(slots=True, frozen=True, kw_only=True)
 class GetSessionLeaseResult:
     held: tuple[str, ...]
     unknown: tuple[str, ...]
@@ -2206,6 +2219,15 @@ parse_agent_message = cast("Decoder[AgentMessage]", open_record("role", frozense
 
 parse_assistant_message_event = cast("Decoder[AssistantMessageEvent]", open_record("type", frozenset({"start", "text_start", "text_delta", "text_end", "thinking_start", "thinking_delta", "thinking_end", "image_end", "toolcall_start", "toolcall_delta", "toolcall_end", "done", "error"})))
 """Decodes a `AssistantMessageEvent` open record: checks the discriminator and keeps every key."""
+
+
+def parse_model_freshness(value: object, path: str = "ModelFreshness") -> ModelFreshness:
+    payload = expect_object(value, path)
+    return ModelFreshness(
+        last_success_at=required(payload, "lastSuccessAt", nullable(decode_str), path),
+        pending=required(payload, "pending", decode_bool, path),
+        error=required(payload, "error", nullable(decode_str), path),
+    )
 
 
 def parse_model_cost(value: object, path: str = "ModelCost") -> ModelCost:
@@ -3764,6 +3786,14 @@ def parse_live_connect_result(value: object, path: str = "LiveConnectResult") ->
     )
 
 
+def parse_refresh_models_result(value: object, path: str = "RefreshModelsResult") -> RefreshModelsResult:
+    payload = expect_object(value, path)
+    return RefreshModelsResult(
+        models=required(payload, "models", array(parse_model_info), path),
+        freshness=required(payload, "freshness", parse_model_freshness, path),
+    )
+
+
 def parse_get_session_lease_result(value: object, path: str = "GetSessionLeaseResult") -> GetSessionLeaseResult:
     payload = expect_object(value, path)
     return GetSessionLeaseResult(
@@ -4160,6 +4190,13 @@ class WireClient:
         """List available models."""
         params: dict[str, object] = {}
         return required(expect_object(self._command("get_available_models", params), "get_available_models"), "models", array(parse_model_info), "get_available_models")
+
+    def refresh_models(self, force: bool | None = None) -> RefreshModelsResult:
+        """Refresh native provider discovery. Explicit force defaults true; false revalidates stale catalogs without command credential refresh."""
+        params: dict[str, object] = {}
+        if force is not None:
+            params["force"] = force
+        return parse_refresh_models_result(self._command("refresh_models", params, timeout=120), "refresh_models")
 
     def get_model_picker(self, *, query: str | None = None, limit: int | None = None) -> ModelPickerResult:
         """Model picker rows ordered and ranked as Scient Agent's session model picker shows them; a query starting with `@` lists quick roles."""
@@ -4798,6 +4835,7 @@ __all__ = [
     "ModelChangedEvent",
     "ModelCost",
     "ModelCycleResult",
+    "ModelFreshness",
     "ModelInfo",
     "ModelPickerResult",
     "ModelPickerRole",
@@ -4828,6 +4866,7 @@ __all__ = [
     "QueuedMessagesState",
     "ReadyEvent",
     "RedactedThinkingContent",
+    "RefreshModelsResult",
     "RemoveQueuedMessageResult",
     "RestoredQueuedMessage",
     "RetryFallbackAppliedEvent",
@@ -5006,6 +5045,7 @@ __all__ = [
     "parse_model_changed_event",
     "parse_model_cost",
     "parse_model_cycle_result",
+    "parse_model_freshness",
     "parse_model_info",
     "parse_model_picker_result",
     "parse_model_picker_role",
@@ -5032,6 +5072,7 @@ __all__ = [
     "parse_queued_messages_state",
     "parse_ready_event",
     "parse_redacted_thinking_content",
+    "parse_refresh_models_result",
     "parse_remove_queued_message_result",
     "parse_restored_queued_message",
     "parse_retry_fallback_applied_event",

@@ -2575,6 +2575,15 @@ impl<'de> Deserialize<'de> for AssistantMessageEvent {
 	}
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModelFreshness {
+	#[serde(rename = "lastSuccessAt", deserialize_with = "Deserialize::deserialize")]
+	pub last_success_at: Option<String>,
+	pub pending: bool,
+	#[serde(deserialize_with = "Deserialize::deserialize")]
+	pub error: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Effort {
 	#[serde(rename = "minimal")]
@@ -6057,6 +6066,20 @@ pub struct SetModelParams {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GetAvailableModelsResult {
 	pub models: Vec<ModelInfo>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub freshness: Option<ModelFreshness>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RefreshModelsParams {
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub force: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RefreshModelsResult {
+	pub models: Vec<ModelInfo>,
+	pub freshness: ModelFreshness,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -7598,6 +7621,23 @@ impl Command for GetAvailableModelsCommand {
 
 	fn decode(data: Option<Value>) -> Result<Self::Output, serde_json::Error> {
 		serde_json::from_value::<GetAvailableModelsResult>(data.unwrap_or_else(|| Value::Object(Map::new()))).map(|result| result.models)
+	}
+}
+
+/// Refresh native provider discovery. Explicit force defaults true; false revalidates stale catalogs without command credential refresh.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct RefreshModelsCommand {
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub force: Option<bool>,
+}
+
+impl Command for RefreshModelsCommand {
+	const NAME: &'static str = "refresh_models";
+	const TIMEOUT_MS: Option<u64> = Some(120000);
+	type Output = RefreshModelsResult;
+
+	fn decode(data: Option<Value>) -> Result<Self::Output, serde_json::Error> {
+		serde_json::from_value::<RefreshModelsResult>(data.unwrap_or_else(|| Value::Object(Map::new())))
 	}
 }
 

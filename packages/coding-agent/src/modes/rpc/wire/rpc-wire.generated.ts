@@ -343,6 +343,12 @@ export interface AssistantErrorEvent {
 /** Streaming update for one assistant message, discriminated by `type`. */
 export type AssistantMessageEvent = AssistantStartEvent | AssistantTextStartEvent | AssistantTextDeltaEvent | AssistantTextEndEvent | AssistantThinkingStartEvent | AssistantThinkingDeltaEvent | AssistantThinkingEndEvent | AssistantImageEndEvent | AssistantToolCallStartEvent | AssistantToolCallDeltaEvent | AssistantToolCallEndEvent | AssistantDoneEvent | AssistantErrorEvent;
 
+export interface ModelFreshness {
+	lastSuccessAt: string | null;
+	pending: boolean;
+	error: string | null;
+}
+
 export type Effort = "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "persistent";
 
 /** Thinking selector; `inherit` defers to a higher-level selector. */
@@ -2030,6 +2036,16 @@ export interface SetModelParams {
 
 export interface GetAvailableModelsResult {
 	models: ModelInfo[];
+	freshness?: ModelFreshness;
+}
+
+export interface RefreshModelsParams {
+	force?: boolean;
+}
+
+export interface RefreshModelsResult {
+	models: ModelInfo[];
+	freshness: ModelFreshness;
 }
 
 export interface GetModelPickerParams {
@@ -2277,6 +2293,7 @@ export interface RpcWireCommands {
 	set_model: { params: SetModelParams; result: ModelInfo };
 	cycle_model: { params: undefined; result: ModelCycleResult | null };
 	get_available_models: { params: undefined; result: GetAvailableModelsResult };
+	refresh_models: { params: RefreshModelsParams; result: RefreshModelsResult };
 	get_model_picker: { params: GetModelPickerParams; result: ModelPickerResult };
 	set_thinking_level: { params: SetThinkingLevelParams; result: undefined };
 	cycle_thinking_level: { params: undefined; result: ThinkingLevelCycleResult | null };
