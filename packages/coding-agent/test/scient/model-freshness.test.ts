@@ -614,7 +614,7 @@ test("explicit native command-key failure reports safe authentication state whil
 	expect(JSON.stringify(failed)).not.toContain("private-command-output");
 });
 
-for (const mode of ["offline", "warm", "full-offline"] as const) {
+for (const mode of ["offline", "warm", "full-offline", "runtime-overrides-stored"] as const) {
 	test(`weaker same-identity ${mode} discovery joins an active forced native refresh`, async () => {
 		const file = fx.dir.join("strength.yml");
 		await Bun.write(
@@ -644,6 +644,14 @@ for (const mode of ["offline", "warm", "full-offline"] as const) {
 		const force = registry.refreshProvider("openai-codex", "online", { refreshCommandCredentials: true });
 		await entered.promise;
 		let joined = false;
+		if (mode === "runtime-overrides-stored")
+			await fx.auth.credentials.set("openai-codex", {
+				type: "oauth",
+				accountId: "irrelevant-stored-account",
+				access: "stored-token",
+				refresh: "stored-refresh",
+				expires: Date.now() + 3600000,
+			});
 		const passive = (
 			mode === "offline"
 				? registry.refreshProvider("openai-codex", "offline")

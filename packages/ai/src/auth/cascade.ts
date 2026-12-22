@@ -248,22 +248,23 @@ export class KeyCascade implements KeysApi {
 	 */
 	// scient(SA-MODEL-FRESHNESS): begin - Snapshot identity without resolving keys or renewing OAuth.
 	discoveryIdentity(provider: string): string {
+		const runtime = this.#deps.overrides.runtimeKey(provider);
+		if (runtime !== undefined) return Bun.hash(JSON.stringify(["runtime", runtime])).toString(36);
+		const kind = this.source(provider, { env: "aliases" })?.kind;
+		if (kind === "config") {
+			const config = this.#deps.overrides.configKey(provider) ?? this.#deps.overrides.fallbackKey(provider);
+			return Bun.hash(JSON.stringify([kind, config, config ? $envExact(config) : undefined])).toString(36);
+		}
+		if (kind === "env") return Bun.hash(JSON.stringify([kind, getEnvApiKey(provider)])).toString(36);
 		const accounts = this.#deps.pool
 			.credentials(provider)
+			.filter(credential => kind !== "oauth" || credential.type === "oauth")
 			.map(credential =>
 				credential.type === "oauth"
 					? [credential.type, credential.accountId ?? credential.email ?? credential.access]
 					: [credential.type, credential.key],
 			);
-		return Bun.hash(
-			JSON.stringify([
-				this.#deps.overrides.runtimeKey(provider),
-				this.#deps.overrides.configKey(provider),
-				this.#deps.overrides.fallbackKey(provider),
-				getEnvApiKey(provider),
-				accounts,
-			]),
-		).toString(36);
+		return Bun.hash(JSON.stringify([kind, accounts])).toString(36);
 	}
 	// scient(SA-MODEL-FRESHNESS): end
 	source(provider: string, { env = "dedicated" }: AuthSourceOptions = {}): AuthSource | undefined {
