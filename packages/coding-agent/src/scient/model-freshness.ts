@@ -1,3 +1,4 @@
+import { withoutCommandCredentials } from "./discovery-credentials";
 import type { ModelRegistry } from "../config/model-registry";
 
 export interface ModelFreshness {
@@ -31,14 +32,21 @@ export function modelFreshness(registry: ModelRegistry): ModelFreshness {
 		.filter(
 			provider =>
 				provider.status !== "idle" &&
+				!(
+					provider.optional &&
+					provider.models.length === 0 &&
+					(provider.status === "unavailable" || provider.status === "unauthenticated")
+				) &&
 				(registry.hasConcreteAuth(provider.provider) ||
 					(configured.has(provider.provider) && !provider.optional) ||
-					provider.status === "ok" ||
-					provider.status === "empty" ||
 					(provider.optional && provider.models.length > 0)),
 		);
 	const failures = providers.filter(
-		provider => provider.error || provider.status === "unavailable" || provider.status === "unauthenticated",
+		provider =>
+			provider.error ||
+			(provider.stale && provider.source === "cache") ||
+			provider.status === "unavailable" ||
+			provider.status === "unauthenticated",
 	);
 	// Cached rows carry their last remote fetch time, including retained rows after failure.
 	const dates = providers.map(provider => provider.fetchedAt);
@@ -75,7 +83,7 @@ export async function refreshModels(registry: ModelRegistry, force = true): Prom
 		await registry.awaitBackgroundRefresh();
 		try {
 			if (force) await registry.refresh("online", { refreshCommandCredentials: true });
-			else await registry.refreshIfStale();
+			else await withoutCommandCredentials(() => registry.refreshIfStale());
 			state.error = null;
 		} catch {
 			// Provider details may contain credentials; expose a safe aggregate failure only.

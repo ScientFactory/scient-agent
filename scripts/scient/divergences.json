@@ -837,14 +837,18 @@
 			"owned": [
 				"packages/coding-agent/src/scient/model-freshness.ts",
 				"packages/coding-agent/test/scient/model-freshness.test.ts",
-				"packages/coding-agent/test/scient/rpc-model-freshness.test.ts"
+				"packages/coding-agent/test/scient/rpc-model-freshness.test.ts",
+				"packages/coding-agent/src/scient/discovery-credentials.ts"
 			],
 			"upstream": [
 				"packages/coding-agent/src/config/model-registry.ts",
 				"packages/coding-agent/src/modes/rpc/rpc-mode.ts",
 				"packages/coding-agent/src/modes/rpc/rpc-types.ts",
 				"packages/coding-agent/src/modes/rpc/wire/content.ts",
-				"packages/coding-agent/src/modes/rpc/wire/commands.ts"
+				"packages/coding-agent/src/modes/rpc/wire/commands.ts",
+				"packages/catalog/src/model-cache.ts",
+				"packages/catalog/src/model-manager.ts",
+				"packages/coding-agent/src/config/resolve-config-value.ts"
 			],
 			"verification": [
 				"bun test packages/coding-agent/test/scient/model-freshness.test.ts"

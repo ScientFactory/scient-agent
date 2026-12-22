@@ -1,3 +1,6 @@
+// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+import { withoutCommandCredentials } from "../scient/discovery-credentials";
+// scient(SA-MODEL-FRESHNESS): end
 import { deserialize, serialize } from "bun:jsc";
 import * as path from "node:path";
 import type { ApiKeyResolver, CredentialSource, FetchImpl, ResolvedApiKey, UsageProvider } from "@oh-my-pi/pi-ai";
@@ -1492,13 +1495,17 @@ export class ModelRegistry {
 		// `refresh()` synchronously reloads static config, which can reset startup
 		// discovery states. Start it on a microtask so a caller can validate
 		// against the hydrated startup catalog right after kicking the refresh off.
-		const refresh = () => this.refresh(strategy, options);
+		// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+		const refresh = () => withoutCommandCredentials(() => this.refresh(strategy, options));
+		// scient(SA-MODEL-FRESHNESS): end
 		const refreshPromise = (previousRefresh ?? Promise.resolve())
 			.then(
 				hydrateOffline
 					? async () => {
 							try {
-								await hydrateOffline();
+								// scient(SA-MODEL-FRESHNESS): begin - Deferred startup also respects passive credential policy.
+								await withoutCommandCredentials(hydrateOffline);
+								// scient(SA-MODEL-FRESHNESS): end
 							} catch (error) {
 								logger.debug("Deferred startup model cache hydration failed", { error: String(error) });
 							}
@@ -2641,6 +2648,24 @@ export class ModelRegistry {
 	 * (`isCredentialScopedModelCacheProvider`), whose discovery writes hash the
 	 * credential in; those load only through their model manager.
 	 */
+	// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+	#accountScopedCacheId(providerId: string, namespace: string): string {
+		if (providerId !== "openai-codex") return namespace;
+		const accounts = getOAuthCredentialsForProvider(this.authStorage, providerId)
+			.map(credential => oauthAccountKey(credential) ?? credential.access)
+			.sort();
+		const scope = accounts.length
+			? accounts
+			: [
+					getEnvApiKey(providerId) ??
+						this.#runtimeProviderApiKeys.get(providerId)?.keyConfig ??
+						this.#providerOverrides.get(providerId)?.apiKey ??
+						"",
+				];
+		return `${namespace}:accounts-v1:${Bun.hash(JSON.stringify(scope)).toString(36)}`;
+	}
+
+	// scient(SA-MODEL-FRESHNESS): end
 	#resolveStartupModelCacheProviderId(providerId: string): string {
 		const gateway = this.#piNativeGateway(providerId);
 		if (gateway) return resolvePiNativeModelCacheProviderId(providerId, gateway);
@@ -2648,7 +2673,9 @@ export class ModelRegistry {
 			this.#runtimeProviderOverrides.get(providerId)?.baseUrl ??
 			this.#providerOverrides.get(providerId)?.baseUrl ??
 			(this.#hasFullSnapshot ? this.getProviderBaseUrl(providerId) : undefined);
-		return resolveModelCacheProviderId(providerId, { baseUrl });
+		// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+		return this.#accountScopedCacheId(providerId, resolveModelCacheProviderId(providerId, { baseUrl }));
+		// scient(SA-MODEL-FRESHNESS): end
 	}
 
 	/**
@@ -3843,7 +3870,9 @@ export class ModelRegistry {
 					status: "unauthenticated",
 					optional: providerConfig.optional ?? false,
 					stale: cached !== null,
-					fetchedAt: cached?.updatedAt,
+					// scient(SA-MODEL-FRESHNESS): begin - Keep remote time when authentication is unavailable.
+					fetchedAt: cached?.successfulAt,
+					// scient(SA-MODEL-FRESHNESS): end
 					models: cached?.models.map(model => model.id) ?? [],
 				});
 				this.#lastDiscoveryWarnings.delete(providerConfig.provider);
@@ -3959,7 +3988,7 @@ export class ModelRegistry {
 			optional: providerConfig.optional ?? false,
 			stale: result.stale || status === "cached" || ((cacheOlderThanConfig || bypassFreshCache) && status !== "ok"),
 			// scient(SA-MODEL-FRESHNESS): begin - Cache reads retain the remote fetch timestamp.
-			fetchedAt: result.updatedAt ?? cached?.updatedAt,
+			fetchedAt: result.updatedAt ?? cached?.successfulAt,
 			// scient(SA-MODEL-FRESHNESS): end
 			models: result.models.map(model => model.id),
 			error: discoveryError,
@@ -4403,6 +4432,12 @@ export class ModelRegistry {
 	 * roster fetch; caching, merging, and authority stay the built-in manager's.
 	 */
 	#withRuntimeDiscovery(options: ModelManagerOptions<Api>, apiKey: string | undefined): ModelManagerOptions<Api> {
+		// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+		options = {
+			...options,
+			cacheProviderId: this.#accountScopedCacheId(options.providerId, options.cacheProviderId ?? options.providerId),
+		};
+		// scient(SA-MODEL-FRESHNESS): end
 		const discover = this.#runtimeDiscoveries.get(options.providerId);
 		if (!discover) return options;
 		const providerId = options.providerId;
@@ -5113,8 +5148,26 @@ export class ModelRegistry {
 	 * excludes role-specific runners so existing session callers remain chat-only.
 	 * Pass `"all"` to retrieve the complete catalog.
 	 */
+	// scient(SA-MODEL-FRESHNESS): begin - A removed OAuth account cannot keep its catalog rows visible.
+	#activeAccountModels(models: Model<Api>[]): Model<Api>[] {
+		const active = new Map<string, Set<string>>();
+		for (const { provider, credential } of this.authStorage.credentials.list()) {
+			if (credential.type !== "oauth") continue;
+			const key = oauthAccountKey(credential);
+			if (key === undefined) continue;
+			const keys = active.get(provider) ?? new Set<string>();
+			keys.add(key);
+			active.set(provider, keys);
+		}
+		const visible = (model: Model<Api>) =>
+			!model.accountAccess || Object.keys(model.accountAccess).some(key => active.get(model.provider)?.has(key));
+		return models.every(visible) ? models : models.filter(visible);
+	}
+	// scient(SA-MODEL-FRESHNESS): end
 	getAll(kind: ModelKind | "all" = "chat"): Model<Api>[] {
-		const models = this.#ensureFullSnapshot();
+		// scient(SA-MODEL-FRESHNESS): begin - Apply current account membership to a warm snapshot.
+		const models = this.#activeAccountModels(this.#ensureFullSnapshot());
+		// scient(SA-MODEL-FRESHNESS): end
 		if (kind === "all") return models;
 		let snapshots = this.#fullKindSnapshots.get(models);
 		if (!snapshots) {
@@ -5602,7 +5655,13 @@ export class ModelRegistry {
 	 */
 	find(provider: string, modelId: string): Model<Api> | undefined {
 		if (this.#isProviderDisabled(provider)) return undefined;
-		return resolveProviderModelReference(provider, modelId, this.#modelsForProviderLookup(provider));
+		// scient(SA-MODEL-FRESHNESS): begin - Literal lookup must obey the current account roster too.
+		return resolveProviderModelReference(
+			provider,
+			modelId,
+			this.#activeAccountModels(this.#modelsForProviderLookup(provider)),
+		);
+		// scient(SA-MODEL-FRESHNESS): end
 	}
 
 	/** Whether settings disable `provider` (`disabledProviders`). */

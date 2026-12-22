@@ -253,6 +253,9 @@ export interface CacheEntry<TApi extends Api = Api> {
 	 * written by an authoritative discovery result?" after such a write.
 	 */
 	payloadAuthoritative: boolean;
+	// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+	successfulAt?: number;
+	// scient(SA-MODEL-FRESHNESS): end
 	updatedAt: number;
 	/** Model ids whose live headers were intentionally omitted from disk. */
 	headerOmittedModelIds: readonly string[];
@@ -348,6 +351,11 @@ function initializeDb(db: Database): void {
 	// replacements do not need freed overflow pages zero-filled (that doubled
 	// the I/O of every multi-MB refresh). The legacy credential purge (#5780)
 	// re-enables ON just around its DELETE.
+	// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+	db.run(
+		"CREATE TABLE IF NOT EXISTS scient_model_cache_success (provider_id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL)",
+	);
+	// scient(SA-MODEL-FRESHNESS): end
 	db.run("PRAGMA secure_delete = FAST");
 	db.run("PRAGMA journal_mode = WAL");
 	// A cache needs WAL's crash consistency, not a per-commit fsync: a power
@@ -1239,6 +1247,13 @@ function parseCacheRow<TApi extends Api>(
 		fresh,
 		authoritative,
 		payloadAuthoritative: row.authoritative === 1,
+		// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+		successfulAt: db
+			.query<{ updated_at: number }, [string]>(
+				"SELECT updated_at FROM scient_model_cache_success WHERE provider_id = ?",
+			)
+			.get(providerId)?.updated_at,
+		// scient(SA-MODEL-FRESHNESS): end
 		payloadIdentity: payloadIdentity(row),
 		updatedAt,
 		headerOmittedModelIds,
@@ -1459,6 +1474,13 @@ function storedRowUnchanged(db: Database, write: CacheRowWrite): boolean {
  * drops the stale side row and prunes the provider's other policies.
  */
 function applyCacheRowWrite(db: Database, write: CacheRowWrite): "skipped" | "refreshed" | "written" {
+	// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+	if (write.authoritative)
+		db.run(
+			"INSERT INTO scient_model_cache_success VALUES (?, ?) ON CONFLICT(provider_id) DO UPDATE SET updated_at = excluded.updated_at",
+			[write.providerId, write.updatedAt],
+		);
+	// scient(SA-MODEL-FRESHNESS): end
 	const policy = compactModelPolicy;
 	const authoritativeFlag = write.authoritative ? 1 : 0;
 	const stored = matchingStoredRow(db, write);
@@ -1786,3 +1808,19 @@ function beginImmediateWithoutWaiting(db: Database): boolean {
 		db.run(`PRAGMA busy_timeout = ${getDbBusyTimeoutMs()}`);
 	}
 }
+// scient(SA-MODEL-FRESHNESS): begin - Track successful remote fetches separately from retry backoff.
+export function recordModelCacheSuccess(providerId: string, at: number, dbPath?: string): void {
+	try {
+		const { resolvedPath, shared } = resolveCacheDb(dbPath);
+		runModelCacheDb(resolvedPath, shared, db =>
+			db.run(
+				"INSERT INTO scient_model_cache_success VALUES (?, ?) ON CONFLICT(provider_id) DO UPDATE SET updated_at = excluded.updated_at",
+				[providerId, at],
+			),
+		);
+		readRowCache.delete(readCacheKey(resolvedPath, providerId));
+	} catch {
+		/* Cache metadata is best effort, like the catalog payload. */
+	}
+}
+// scient(SA-MODEL-FRESHNESS): end
