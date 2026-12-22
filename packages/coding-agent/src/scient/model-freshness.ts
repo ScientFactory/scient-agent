@@ -8,7 +8,7 @@ export interface ModelFreshness {
 }
 
 interface RefreshState {
-	scope?: number;
+	scope?: bigint;
 	lastSuccessAt: string | null;
 	pending?: Promise<void>;
 	forced?: boolean;
@@ -19,7 +19,11 @@ const states = new WeakMap<ModelRegistry, RefreshState>();
 function stateFor(registry: ModelRegistry): RefreshState {
 	let state = states.get(registry);
 	if (!state) {
-		state = { error: null, lastSuccessAt: null };
+		state = {
+			error: null,
+			lastSuccessAt: null,
+			scope: Bun.hash(JSON.stringify(registry.authStorage.credentials.all())),
+		};
 		states.set(registry, state);
 	}
 	return state;
