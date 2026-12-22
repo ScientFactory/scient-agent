@@ -5463,7 +5463,10 @@ export class ModelRegistry {
 	getAvailableForProviders(providers: ReadonlySet<string>, kind: ModelKind | "all" = "chat"): Model<Api>[] {
 		const requested = new Set([...providers].map(provider => provider.trim().toLowerCase()).filter(Boolean));
 		const isProviderAvailable = this.#createProviderAvailabilityCheck();
-		const full = this.#fullSnapshotForRead();
+		// scient(SA-MODEL-FRESHNESS): begin - Available rows obey current account membership.
+		const snapshot = this.#fullSnapshotForRead();
+		const full = snapshot ? this.#activeAccountModels(snapshot) : undefined;
+		// scient(SA-MODEL-FRESHNESS): end
 		if (full) {
 			// Both provider checks once per provider, not per model.
 			const listed = new Map<string, boolean>();
@@ -5488,10 +5491,16 @@ export class ModelRegistry {
 		// those rather than extending the lifetime of their output.
 		if (availableProviders.size <= 1 && !this.#modelModifierCanApply()) {
 			if (!availableProviders.size) return [];
-			const models = this.#modelsForProviderLookup(availableProviders.values().next().value!);
+			// scient(SA-MODEL-FRESHNESS): begin - Apply the same membership rule to lazy provider snapshots.
+			const models = this.#activeAccountModels(
+				this.#modelsForProviderLookup(availableProviders.values().next().value!),
+			);
+			// scient(SA-MODEL-FRESHNESS): end
 			return kind === "all" ? models.slice() : models.filter(model => modelKind(model) === kind);
 		}
-		const models = this.#composeStaticModels(availableProviders);
+		// scient(SA-MODEL-FRESHNESS): begin - Apply membership to multi-provider lazy composition.
+		const models = this.#activeAccountModels(this.#composeStaticModels(availableProviders));
+		// scient(SA-MODEL-FRESHNESS): end
 		return kind === "all" ? models : models.filter(model => modelKind(model) === kind);
 	}
 
