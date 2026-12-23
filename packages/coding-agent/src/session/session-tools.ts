@@ -114,6 +114,7 @@ import { SESSION_AGENT_NOTICE_TYPE } from "./queued-messages";
 import type { SessionManager } from "./session-manager";
 import { carriesToolChanges } from "@oh-my-pi/pi-ai/utils/tool-carry";
 // scient(SA-PROMPT-CACHE): begin - Over RPC tool changes apply at once unless configured.
+import { applyLateTools, type LateToolEntry, type LateToolHost, type LateToolInstall } from "../scient/late-tool-batch";
 import { appliesToolChangesAtOnce } from "../scient/prompt-cache";
 // scient(SA-PROMPT-CACHE): end
 import { cfgDisabledExtensions, cfgSkills, type SkillsSettings } from "../extensibility/settings";
@@ -770,12 +771,9 @@ export class SessionTools {
 	 */
 	#promptSurfaceScope = new AsyncLocalStorage<PromptSurface>();
 	#toolRegistryMutationTail: Promise<void> = Promise.resolve();
-	// scient(SA-PROMPT-CACHE): begin - A burst of tool changes renders the prompt once.
-	/** Late extension tool registrations queued or running, so one with others behind it leaves the render to them. */
-	#lateToolRegistrationsQueued = 0;
-	#inLateToolRegistration = false;
-	/** A fold was held for a queued registration; the burst renders it once it drains. */
-	#foldHeld = false;
+	// scient(SA-PROMPT-CACHE): begin - A burst of late tools is one roster change.
+	/** The queued run of late registrations, joinable until it starts or another mutation queues behind it. */
+	#lateTools: { entries: LateToolEntry[]; tail: Promise<void> } | undefined;
 	// scient(SA-PROMPT-CACHE): end
 	#rebuildSystemPrompt: SessionToolsOptions["rebuildSystemPrompt"];
 	#getMcpServerInstructions: SessionToolsOptions["getMcpServerInstructions"];
@@ -1413,35 +1411,42 @@ export class SessionTools {
 		return operation;
 	}
 
-	// scient(SA-PROMPT-CACHE): begin - A burst of tool changes renders the prompt once.
+	// scient(SA-PROMPT-CACHE): begin - A burst of late tools is one roster change.
 	/**
-	 * Runs one tool an extension registers after startup as a {@link runToolRegistryMutation}. Each
-	 * is its own mutation with its own deadline, and connectors add hundreds at once: while others
-	 * wait behind one, its fold is held, and the last of them, or a flush once they drain, renders.
+	 * Installs one tool an extension registers after startup, in the {@link runToolRegistryMutation}
+	 * order. New tools with no other mutation between them share one roster change (see
+	 * {@link applyLateTools}). Settles with this registration's own result.
 	 */
-	runLateToolRegistration<T>(mutation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
-		this.#lateToolRegistrationsQueued += 1;
-		const operation = this.runToolRegistryMutation(async () => {
-			this.#inLateToolRegistration = true;
-			try {
-				return await mutation();
-			} finally {
-				this.#inLateToolRegistration = false;
-			}
-		}, signal);
-		const settle = () => {
-			this.#lateToolRegistrationsQueued -= 1;
-			// The burst's last registration may not have applied (returned early or aborted).
-			if (this.#lateToolRegistrationsQueued > 0 || !this.#foldHeld) return;
-			this.#foldHeld = false;
-			void this.runToolRegistryMutation(async () => {
-				if (!this.#host.isDisposed()) {
-					await this.#applyActiveToolsByName(this.getEnabledToolNames());
-				}
-			}).catch(error => logger.warn("Held tool change was not applied", { error: String(error) }));
+	runLateToolRegistration(
+		install: LateToolInstall,
+		{ name, signal }: { name: string; signal: AbortSignal },
+		host: LateToolHost,
+	): Promise<void> {
+		const { promise, resolve, reject } = Promise.withResolvers<void>();
+		const entry: LateToolEntry = {
+			replaces: () => this.#toolRegistry.has(name),
+			install,
+			signal,
+			settle: failure => (failure ? reject(failure.error) : resolve()),
 		};
-		void operation.then(settle, settle);
-		return operation;
+		const apply = (entries: readonly LateToolEntry[]) =>
+			applyLateTools(entries, host).catch(error => {
+				for (const unsettled of entries) unsettled.settle({ error });
+			});
+		if (this.#toolRegistryMutationScope.getStore()) {
+			// Inside a mutation there is no queue to share: waiting for one would wait for that mutation.
+			void apply([entry]);
+		} else if (this.#lateTools?.tail === this.#toolRegistryMutationTail) {
+			this.#lateTools.entries.push(entry);
+		} else {
+			const entries = [entry];
+			void this.runToolRegistryMutation(() => {
+				if (this.#lateTools?.entries === entries) this.#lateTools = undefined;
+				return apply(entries);
+			});
+			this.#lateTools = { entries, tail: this.#toolRegistryMutationTail };
+		}
+		return untilAborted(signal, promise);
 	}
 	// scient(SA-PROMPT-CACHE): end
 	/** Names of every registered tool. */
@@ -1953,29 +1958,38 @@ export class SessionTools {
 		this.#setActiveToolNames?.(validToolNames);
 
 		// Executable tools follow live state at once; the wire head only moves at a fold.
-		const candidate = this.#derivePromptSurface();
-		const mountedTools = [...mountNames].flatMap(name => {
-			const tool = this.#toolRegistry.get(name);
-			return tool ? [tool] : [];
-		});
-		const signature = this.#promptSurfaceScope.run(candidate, () =>
-			this.#computeAppliedToolSignature(validToolNames, tools, mountedTools),
-		);
 		// scient(SA-PROMPT-CACHE): begin - Over RPC tool changes apply at once, measured against the declared tools.
 		const atOnce = appliesToolChangesAtOnce(this.#host.settings);
-		// A head restored from the branch can carry another head's signature: the declared tools decide.
-		const declared = atOnce ? this.#declaredToolChange(validToolNames, tools) : undefined;
+		let candidate: PromptSurface;
+		let signature: string;
+		let declared: "schema" | "roster" | undefined;
+		try {
+			candidate = this.#derivePromptSurface();
+			const mountedTools = [...mountNames].flatMap(name => {
+				const tool = this.#toolRegistry.get(name);
+				return tool ? [tool] : [];
+			});
+			signature = this.#promptSurfaceScope.run(candidate, () =>
+				this.#computeAppliedToolSignature(validToolNames, tools, mountedTools),
+			);
+			// A head restored from the branch can carry another head's signature: the declared tools decide.
+			declared = atOnce ? this.#declaredToolChange(validToolNames, tools) : undefined;
+		} catch (error) {
+			// A tool that cannot be described leaves the roster as it was.
+			this.#setMountedNames(previousMounted);
+			this.#setActiveToolNames?.(previousActiveToolNames);
+			this.#enabledToolNames = previousEnabledToolNames;
+			this.#evalBoundNames = previousEvalBoundNames;
+			this.#transportDemotedNames = previousTransportDemotedNames;
+			throw error;
+		}
 		const changed = signature !== this.#headSignature || declared !== undefined;
 		// `context.applyToolChangesImmediately` trades the cached prefix for tools that apply at once,
 		// where the provider cannot carry the change after the prefix for free.
 		const model = this.#host.model();
 		const immediate = atOnce && !(model && this.#carries(model));
 		// A carried change keeps declared tools as declared, so a changed schema needs a full declaration.
-		const due = (force || changed) && (this.#headFoldAllowed(force) || immediate || declared === "schema");
-		// A late tool registration with others waiting behind it holds its fold as drift (see runLateToolRegistration).
-		const held = due && !force && this.#inLateToolRegistration && this.#lateToolRegistrationsQueued > 1;
-		const fold = due && !held;
-		this.#foldHeld = held || (this.#foldHeld && !fold);
+		const fold = (force || changed) && (this.#headFoldAllowed(force) || immediate || declared === "schema");
 		// scient(SA-PROMPT-CACHE): end
 		// A new model's first head reuses the rendered prompt when nothing it renders from changed.
 		const reusePrompt =
@@ -2017,10 +2031,6 @@ export class SessionTools {
 			this.#headSignature = signature;
 			if (!this.#rebuildSystemPrompt) this.#promptSurface = candidate;
 			this.#commitHead(undefined, foldCause ?? "roster");
-			// scient(SA-PROMPT-CACHE): begin - A burst of tool changes renders the prompt once.
-		} else if (held) {
-			this.#headDrift = true;
-			// scient(SA-PROMPT-CACHE): end
 		} else if (changed) {
 			this.#headDrift = true;
 			this.#commitHead(undefined, "tool-change", true);
