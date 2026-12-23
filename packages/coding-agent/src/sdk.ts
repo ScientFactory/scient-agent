@@ -6524,10 +6524,10 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			// Capture ordinary extension precedence while the listener observes this exact registration.
 			// A later same-name registration may replace the extension map before serialized activation runs.
 			const isEffectiveRegistrant = extensionRunner.getRegisteredTool(name) === registered;
-			// scient(SA-PROMPT-CACHE): begin - A burst of late tools renders the prompt once.
-			const activation = session.runLateToolRegistration(async () => {
+			// scient(SA-PROMPT-CACHE): begin - A burst of late tools is one roster change.
+			const registration = { name, signal: activationSignal };
+			const activation = session.runLateToolRegistration(stage => {
 				// scient(SA-PROMPT-CACHE): end
-				activationSignal.throwIfAborted();
 				const existingTool = toolRegistry.get(name);
 				const previousExtensionMcpTool = session.getExtensionMCPTool(name);
 				const wasMcpManagerTool = session.hasMCPManagerTool(name);
@@ -6547,10 +6547,14 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 					return;
 				}
 
-				const enabled = session.getEnabledToolNames();
+				// scient(SA-PROMPT-CACHE): begin - Builds on the registrations staged before this one.
+				const enabled = stage.enabled;
+				// scient(SA-PROMPT-CACHE): end
 				const alreadyEnabled = enabled.includes(name);
 				const explicitlyRequested = explicitlyRequestedToolNameSet?.has(name) === true;
-				const mounted = session.getMountedToolCommandNames();
+				// scient(SA-PROMPT-CACHE): begin - Builds on the registrations staged before this one.
+				const mounted = stage.mounted;
+				// scient(SA-PROMPT-CACHE): end
 				const wasBuiltIn = builtInRegistryToolNames.has(name);
 				// Restricted callers own the active list: an admitted late tool joins the
 				// registry but activates only when named or already enabled.
@@ -6559,39 +6563,8 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				builtInRegistryToolNames.delete(name);
 				session.setToolBuiltIn(name, false);
 				session.setExtensionMCPTool(name, liveTool);
-				try {
-					if ((registered.definition.defaultInactive || registered.definition.hidden) && !explicitlyRequested) {
-						if (!alreadyEnabled) return;
-						await session.setActiveToolPresentation(
-							enabled.filter(enabledName => enabledName !== name),
-							mounted.filter(mountedName => mountedName !== name),
-							activationSignal,
-						);
-						return;
-					}
-					// Re-registration refreshes the implementation, but it must not reverse an
-					// explicit setActiveTools() decision that disabled the previous definition.
-					if ((existingTool && !alreadyEnabled) || !activates) return;
-					const shouldMount =
-						!explicitlyRequested &&
-						toolSession.toolCommands !== undefined &&
-						commandHostAvailable() &&
-						enabled.includes("bash") &&
-						isMountableAsToolCommand(liveTool);
-					const nextMounted = shouldMount
-						? mounted.includes(name)
-							? mounted
-							: [...mounted, name]
-						: mounted.filter(mountedName => mountedName !== name);
-					await session.setActiveToolPresentation(
-						alreadyEnabled ? enabled : [...enabled, name],
-						nextMounted,
-						activationSignal,
-					);
-					// A replacement may reword what the head renders (a mounted command's docs) without
-					// changing the applied signature: propose a re-render.
-					if (existingTool) await session.proposeHeadRefresh();
-				} catch (error) {
+				// scient(SA-PROMPT-CACHE): begin - The run applies the staged roster, and undoes it if that fails.
+				stage.onUndo(() => {
 					if (existingTool) {
 						toolRegistry.set(name, existingTool);
 					} else {
@@ -6601,9 +6574,35 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 					session.setToolBuiltIn(name, wasBuiltIn);
 					session.setExtensionMCPTool(name, previousExtensionMcpTool);
 					session.setMCPManagerTool(name, wasMcpManagerTool);
-					throw error;
+				});
+				if ((registered.definition.defaultInactive || registered.definition.hidden) && !explicitlyRequested) {
+					if (!alreadyEnabled) return;
+					stage.present(
+						enabled.filter(enabledName => enabledName !== name),
+						mounted.filter(mountedName => mountedName !== name),
+					);
+					return;
 				}
-			}, activationSignal);
+				// Re-registration refreshes the implementation, but it must not reverse an
+				// explicit setActiveTools() decision that disabled the previous definition.
+				if ((existingTool && !alreadyEnabled) || !activates) return;
+				const shouldMount =
+					!explicitlyRequested &&
+					toolSession.toolCommands !== undefined &&
+					commandHostAvailable() &&
+					enabled.includes("bash") &&
+					isMountableAsToolCommand(liveTool);
+				const nextMounted = shouldMount
+					? mounted.includes(name)
+						? mounted
+						: [...mounted, name]
+					: mounted.filter(mountedName => mountedName !== name);
+				stage.present(alreadyEnabled ? enabled : [...enabled, name], nextMounted);
+				// A replacement may reword what the head renders (a mounted command's docs) without
+				// changing the applied signature: propose a re-render.
+				if (existingTool) stage.refreshHead();
+			}, registration);
+			// scient(SA-PROMPT-CACHE): end
 			scheduledToolRegistrations.set(registered, activation);
 			return activation;
 		};
