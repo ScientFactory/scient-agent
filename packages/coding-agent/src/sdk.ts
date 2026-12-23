@@ -6612,11 +6612,14 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 
 			// Close the construction race: a background registration can land after
 			// the initial snapshot but before the live listener above is attached.
-			for (const registered of extensionRunner.getAllRegisteredTools()) {
-				if (!initialRegisteredTools.has(registered)) {
-					await scheduleToolRegistration(registered);
-				}
-			}
+			// scient(SA-PROMPT-CACHE): begin - Scheduled together, so a listing that lands here is one roster change too.
+			await Promise.all(
+				extensionRunner
+					.getAllRegisteredTools()
+					.filter(registered => !initialRegisteredTools.has(registered))
+					.map(registered => scheduleToolRegistration(registered)),
+			);
+			// scient(SA-PROMPT-CACHE): end
 		}
 		if (agentKind === "main") {
 			// Live skills/commands discovery settings: rediscover skills and file slash
