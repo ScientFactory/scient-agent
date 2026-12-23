@@ -13,7 +13,7 @@ import {
 	type LateToolHost,
 } from "@oh-my-pi/pi-coding-agent/scient/late-tool-batch";
 import { createAgentSession, discoverAuthStorage } from "@oh-my-pi/pi-coding-agent/sdk";
-import type { AgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session";
+import { AgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session";
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
 import { removeSyncWithRetries } from "@oh-my-pi/pi-utils";
 import { bareSessionOptions } from "../helpers/sdk-bare-session";
@@ -59,7 +59,7 @@ describe("late extension tools in a live session", () => {
 		removeSyncWithRetries(dir);
 	});
 
-	const open = async (extension: ExtensionFactory, settings: Settings) => {
+	const open = async (extension: ExtensionFactory, settings: Settings, onRender?: () => void) => {
 		const { session } = await createAgentSession({
 			...bareSessionOptions(),
 			cwd: dir,
@@ -71,6 +71,10 @@ describe("late extension tools in a live session", () => {
 			rules: [],
 			workspaceTree: { rootPath: dir, rendered: "", truncated: false, totalLines: 0, agentsMdFiles: [] },
 			extensions: [extension],
+			systemPrompt: defaultPrompt => {
+				onRender?.();
+				return defaultPrompt;
+			},
 		});
 		sessions.push(session);
 		return session;
@@ -103,6 +107,24 @@ describe("late extension tools in a live session", () => {
 		expect(presented).toHaveLength(1);
 		expect(session.getEnabledToolNames()).toEqual(expect.arrayContaining(names));
 		expect(session.getMountedToolCommandNames()).toEqual(expect.arrayContaining(names));
+	});
+
+	it("applies the roster once for a listing that arrives while the session is being built", async () => {
+		const names = Array.from({ length: 50 }, (_, index) => `early_tool_${index}`);
+		const applied = vi.spyOn(AgentSession.prototype, "setActiveToolPresentation");
+		let api: ExtensionAPI | undefined;
+		// The prompt is first rendered after the initial tools are read and before late ones are heard.
+		const session = await open(
+			pi => {
+				api = pi;
+			},
+			Settings.isolated(),
+			() => {
+				for (const name of names.splice(0)) api?.registerTool(connectorTool(name));
+			},
+		);
+		expect(applied).toHaveBeenCalledTimes(1);
+		expect(session.getEnabledToolNames()).toEqual(expect.arrayContaining(["early_tool_0", "early_tool_49"]));
 	});
 
 	it("keeps a selection made between two registrations in its place", async () => {
