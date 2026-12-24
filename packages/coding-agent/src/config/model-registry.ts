@@ -724,9 +724,6 @@ export class ModelRegistry {
 	#backgroundRefresh?: Promise<void>;
 	/** When the last catalog refresh that may reach the network started; undefined until one runs. */
 	#lastOnlineRefreshAt?: number;
-	// scient(SA-MODEL-FRESHNESS): begin - A picker opened after an account switch shows the new account.
-	#lastOnlineCredentials?: bigint;
-	// scient(SA-MODEL-FRESHNESS): end
 	#discoveryRetry?: Promise<void>;
 	#lastDiscoveryRetryAt = Number.NEGATIVE_INFINITY;
 	/** Account-coverage discovery passes in flight, by provider; see {@link #checkDiscoveryAccountCoverage}. */
@@ -1281,9 +1278,6 @@ export class ModelRegistry {
 		this.#reloadStaticModelsForRefresh(options);
 		if (!options?.keepSuppressedSelectors) this.#suppressedSelectors.clear();
 		if (strategy !== "offline") this.#lastOnlineRefreshAt = Date.now();
-		// scient(SA-MODEL-FRESHNESS): begin - A picker opened after an account switch shows the new account.
-		if (strategy !== "offline") this.#lastOnlineCredentials = this.discoveryCredentialIdentity();
-		// scient(SA-MODEL-FRESHNESS): end
 		const probes = strategy === "offline" ? undefined : this.#probeEndpointTypes();
 		await this.#refreshRuntimeDiscoveries(
 			strategy,
@@ -1609,15 +1603,7 @@ export class ModelRegistry {
 			await this.#backgroundRefresh;
 			changed = true;
 		}
-		// scient(SA-MODEL-FRESHNESS): begin - A picker opened after an account switch shows the new account.
-		const switched =
-			this.#lastOnlineCredentials !== undefined &&
-			this.#lastOnlineCredentials !== this.discoveryCredentialIdentity();
-		if (
-			this.#lastOnlineRefreshAt !== undefined &&
-			(switched || Date.now() - this.#lastOnlineRefreshAt >= DEFAULT_CACHE_TTL_MS)
-		) {
-			// scient(SA-MODEL-FRESHNESS): end
+		if (this.#lastOnlineRefreshAt !== undefined && Date.now() - this.#lastOnlineRefreshAt >= DEFAULT_CACHE_TTL_MS) {
 			// Providers whose cache is still fresh (another process refreshed them)
 			// replay it; only expired ones fetch. Opening a picker lifts no
 			// retry-fallback cooldown.
@@ -1629,6 +1615,15 @@ export class ModelRegistry {
 			await this.refresh("offline");
 			changed = true;
 		}
+		// scient(SA-MODEL-FRESHNESS): begin - A picker opened after an account switch shows the new account.
+		const switched = [...this.#onlineCredentials]
+			.filter(([provider, credentials]) => credentials !== this.#discoveryCredentialHash(provider))
+			.map(([provider]) => provider);
+		if (switched.length > 0) {
+			await this.refreshDiscoverableProviders(switched);
+			changed = true;
+		}
+		// scient(SA-MODEL-FRESHNESS): end
 		return changed;
 	}
 
@@ -2761,9 +2756,12 @@ export class ModelRegistry {
 	 * credential, so a signed-out provider keeps its last roster.
 	 */
 	#configuredCacheOwner(provider: string): string | undefined {
-		if (this.#keylessProviders.has(provider) || !this.#discoveryCredentialIdentity(provider)) return undefined;
+		if (!this.#discoveryCredentialIdentity(provider)) return undefined;
 		return this.#discoveryCredentialHash(provider).toString(36);
 	}
+
+	/** The credential each provider was last discovered online with. */
+	readonly #onlineCredentials = new Map<string, bigint>();
 
 	/** Owners of the configured rosters {@link #cachedDiscoverableModels} was loaded from. */
 	readonly #cachedRosterOwners = new Map<string, string>();
@@ -3552,6 +3550,8 @@ export class ModelRegistry {
 			}
 			try {
 				if (owned.size) {
+					if (strategy !== "offline")
+						for (const [provider, lease] of owned) this.#onlineCredentials.set(provider, lease.credentials);
 					// Owning every provider keeps the unfiltered pass, which replaces the catalog metrics.
 					const filter =
 						providerFilter === undefined && owned.size === providers.size ? undefined : new Set(owned.keys());
@@ -3901,6 +3901,9 @@ export class ModelRegistry {
 		}
 
 		const replacedProviderSet = new Set(replacedConfiguredProviders);
+		// scient(SA-MODEL-FRESHNESS): begin - A mirror may have loaded saved rows this registry never saw.
+		for (const provider of replacedConfiguredProviders) this.#replacedCacheProviders.add(provider);
+		// scient(SA-MODEL-FRESHNESS): end
 		for (const provider of builtInDiscovery.replaceRuntimeProviders) {
 			replacedProviderSet.add(provider);
 			this.#replacedCacheProviders.add(provider);
@@ -4143,7 +4146,7 @@ export class ModelRegistry {
 		const cached = readCache();
 		// Signed out, the provider shows its last roster, whose owner may not be the last one asked for.
 		const shownOwner = cacheOwner ? undefined : cached && modelCacheOwner(cached);
-		if (shownOwner) this.#effectiveDiscoveryScopes.set(providerConfig.provider, shownOwner);
+		if (shownOwner) this.#adoptDiscoveryScope(providerConfig.provider, shownOwner);
 		// scient(SA-MODEL-FRESHNESS): end
 		const cacheOlderThanConfig = cached !== null && this.#isDiscoveryCacheOlderThanModelsConfig(cached.updatedAt);
 		const bypassFreshCache = providerConfig.discovery.type === "llama.cpp" && strategy === "online-if-uncached";

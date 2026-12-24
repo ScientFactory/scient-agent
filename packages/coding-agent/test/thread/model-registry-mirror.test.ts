@@ -464,6 +464,30 @@ describe("worker model registry mirror", () => {
 			expect(await ids(main)).toEqual(["only-b"]);
 		});
 
+		it("matches a second mirror in the same worker to main's key as it is now", async () => {
+			online.clear();
+			online.add("a").add("b");
+			authStorage.keys.setRuntime("gateway", "key-a");
+			await open().refreshProvider("gateway", "online");
+			expect(await ids(open())).toEqual(["only-a"]);
+			authStorage.keys.setRuntime("gateway", "key-b");
+			await open().refreshProvider("gateway", "online");
+			expect(await ids(open())).toEqual(["only-b"]);
+		});
+
+		it("drops saved models that only the worker had loaded", async () => {
+			online.clear();
+			online.add("a").add("b");
+			await signIn("a");
+			const main = open();
+			main.getAll("all");
+			await open().refreshProvider("gateway", "online");
+			await probe.providerModels(main, "gateway");
+			await signIn("b");
+			await main.refreshDiscoverableProviders(["gateway"], "online");
+			expect(await ids(main)).toEqual(["only-b"]);
+		});
+
 		it("replaces a worker's saved list without a reload", async () => {
 			online.clear();
 			online.add("a").add("b");
