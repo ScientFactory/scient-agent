@@ -1288,7 +1288,10 @@ export class InteractiveMode implements InteractiveModeContext {
 		}
 		const fence = markdownFenceFor(command);
 		const text = `Re-run background job ${id} in the background, unchanged (it failed):\n${fence}sh\n${command}\n${fence}`;
-		const send = this.session.isStreaming ? this.session.followUp(text) : this.session.prompt(text);
+		// scient(SA-AGENT-PLUGINS): begin - A prompt a plugin hook is judging has the next turn: queue behind it.
+		const behind = this.session.isJudgingPrompt ? ({ streamingBehavior: "followUp" } as const) : undefined;
+		const send = this.session.isStreaming ? this.session.followUp(text) : this.session.prompt(text, behind);
+		// scient(SA-AGENT-PLUGINS): end
 		Promise.resolve(send).catch((error: unknown) =>
 			this.showError(error instanceof Error ? error.message : String(error)),
 		);
