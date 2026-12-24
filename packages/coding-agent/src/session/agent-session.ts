@@ -11274,21 +11274,29 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		const claimEpoch = this.#inFlightEpoch;
 		this.#clientPromptInFlightCount++;
 		const followUps = this.#createPromptFollowUps(options?.followUps);
+		// scient(SA-AGENT-PLUGINS): begin - One owner from the first follow-up through dispatch.
+		const outcome: PromptDispatchOutcome = { sessionClaimed: false };
+		// scient(SA-AGENT-PLUGINS): end
 		try {
 			this.#rejectQueuedExtensionCommands(options?.followUps);
-			if (followUps) await this.#preparePromptFollowUps(followUps);
+			// scient(SA-AGENT-PLUGINS): begin - A busy batch must not reach a handler.
+			if (followUps) {
+				if (this.#handlesPromptSubmit()) {
+					if (!options?.streamingBehavior) await this.#waitOutAgentStartedRuns();
+					this.#reserveJudgedTurn(outcome, options?.streamingBehavior, false);
+				}
+				await this.#preparePromptFollowUps(followUps);
+			}
+			// scient(SA-AGENT-PLUGINS): end
 			// Blocking compaction rewrites history before the next prompt. A prompt
 			// parked by a manual pass supersedes its interrupted-turn resume only if
 			// it claims the session.
 			// Locally handled commands and failed dispatches release that claim.
 			const release = await this.#maintenance.waitForMaintenanceCleanup();
-			const outcome: PromptDispatchOutcome = { sessionClaimed: false };
-			// scient(SA-AGENT-PLUGINS): begin - A judged prompt's hold on the next turn ends with its dispatch.
-			const dispatch = () =>
-				this.#releasingJudgedTurn(outcome, this.#dispatchPrompt(text, options, submittedAt, outcome, followUps));
-			if (!release) return await dispatch();
+			// scient(SA-AGENT-PLUGINS): begin - Reuse the batch's dispatch outcome.
+			if (!release) return await this.#dispatchPrompt(text, options, submittedAt, outcome, followUps);
 			try {
-				return await dispatch();
+				return await this.#dispatchPrompt(text, options, submittedAt, outcome, followUps);
 				// scient(SA-AGENT-PLUGINS): end
 			} finally {
 				release(outcome.sessionClaimed);
@@ -11298,6 +11306,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			if (followUps?.held) this.#reportDroppedPrompt(text, options, followUps);
 			throw error;
 		} finally {
+			// scient(SA-AGENT-PLUGINS): begin - Setup can fail before dispatch.
+			this.#releaseJudgedTurn(outcome);
+			// scient(SA-AGENT-PLUGINS): end
 			if (claimEpoch === this.#inFlightEpoch) {
 				this.#clientPromptInFlightCount = Math.max(0, this.#clientPromptInFlightCount - 1);
 				// Dropped after the settle wake inside #endInFlight (this
@@ -11540,14 +11551,8 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		if (this.#handlesPromptSubmit(submitter)) {
 			// A prompt refused as busy was not submitted, so no handler sees it. A judged one holds its
 			// place for the next turn, so no later prompt starts first and makes it busy or late.
-			if (!options?.streamingBehavior) {
-				await this.#waitOutAgentStartedRuns();
-				if (this.isStreaming || this.isJudgingPrompt) {
-					outcome.sessionClaimed = this.agent.state.isStreaming;
-					throw new AgentBusyError();
-				}
-			}
-			this.#holdTurnForJudgment(outcome);
+			if (!options?.streamingBehavior) await this.#waitOutAgentStartedRuns(outcome);
+			this.#reserveJudgedTurn(outcome, options?.streamingBehavior, false);
 			const pluginPromptContext = await this.#pluginPromptSubmit(expandedText, submitter);
 			// A follow-up stays behind an earlier prompt that is waiting out a run the agent started.
 			if (options?.streamingBehavior === "followUp") await this.#earlierJudgedTurns(outcome);
@@ -11821,19 +11826,26 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		},
 	): Promise<boolean> {
 		const followUps = this.#createPromptFollowUps(options?.followUps);
+		// scient(SA-AGENT-PLUGINS): begin - One owner from the first follow-up through dispatch.
+		const outcome: PromptDispatchOutcome = { sessionClaimed: false };
+		// scient(SA-AGENT-PLUGINS): end
 		try {
 			this.#rejectQueuedExtensionCommands(options?.followUps);
-			if (followUps) await this.#preparePromptFollowUps(followUps);
+			// scient(SA-AGENT-PLUGINS): begin - A busy batch must not reach a handler.
+			if (followUps) {
+				if (this.#handlesPromptSubmit()) {
+					this.#reserveJudgedTurn(outcome, options?.streamingBehavior, options?.queueOnly);
+				}
+				await this.#preparePromptFollowUps(followUps);
+			}
+			// scient(SA-AGENT-PLUGINS): end
 			// Same barrier/claim protocol as prompt(): skill invocations, collab peer
 			// prompts and the CLI initial message must not start during a blocking compaction.
 			const release = await this.#maintenance.waitForMaintenanceCleanup();
-			const outcome: PromptDispatchOutcome = { sessionClaimed: false };
-			// scient(SA-AGENT-PLUGINS): begin - A judged prompt's hold on the next turn ends with its dispatch.
-			const dispatch = () =>
-				this.#releasingJudgedTurn(outcome, this.#dispatchCustomPrompt(message, options, outcome, followUps));
-			if (!release) return await dispatch();
+			// scient(SA-AGENT-PLUGINS): begin - Reuse the batch's dispatch outcome.
+			if (!release) return await this.#dispatchCustomPrompt(message, options, outcome, followUps);
 			try {
-				return await dispatch();
+				return await this.#dispatchCustomPrompt(message, options, outcome, followUps);
 				// scient(SA-AGENT-PLUGINS): end
 			} finally {
 				release(outcome.sessionClaimed);
@@ -11842,6 +11854,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			// Setup threw before the prompt went live: its follow-ups go back with it.
 			this.#reportDroppedCustomPrompt(message, options, followUps);
 			throw error;
+			// scient(SA-AGENT-PLUGINS): begin - Setup can fail before dispatch.
+		} finally {
+			this.#releaseJudgedTurn(outcome);
+			// scient(SA-AGENT-PLUGINS): end
 		}
 	}
 
@@ -11904,11 +11920,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		const isSkill = message.customType === SKILL_PROMPT_MESSAGE_TYPE;
 		const judged = message.attribution === "user" && (isSkill || message.display) && this.#handlesPromptSubmit();
 		if (judged) {
-			if (!options?.streamingBehavior && (options?.queueOnly || this.isStreaming || this.isJudgingPrompt)) {
-				if (this.isStreaming) outcome.sessionClaimed = this.agent.state.isStreaming;
-				throw new AgentBusyError();
-			}
-			this.#holdTurnForJudgment(outcome);
+			this.#reserveJudgedTurn(outcome, options?.streamingBehavior, options?.queueOnly);
 			const generation = this.#promptGeneration;
 			const context = await this.#pluginPromptSubmit(textContent, "user");
 			// As in #dispatchPrompt: stay behind an earlier prompt, and wait rather than fail busy.
@@ -13453,7 +13465,16 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	 * `owner` started; a later judged prompt that did not ask to queue is refused before any hook
 	 * sees it. Without the hold a later prompt could start first.
 	 */
-	#holdTurnForJudgment(owner: PromptDispatchOutcome): void {
+	#reserveJudgedTurn(
+		owner: PromptDispatchOutcome,
+		streamingBehavior: PromptOptions["streamingBehavior"],
+		queueOnly = false,
+	): void {
+		if (this.#judgedTurns.some(turn => turn.owner === owner)) return;
+		if (!streamingBehavior && (queueOnly || this.isStreaming || this.isJudgingPrompt)) {
+			if (this.isStreaming) owner.sessionClaimed = this.agent.state.isStreaming;
+			throw new AgentBusyError();
+		}
 		const { promise, resolve } = Promise.withResolvers<void>();
 		this.#judgedTurns.push({ owner, done: promise, release: resolve });
 	}
@@ -13469,14 +13490,6 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		const index = this.#judgedTurns.findIndex(turn => turn.owner === owner);
 		const earlier = index === -1 ? this.#judgedTurns : this.#judgedTurns.slice(0, index);
 		return earlier.length > 0 ? Promise.all(earlier.map(turn => turn.done)) : undefined;
-	}
-
-	async #releasingJudgedTurn(owner: PromptDispatchOutcome, dispatch: Promise<boolean>): Promise<boolean> {
-		try {
-			return await dispatch;
-		} finally {
-			this.#releaseJudgedTurn(owner);
-		}
 	}
 
 	/**
