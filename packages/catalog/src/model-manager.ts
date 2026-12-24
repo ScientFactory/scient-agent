@@ -529,10 +529,9 @@ export async function resolveProviderModels<TApi extends Api = Api, TModelsDevPa
 			// mark the remainder fresh, while the untouched row keeps forcing a
 			// refetch that recovers them (#18227).
 			// scient(SA-MODEL-FRESHNESS): begin - One key's roster is never served to another key.
-			const latestCache = cacheForOwner(
-				readCacheForHeaderRestore<TApi>(cacheProviderId, ttlMs, now, dbPath),
-				options.cacheOwner,
-			);
+			const storedCache = readCacheForHeaderRestore<TApi>(cacheProviderId, ttlMs, now, dbPath);
+			const latestCache = cacheForOwner(storedCache, options.cacheOwner);
+			const storedForAnother = storedCache !== null && latestCache === null;
 			// scient(SA-MODEL-FRESHNESS): end
 			const latestRestoredCache = latestCache
 				? restoreCachedModelHeaders(
@@ -571,6 +570,9 @@ export async function resolveProviderModels<TApi extends Api = Api, TModelsDevPa
 					: mergedFallbackModels,
 			);
 			if (
+				// scient(SA-MODEL-FRESHNESS): begin - A failed fetch never replaces another key's roster.
+				!storedForAnother &&
+				// scient(SA-MODEL-FRESHNESS): end
 				latestRestoredCache.unresolvedModelIds.size === 0 &&
 				(fallbackSnapshotModels.length > 0 || latestCache !== null || cache !== null)
 			) {

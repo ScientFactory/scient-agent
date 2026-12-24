@@ -856,7 +856,11 @@
 				"packages/coding-agent/test/agent-session-retry-fallback.test.ts",
 				"packages/coding-agent/src/sdk.ts",
 				"packages/catalog/src/provider-models/cache-provider-id.ts",
-				"packages/coding-agent/src/config/resolve-config-value.ts"
+				"packages/coding-agent/src/config/resolve-config-value.ts",
+				"packages/coding-agent/src/thread/services/auth-protocol.ts",
+				"packages/coding-agent/src/thread/services/auth-remote.ts",
+				"packages/coding-agent/src/thread/services/auth.ts",
+				"packages/coding-agent/test/thread/model-registry-mirror.test.ts"
 			],
 			"verification": [
 				"bun test packages/coding-agent/test/scient/model-freshness.test.ts"

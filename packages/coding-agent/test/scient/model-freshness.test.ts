@@ -12,6 +12,7 @@ import { resolveConfigValue, invalidateCommandConfig } from "../../src/config/re
 import { Settings } from "../../src/config/settings";
 import { ModelRegistry } from "../../src/config/model-registry";
 import { modelFreshness, refreshModels } from "../../src/scient/model-freshness";
+import { createInMemoryAuthStorage } from "../helpers/agent-session-setup";
 import { providerIds, testModel, useRegistryFixture } from "../helpers/t-model-3";
 
 const fx = useRegistryFixture("scient-model-freshness-");
@@ -1006,3 +1007,83 @@ for (const provider of ["openai-codex", "gateway"] as const) {
 		});
 	}
 }
+
+/** A models.yml gateway that lists `only-<key>` for each key in `online`, and fails for the others. */
+async function gateway(name: string, online: Set<string>) {
+	const file = fx.dir.join(`${name}.yml`);
+	await Bun.write(
+		file,
+		JSON.stringify({
+			providers: {
+				gateway: {
+					baseUrl: "https://gateway.invalid/v1",
+					api: "openai-completions",
+					apiKey: "unused",
+					discovery: { type: "openai-models-list" },
+				},
+			},
+		}),
+	);
+	return (auth = fx.auth, before?: (key: string) => Promise<void>) =>
+		new ModelRegistry(auth, file, {
+			settings: Settings.isolated({ disabledProviders: ["ollama", "llama.cpp", "lm-studio"] }),
+			fetch: async (_input, init) => {
+				const key = (new Headers(init?.headers).get("authorization") ?? "").replace("Bearer key-", "");
+				await before?.(key);
+				return online.has(key)
+					? Response.json({ data: [{ id: `only-${key}` }] })
+					: new Response("offline", { status: 503 });
+			},
+		});
+}
+
+test("a failed refresh does not replace the list another key saved meanwhile", async () => {
+	const online = new Set(["a", "b"]);
+	const open = await gateway("overlap", online);
+	fx.auth.keys.setRuntime("gateway", "key-a");
+	await open().refreshProvider("gateway", "online");
+	const entered = Promise.withResolvers<void>();
+	const release = Promise.withResolvers<void>();
+	const slow = open(fx.auth, async () => {
+		entered.resolve();
+		await release.promise;
+	});
+	online.delete("a");
+	const late = slow.refreshProvider("gateway", "online");
+	await entered.promise;
+	const otherAuth = createInMemoryAuthStorage();
+	otherAuth.keys.setRuntime("gateway", "key-b");
+	await open(otherAuth).refreshProvider("gateway", "online");
+	release.resolve();
+	await late;
+	online.clear();
+	expect(providerIds(open(otherAuth), "gateway")).toEqual(["only-b"]);
+	expect(providerIds(open(), "gateway")).toEqual([]);
+	otherAuth.close();
+});
+
+test("signing out and back in to another key does not bring the first key's list back", async () => {
+	const online = new Set(["a"]);
+	const registry = (await gateway("sign-out", online))();
+	const signIn = async (key: string) => {
+		fx.auth.keys.setRuntime("gateway", key);
+		await registry.refreshProvider("gateway", "online");
+		return providerIds(registry, "gateway");
+	};
+	expect(await signIn("key-a")).toEqual(["only-a"]);
+	expect(await signIn("key-b")).toEqual([]);
+	// Signed out, the last saved list stays visible.
+	expect(await signIn("")).toEqual(["only-a"]);
+	expect(await signIn("key-b")).toEqual([]);
+});
+
+test("opening a picker after a key switch lists the new key's models before the list expires", async () => {
+	const registry = (await gateway("picker", new Set(["a", "b"])))();
+	fx.auth.keys.setRuntime("gateway", "key-a");
+	await registry.refresh("online");
+	expect(await registry.refreshIfStale()).toBe(false);
+	fx.auth.keys.setRuntime("gateway", "key-b");
+	expect(await registry.refreshIfStale()).toBe(true);
+	expect(providerIds(registry, "gateway")).toEqual(["only-b"]);
+	expect(await registry.refreshIfStale()).toBe(false);
+});
