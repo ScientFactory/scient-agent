@@ -116,6 +116,8 @@ changing commands or events. Preserve optional fields for older hosts.
   A models.yml provider's saved list records which key it belongs to, and another key
   never sees it. Signing out keeps it. A key that changes during a refresh repeats the
   refresh for that provider, so no result of the earlier key is published.
+  Opening a picker after a key switch refreshes at once. A `!command` key counts as one
+  key: a helper's new token and a new account look the same.
   Picker hosts revalidate on open, then use `get_model_picker` for search.
 
 

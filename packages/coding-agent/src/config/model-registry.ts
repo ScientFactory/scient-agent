@@ -724,6 +724,9 @@ export class ModelRegistry {
 	#backgroundRefresh?: Promise<void>;
 	/** When the last catalog refresh that may reach the network started; undefined until one runs. */
 	#lastOnlineRefreshAt?: number;
+	// scient(SA-MODEL-FRESHNESS): begin - A picker opened after an account switch shows the new account.
+	#lastOnlineCredentials?: bigint;
+	// scient(SA-MODEL-FRESHNESS): end
 	#discoveryRetry?: Promise<void>;
 	#lastDiscoveryRetryAt = Number.NEGATIVE_INFINITY;
 	/** Account-coverage discovery passes in flight, by provider; see {@link #checkDiscoveryAccountCoverage}. */
@@ -1278,6 +1281,9 @@ export class ModelRegistry {
 		this.#reloadStaticModelsForRefresh(options);
 		if (!options?.keepSuppressedSelectors) this.#suppressedSelectors.clear();
 		if (strategy !== "offline") this.#lastOnlineRefreshAt = Date.now();
+		// scient(SA-MODEL-FRESHNESS): begin - A picker opened after an account switch shows the new account.
+		if (strategy !== "offline") this.#lastOnlineCredentials = this.discoveryCredentialIdentity();
+		// scient(SA-MODEL-FRESHNESS): end
 		const probes = strategy === "offline" ? undefined : this.#probeEndpointTypes();
 		await this.#refreshRuntimeDiscoveries(
 			strategy,
@@ -1603,7 +1609,15 @@ export class ModelRegistry {
 			await this.#backgroundRefresh;
 			changed = true;
 		}
-		if (this.#lastOnlineRefreshAt !== undefined && Date.now() - this.#lastOnlineRefreshAt >= DEFAULT_CACHE_TTL_MS) {
+		// scient(SA-MODEL-FRESHNESS): begin - A picker opened after an account switch shows the new account.
+		const switched =
+			this.#lastOnlineCredentials !== undefined &&
+			this.#lastOnlineCredentials !== this.discoveryCredentialIdentity();
+		if (
+			this.#lastOnlineRefreshAt !== undefined &&
+			(switched || Date.now() - this.#lastOnlineRefreshAt >= DEFAULT_CACHE_TTL_MS)
+		) {
+			// scient(SA-MODEL-FRESHNESS): end
 			// Providers whose cache is still fresh (another process refreshed them)
 			// replay it; only expired ones fetch. Opening a picker lifts no
 			// retry-fallback cooldown.
@@ -2751,10 +2765,16 @@ export class ModelRegistry {
 		return this.#discoveryCredentialHash(provider).toString(36);
 	}
 
+	/** Owners of the configured rosters {@link #cachedDiscoverableModels} was loaded from. */
+	readonly #cachedRosterOwners = new Map<string, string>();
+
 	/** Forgets what a provider listed for another credential, once discovery runs under a new scope. */
 	#adoptDiscoveryScope(provider: string, scope: string): void {
-		const old = this.#effectiveDiscoveryScopes.get(provider);
-		if (old !== undefined && old !== scope) {
+		const old = this.#effectiveDiscoveryScopes.get(provider) ?? scope;
+		if (old !== scope || (this.#cachedRosterOwners.get(provider) ?? scope) !== scope) {
+			this.#cachedRosterOwners.delete(provider);
+			// A mirror loads the same cache itself, so it is told to drop those rows too.
+			this.#replacedCacheProviders.add(provider);
 			this.#discoveryScopeRevision++;
 			this.#runtimeDiscoveredModels = this.#runtimeDiscoveredModels.filter(model => model.provider !== provider);
 			this.#runtimeAuthoritativeProviders.delete(provider);
@@ -3109,9 +3129,8 @@ export class ModelRegistry {
 			const { provider } = providerConfig;
 			const cache = cacheForOwner(caches.get(namespaces[index]), this.#configuredCacheOwner(provider));
 			const owner = cache && modelCacheOwner(cache);
-			// A reload keeps the owner of rows an earlier discovery landed.
-			if (owner && !this.#effectiveDiscoveryScopes.has(provider))
-				this.#effectiveDiscoveryScopes.set(provider, owner);
+			if (owner) this.#cachedRosterOwners.set(provider, owner);
+			else this.#cachedRosterOwners.delete(provider);
 			// scient(SA-MODEL-FRESHNESS): end
 			if (!cache) {
 				this.#providerDiscoveryStates.set(providerConfig.provider, {
@@ -4122,6 +4141,9 @@ export class ModelRegistry {
 				cacheOwner,
 			);
 		const cached = readCache();
+		// Signed out, the provider shows its last roster, whose owner may not be the last one asked for.
+		const shownOwner = cacheOwner ? undefined : cached && modelCacheOwner(cached);
+		if (shownOwner) this.#effectiveDiscoveryScopes.set(providerConfig.provider, shownOwner);
 		// scient(SA-MODEL-FRESHNESS): end
 		const cacheOlderThanConfig = cached !== null && this.#isDiscoveryCacheOlderThanModelsConfig(cached.updatedAt);
 		const bypassFreshCache = providerConfig.discovery.type === "llama.cpp" && strategy === "online-if-uncached";

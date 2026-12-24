@@ -178,6 +178,9 @@ function providerAvailability(storage: AuthStorage, provider: string): ProviderA
 		source: storage.keys.source(provider),
 		keyless: storage.keys.keyless(provider),
 		oauth: storage.credentials.hasOAuth(provider),
+		// scient(SA-MODEL-FRESHNESS): begin - A worker names the same roster owner as main.
+		discoveryIdentity: storage.keys.discoveryIdentity?.(provider),
+		// scient(SA-MODEL-FRESHNESS): end
 	};
 }
 
