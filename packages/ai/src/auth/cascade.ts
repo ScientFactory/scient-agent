@@ -264,7 +264,7 @@ export class KeyCascade implements KeysApi {
 			.map(credential =>
 				credential.type === "oauth"
 					? [credential.type, credential.accountId ?? credential.email ?? credential.access]
-					: [credential.type, credential.key],
+					: [credential.type, credential.key, $envExact(credential.key)],
 			);
 		return Bun.hash(JSON.stringify([kind, accounts])).toString(36);
 	}

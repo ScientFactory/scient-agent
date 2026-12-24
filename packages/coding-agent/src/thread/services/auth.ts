@@ -420,6 +420,9 @@ function mirrorModelRegistry(remote: RemoteObject<ModelRegistryProtocol>): Model
 		invalidateRemoteAuthAvailability(registry.authStorage);
 		registry.applyMirrorBatch(fromWireMirrorBatch(batch));
 	});
+	// scient(SA-MODEL-FRESHNESS): begin - The saved lists are matched to main's keys as they are now.
+	invalidateRemoteAuthAvailability(wire.authStorage);
+	// scient(SA-MODEL-FRESHNESS): end
 	const registry = new ModelRegistry(wire.authStorage, wire.modelsPath, {
 		ignoreLocalModelConfig: wire.ignoreLocalModelConfig,
 		cacheDbPath: wire.cacheDbPath,

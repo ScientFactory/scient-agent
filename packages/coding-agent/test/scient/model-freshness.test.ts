@@ -1008,22 +1008,25 @@ for (const provider of ["openai-codex", "gateway"] as const) {
 	}
 }
 
-/** A models.yml gateway that lists `only-<key>` for each key in `online`, and fails for the others. */
-async function gateway(name: string, online: Set<string>) {
-	const file = fx.dir.join(`${name}.yml`);
-	await Bun.write(
-		file,
+const configureGateway = (name: string, config: Record<string, unknown>) =>
+	Bun.write(
+		fx.dir.join(`${name}.yml`),
 		JSON.stringify({
 			providers: {
 				gateway: {
 					baseUrl: "https://gateway.invalid/v1",
 					api: "openai-completions",
-					apiKey: "unused",
 					discovery: { type: "openai-models-list" },
+					...config,
 				},
 			},
 		}),
 	);
+
+/** A models.yml gateway that lists `only-<key>` for each key in `online`, and fails for the others. */
+async function gateway(name: string, online: Set<string>, config: Record<string, unknown> = { apiKey: "unused" }) {
+	const file = fx.dir.join(`${name}.yml`);
+	await configureGateway(name, config);
 	return (auth = fx.auth, before?: (key: string) => Promise<void>) =>
 		new ModelRegistry(auth, file, {
 			settings: Settings.isolated({ disabledProviders: ["ollama", "llama.cpp", "lm-studio"] }),
@@ -1086,4 +1089,79 @@ test("opening a picker after a key switch lists the new key's models before the 
 	expect(await registry.refreshIfStale()).toBe(true);
 	expect(providerIds(registry, "gateway")).toEqual(["only-b"]);
 	expect(await registry.refreshIfStale()).toBe(false);
+});
+
+test("opening a picker follows each provider's own last refresh, not the last full one", async () => {
+	const registry = (await gateway("per-provider", new Set(["a", "b"])))();
+	fx.auth.keys.setRuntime("gateway", "key-a");
+	await registry.refresh("online");
+	fx.auth.keys.setRuntime("gateway", "key-b");
+	await registry.refreshProvider("gateway", "online");
+	fx.auth.keys.setRuntime("gateway", "key-a");
+	expect(await registry.refreshIfStale()).toBe(true);
+	expect(providerIds(registry, "gateway")).toEqual(["only-a"]);
+});
+
+test("opening a picker once after editing the key in models.yml lists the new key's models", async () => {
+	const registry = (await gateway("edited", new Set(["a", "b"]), { apiKey: "key-a" }))();
+	await registry.refresh("online");
+	expect(providerIds(registry, "gateway")).toEqual(["only-a"]);
+	await configureGateway("edited", { apiKey: "key-b" });
+	expect(await registry.refreshIfStale()).toBe(true);
+	expect(providerIds(registry, "gateway")).toEqual(["only-b"]);
+});
+
+test("signing out never merges the shown list with one another session saved", async () => {
+	const online = new Set(["a", "b"]);
+	const open = await gateway("merge", online);
+	fx.auth.keys.setRuntime("gateway", "key-a");
+	await open().refreshProvider("gateway", "online");
+	// This session shows the saved list.
+	const registry = open();
+	expect(providerIds(registry, "gateway")).toEqual(["only-a"]);
+	const otherAuth = createInMemoryAuthStorage();
+	otherAuth.keys.setRuntime("gateway", "key-b");
+	await open(otherAuth).refreshProvider("gateway", "online");
+	otherAuth.close();
+	online.clear();
+	fx.auth.keys.setRuntime("gateway", "");
+	await registry.refreshDiscoverableProviders(["gateway"], "online");
+	expect(providerIds(registry, "gateway")).toEqual(["only-b"]);
+	fx.auth.keys.setRuntime("gateway", "key-b");
+	await registry.refreshDiscoverableProviders(["gateway"], "online");
+	expect(providerIds(registry, "gateway")).toEqual(["only-b"]);
+});
+
+test("a gateway that needs no key still keeps the lists of the keys it is given apart", async () => {
+	const online = new Set(["a"]);
+	const open = await gateway("optional-key", online, { auth: "none" });
+	const signIn = (key: string) =>
+		fx.auth.credentials.set("gateway", { type: "api_key", key: `key-${key}`, source: "login" });
+	await signIn("a");
+	const registry = open();
+	await registry.refreshProvider("gateway", "online");
+	expect(providerIds(registry, "gateway")).toEqual(["only-a"]);
+	await signIn("b");
+	await registry.refreshProvider("gateway", "online");
+	expect(providerIds(registry, "gateway")).toEqual([]);
+	expect(providerIds(open(), "gateway")).toEqual([]);
+});
+
+test("a stored key that names an environment variable follows the variable's value", async () => {
+	const variable = "SCIENT_TEST_GATEWAY_KEY";
+	const online = new Set(["a"]);
+	const open = await gateway("env-key", online, {});
+	await fx.auth.credentials.set("gateway", { type: "api_key", key: variable, source: "login" });
+	try {
+		process.env[variable] = "key-a";
+		const registry = open();
+		await registry.refreshProvider("gateway", "online");
+		expect(providerIds(registry, "gateway")).toEqual(["only-a"]);
+		process.env[variable] = "key-b";
+		await registry.refreshProvider("gateway", "online");
+		expect(providerIds(registry, "gateway")).toEqual([]);
+		expect(providerIds(open(), "gateway")).toEqual([]);
+	} finally {
+		delete process.env[variable];
+	}
 });
