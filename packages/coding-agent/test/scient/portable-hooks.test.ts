@@ -1251,6 +1251,25 @@ describe("portable hooks in the runner", () => {
 			expect(calls(plugin)).toEqual([]);
 		});
 
+		it.each(["prompt", "custom"] as const)("reserves a %s batch while its follow-up is judged", async kind => {
+			const plugin = promptPlugin("batch-owner");
+			slowFor(plugin, "SECOND");
+			const { session, mock } = sessionWith(plugin, 200);
+			const options = { followUps: ["SECOND"] };
+			const first =
+				kind === "prompt" ? session.prompt("FIRST", options) : session.promptCustomMessage(skill("FIRST"), options);
+			const result = first.catch((error: unknown) => error);
+			while (!calls(plugin).length) await Bun.sleep(10);
+			const later = await session.prompt("BUSY").catch((error: unknown) => error);
+			expect(await result).toBe(true);
+			await session.waitForIdle();
+			expect(later).toBeInstanceOf(AgentBusyError);
+			expect(calls(plugin).map(call => call.input.prompt)).toEqual(["SECOND", "FIRST"]);
+			expect(JSON.stringify(mock.calls[0].context.messages)).toContain("FIRST");
+			expect(mock.calls).toHaveLength(2);
+			expect(session.isJudgingPrompt).toBe(false);
+		});
+
 		it("judges batched follow-ups once and delivers their context", async () => {
 			const plugin = promptPlugin("batch");
 			const { session, mock } = sessionWith(plugin);
