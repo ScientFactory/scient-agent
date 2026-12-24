@@ -484,6 +484,10 @@ describe("worker model registry mirror", () => {
 			await open().refreshProvider("gateway", "online");
 			await probe.providerModels(main, "gateway");
 			await signIn("b");
+			online.delete("b");
+			await main.refreshDiscoverableProviders(["gateway"], "online");
+			expect(await ids(main)).toEqual([]);
+			online.add("b");
 			await main.refreshDiscoverableProviders(["gateway"], "online");
 			expect(await ids(main)).toEqual(["only-b"]);
 		});
