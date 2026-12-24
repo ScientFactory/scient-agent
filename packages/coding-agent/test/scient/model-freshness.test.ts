@@ -917,3 +917,92 @@ test("a superseded caller waits for the request that replaced it", async () => {
 	await Promise.all([passive, force]);
 	expect(providerIds(f.registry, "gated")).toEqual(["call-1"]);
 });
+
+for (const when of ["same process", "restart", "restart after a credential switch"] as const) {
+	test(`a failing endpoint never shows a configured provider the previous key's models (${when})`, async () => {
+		const file = fx.dir.join("configured-switch.yml");
+		const configure = (apiKey: string) =>
+			Bun.write(
+				file,
+				JSON.stringify({
+					providers: {
+						gateway: {
+							baseUrl: "https://gateway.invalid/v1",
+							api: "openai-completions",
+							apiKey,
+							discovery: { type: "openai-models-list" },
+						},
+					},
+				}),
+			);
+		await configure("key-a");
+		const open = () =>
+			new ModelRegistry(fx.auth, file, {
+				settings: Settings.isolated({ disabledProviders: ["ollama", "llama.cpp", "lm-studio"] }),
+				fetch: async (_input, init) =>
+					new Headers(init?.headers).get("authorization") === "Bearer key-a"
+						? Response.json({ data: [{ id: "only-a" }] })
+						: new Response("offline", { status: 503 }),
+			});
+		let registry = open();
+		await registry.refresh("online");
+		expect(providerIds(registry, "gateway")).toEqual(["only-a"]);
+		await configure("key-b");
+		if (when === "same process") await registry.refresh("online");
+		else {
+			registry = open();
+			expect(providerIds(registry, "gateway")).toEqual([]);
+			if (when === "restart after a credential switch") await registry.refresh("online");
+		}
+		expect(providerIds(registry, "gateway")).toEqual([]);
+		// The first key keeps its last good list, even while its endpoint cannot be reached.
+		await configure("key-a");
+		expect(providerIds(open(), "gateway")).toEqual(["only-a"]);
+	});
+}
+
+for (const provider of ["openai-codex", "gateway"] as const) {
+	for (const next of ["answers", "fails"] as const) {
+		test(`a key switched during a refresh lists only the new key's models (${provider}, new key ${next})`, async () => {
+			const file = fx.dir.join("switch-during-refresh.yml");
+			await Bun.write(
+				file,
+				JSON.stringify({
+					providers: {
+						"openai-codex": { baseUrl: "https://switch.invalid", api: "openai-codex-responses" },
+						gateway: {
+							baseUrl: "https://switch.invalid/v1",
+							api: "openai-completions",
+							discovery: { type: "openai-models-list" },
+							apiKey: "unused",
+						},
+					},
+				}),
+			);
+			const entered = Promise.withResolvers<void>();
+			const release = Promise.withResolvers<void>();
+			const registry = new ModelRegistry(fx.auth, file, {
+				settings: Settings.isolated({ disabledProviders: ["ollama", "llama.cpp", "lm-studio"] }),
+				fetch: async (input, init) => {
+					if (!String(input).startsWith("https://switch.invalid")) return new Response("unused", { status: 503 });
+					const a = new Headers(init?.headers).get("authorization") === "Bearer key-a";
+					if (a) {
+						entered.resolve();
+						await release.promise;
+					} else if (next === "fails") return new Response("offline", { status: 503 });
+					const id = a ? "only-a" : "only-b";
+					return Response.json({ data: [{ id }], models: [{ slug: id, supported_in_api: true }] });
+				},
+			});
+			fx.auth.keys.setRuntime(provider, "key-a");
+			const refresh = registry.refreshProvider(provider, "online");
+			await entered.promise;
+			fx.auth.keys.setRuntime(provider, "key-b");
+			release.resolve();
+			await refresh;
+			expect(providerIds(registry, provider)).not.toContain("only-a");
+			if (next === "answers") expect(providerIds(registry, provider)).toContain("only-b");
+			else expect(registry.getProviderDiscoveryState(provider)?.models).not.toContain("only-a");
+		});
+	}
+}
