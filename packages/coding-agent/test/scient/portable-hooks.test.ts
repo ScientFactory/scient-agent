@@ -858,7 +858,7 @@ describe("portable hooks in the runner", () => {
 				extensionRunner: runner,
 				agentKind,
 			});
-			return { session, mock };
+			return { session, mock, runner };
 		}
 
 		function promptPlugin(name: string, sleepMs = 0) {
@@ -1269,6 +1269,27 @@ describe("portable hooks in the runner", () => {
 			expect(mock.calls).toHaveLength(2);
 			expect(session.isJudgingPrompt).toBe(false);
 		});
+
+		it("lets a batch command await its own message before the follow-up runs", async () => {
+			const { session, runner, mock } = sessionWith(promptPlugin("batch-command"));
+			vi.spyOn(runner, "getCommand").mockImplementation(name =>
+				name === "note"
+					? {
+							name,
+							extensionPath: "note.ts",
+							handler: async () => {
+								await session.sendUserMessage("FROM COMMAND");
+							},
+						}
+					: undefined,
+			);
+			await session.prompt("/note", { followUps: ["ITEM TWO"] });
+			await session.waitForIdle();
+			const [command, second] = positions(mock, "FROM COMMAND", "ITEM TWO");
+			expect(command).toBeGreaterThan(-1);
+			expect(second).toBeGreaterThan(command);
+			expect(session.isJudgingPrompt).toBe(false);
+		}, 5000);
 
 		it("judges batched follow-ups once and delivers their context", async () => {
 			const plugin = promptPlugin("batch");

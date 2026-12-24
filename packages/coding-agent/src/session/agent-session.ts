@@ -11474,6 +11474,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 					options?.onPromptAdmitted?.();
 				}
 			: options?.onPromptAdmitted;
+		// scient(SA-AGENT-PLUGINS): begin - A matched command can await a prompt of its own. Release only on a match.
+		const onCommand = () => this.#releaseJudgedTurn(outcome);
+		// scient(SA-AGENT-PLUGINS): end
 		// A subagent owns a local command surface: a user-authored slash command runs
 		// against its own session (output lands in its transcript) instead of being
 		// sent to the model. Agent-attributed prompts (the task executor's assignment
@@ -11486,7 +11489,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			options?.runCommands !== false &&
 			!options?.synthetic &&
 			options?.attribution !== "agent" &&
-			(await this.#tryExecuteSubagentBuiltinCommand(text))
+			// scient(SA-AGENT-PLUGINS): begin - Let the built-in submit a message.
+			(await this.#tryExecuteSubagentBuiltinCommand(text, onCommand))
+			// scient(SA-AGENT-PLUGINS): end
 		) {
 			followUps?.release();
 			return false;
@@ -11495,7 +11500,12 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		// Handle extension commands first (execute immediately, even during streaming)
 		if (expandPromptTemplates && text.startsWith("/")) {
 			if (options?.runCommands !== false) {
-				const command = await this.#tryExecuteExtensionCommand(text, options?.onPromptAdmitted);
+				// scient(SA-AGENT-PLUGINS): begin - Release before the handler runs.
+				const command = await this.#tryExecuteExtensionCommand(text, () => {
+					onCommand();
+					options?.onPromptAdmitted?.();
+				});
+				// scient(SA-AGENT-PLUGINS): end
 				if (command) {
 					// Queued only now, so whatever the command sent runs before them. A failed
 					// command hands them back with itself instead of letting them run without it.
@@ -11505,7 +11515,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				}
 
 				// Try custom commands (TypeScript slash commands)
-				const customResult = await this.#tryExecuteCustomCommand(text);
+				// scient(SA-AGENT-PLUGINS): begin - Returned prompt text reserves again below.
+				const customResult = await this.#tryExecuteCustomCommand(text, onCommand);
+				// scient(SA-AGENT-PLUGINS): end
 				if (customResult !== null) {
 					if (customResult === "") {
 						followUps?.release();
@@ -12697,12 +12709,17 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	 * what a focused subagent view runs; TUI-only commands (no text `handle`) are
 	 * skipped here.
 	 */
-	async #tryExecuteSubagentBuiltinCommand(text: string): Promise<boolean> {
+	// scient(SA-AGENT-PLUGINS): begin - Report a match before running it.
+	async #tryExecuteSubagentBuiltinCommand(text: string, onRouted: () => void): Promise<boolean> {
+		// scient(SA-AGENT-PLUGINS): end
 		const parsed = parseSlashCommand(text);
 		if (!parsed) return false;
 		const command = lookupBuiltinSlashCommand(parsed.name);
 		if (!command?.handle) return false;
 		if (!isSubagentCommand(command.name, parsed.args)) return false;
+		// scient(SA-AGENT-PLUGINS): begin - A command can await a message of its own.
+		onRouted();
+		// scient(SA-AGENT-PLUGINS): end
 		await command.handle(parsed, {
 			session: this,
 			sessionManager: this.sessionManager,
@@ -12856,7 +12873,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	 * Try to execute a custom command. Returns the prompt string if found, null otherwise.
 	 * If the command returns void, returns empty string to indicate it was handled.
 	 */
-	async #tryExecuteCustomCommand(text: string): Promise<string | null> {
+	// scient(SA-AGENT-PLUGINS): begin - Report a match before running it.
+	async #tryExecuteCustomCommand(text: string, onRouted: () => void): Promise<string | null> {
+		// scient(SA-AGENT-PLUGINS): end
 		if (this.#customCommands.length === 0 && this.#mcpPromptCommands.length === 0) return null;
 
 		// Parse command name and args
@@ -12869,6 +12888,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			this.#customCommands.find(c => c.command.name === commandName) ??
 			this.#mcpPromptCommands.find(c => c.command.name === commandName);
 		if (!loaded) return null;
+		// scient(SA-AGENT-PLUGINS): begin - A command can await a message of its own.
+		onRouted();
+		// scient(SA-AGENT-PLUGINS): end
 
 		// Get command context from extension runner (includes session control methods)
 		const baseCtx = this.#createCommandContext();
