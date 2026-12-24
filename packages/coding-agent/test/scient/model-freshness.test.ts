@@ -12,6 +12,8 @@ import { resolveConfigValue, invalidateCommandConfig } from "../../src/config/re
 import { Settings } from "../../src/config/settings";
 import { ModelRegistry } from "../../src/config/model-registry";
 import { modelFreshness, refreshModels } from "../../src/scient/model-freshness";
+import { cfgDisabledProviders } from "@oh-my-pi/pi-coding-agent/config/model-settings";
+import { AuthStorage } from "@oh-my-pi/pi-ai";
 import { createInMemoryAuthStorage } from "../helpers/agent-session-setup";
 import { providerIds, testModel, useRegistryFixture } from "../helpers/t-model-3";
 
@@ -1164,4 +1166,77 @@ test("a stored key that names an environment variable follows the variable's val
 	} finally {
 		delete process.env[variable];
 	}
+});
+
+test("a key another session saves is seen during discovery and when a picker opens", async () => {
+	const online = new Set(["a", "b", "c"]);
+	const open = await gateway("other-session", online, {});
+	const store = fx.dir.join("auth.db");
+	const [here, elsewhere] = [await AuthStorage.create(store), await AuthStorage.create(store)];
+	const signInElsewhere = (key: string) =>
+		elsewhere.credentials.set("gateway", { type: "api_key", key: `key-${key}`, source: "login" });
+	try {
+		await signInElsewhere("a");
+		await here.credentials.poll();
+		const requested: string[] = [];
+		const registry = open(here, async key => {
+			// Built-in providers ask without a key, and the gateway's first contact also probes its kind.
+			if (key === "" || requested.includes(key)) return;
+			requested.push(key);
+			if (key === "a") await signInElsewhere("b");
+		});
+		await registry.refresh("online");
+		expect(requested).toEqual(["a", "b"]);
+		expect(providerIds(registry, "gateway")).toEqual(["only-b"]);
+		await signInElsewhere("c");
+		expect(await registry.refreshIfStale()).toBe(true);
+		expect(providerIds(registry, "gateway")).toEqual(["only-c"]);
+		expect(await registry.refreshIfStale()).toBe(false);
+	} finally {
+		here.close();
+		elsewhere.close();
+	}
+});
+
+test("a registry that stays offline drops the previous key's saved list without a request", async () => {
+	const open = await gateway("offline", new Set(["a", "b"]));
+	fx.auth.keys.setRuntime("gateway", "key-a");
+	await open().refreshProvider("gateway", "online");
+	const requested: string[] = [];
+	const registry = open(fx.auth, async key => {
+		requested.push(key);
+	});
+	await registry.refresh("offline");
+	expect(providerIds(registry, "gateway")).toEqual(["only-a"]);
+	expect(await registry.refreshIfStale()).toBe(false);
+	fx.auth.keys.setRuntime("gateway", "key-b");
+	expect(await registry.refreshIfStale()).toBe(true);
+	expect(providerIds(registry, "gateway")).toEqual([]);
+	expect(await registry.refreshIfStale()).toBe(false);
+	expect(requested).toEqual([]);
+});
+
+test("a key switched while its provider is disabled is discovered once the provider is enabled again", async () => {
+	const file = fx.dir.join("disabled.yml");
+	await configureGateway("disabled", { apiKey: "unused" });
+	const local = ["ollama", "llama.cpp", "lm-studio"];
+	const settings = Settings.isolated();
+	cfgDisabledProviders.set(settings, local);
+	const registry = new ModelRegistry(fx.auth, file, {
+		settings,
+		fetch: async (_input, init) =>
+			Response.json({
+				data: [
+					{ id: `only-${(new Headers(init?.headers).get("authorization") ?? "").replace("Bearer key-", "")}` },
+				],
+			}),
+	});
+	fx.auth.keys.setRuntime("gateway", "key-a");
+	await registry.refresh("online");
+	cfgDisabledProviders.set(settings, [...local, "gateway"]);
+	fx.auth.keys.setRuntime("gateway", "key-b");
+	expect(await registry.refreshIfStale()).toBe(false);
+	cfgDisabledProviders.set(settings, local);
+	expect(await registry.refreshIfStale()).toBe(true);
+	expect(providerIds(registry, "gateway")).toEqual(["only-b"]);
 });

@@ -1616,11 +1616,24 @@ export class ModelRegistry {
 			changed = true;
 		}
 		// scient(SA-MODEL-FRESHNESS): begin - A picker opened after an account switch shows the new account.
+		await this.#adoptExternalCredentials();
+		const disabled = getDisabledProviderIdsFromSettings(this.#settings);
 		const switched = [...this.#onlineCredentials]
-			.filter(([provider, credentials]) => credentials !== this.#discoveryCredentialHash(provider))
+			.filter(
+				([provider, credentials]) =>
+					!disabled.has(provider) && credentials !== this.#discoveryCredentialHash(provider),
+			)
 			.map(([provider]) => provider);
 		if (switched.length > 0) {
 			await this.refreshDiscoverableProviders(switched);
+			changed = true;
+		}
+		// A provider that was never discovered online only drops the other key's saved list.
+		const foreign = this.#discoverableProviders
+			.map(config => config.provider)
+			.filter(provider => !disabled.has(provider) && this.#showsAnotherOwner(provider));
+		if (foreign.length > 0) {
+			await this.refreshDiscoverableProviders(foreign, "offline");
 			changed = true;
 		}
 		// scient(SA-MODEL-FRESHNESS): end
@@ -2766,6 +2779,26 @@ export class ModelRegistry {
 	/** Owners of the configured rosters {@link #cachedDiscoverableModels} was loaded from. */
 	readonly #cachedRosterOwners = new Map<string, string>();
 
+	/** Whether a configured provider's listed rows were discovered with another credential than its present one. */
+	#showsAnotherOwner(provider: string): boolean {
+		const owner = this.#configuredCacheOwner(provider);
+		return (
+			owner !== undefined &&
+			[this.#effectiveDiscoveryScopes.get(provider), this.#cachedRosterOwners.get(provider)].some(
+				shown => shown !== undefined && shown !== owner,
+			)
+		);
+	}
+
+	/** Sees a sign-in another session or terminal saved. */
+	async #adoptExternalCredentials(): Promise<void> {
+		try {
+			await this.authStorage.credentials.poll();
+		} catch (error) {
+			logger.debug("External credential poll failed", { error: String(error) });
+		}
+	}
+
 	/** Forgets what a provider listed for another credential, once discovery runs under a new scope. */
 	#adoptDiscoveryScope(provider: string, scope: string): void {
 		const old = this.#effectiveDiscoveryScopes.get(provider) ?? scope;
@@ -3550,8 +3583,11 @@ export class ModelRegistry {
 			}
 			try {
 				if (owned.size) {
-					if (strategy !== "offline")
-						for (const [provider, lease] of owned) this.#onlineCredentials.set(provider, lease.credentials);
+					if (strategy !== "offline") {
+						const disabled = getDisabledProviderIdsFromSettings(this.#settings);
+						for (const [provider, lease] of owned)
+							if (!disabled.has(provider)) this.#onlineCredentials.set(provider, lease.credentials);
+					}
 					// Owning every provider keeps the unfiltered pass, which replaces the catalog metrics.
 					const filter =
 						providerFilter === undefined && owned.size === providers.size ? undefined : new Set(owned.keys());
@@ -3694,6 +3730,9 @@ export class ModelRegistry {
 			configuredDiscoveriesPromise,
 			this.#discoverBuiltInProviderModels(strategy, providerFilter, credentialScoped),
 		]);
+		// scient(SA-MODEL-FRESHNESS): begin - Results of a key another session replaced meanwhile do not land.
+		if (strategy !== "offline") await this.#adoptExternalCredentials();
+		// scient(SA-MODEL-FRESHNESS): end
 		if (
 			startup &&
 			configuredDiscoveryResults.length === 0 &&
@@ -4144,6 +4183,8 @@ export class ModelRegistry {
 				cacheOwner,
 			);
 		const cached = readCache();
+		// A worker may have loaded a saved list that belongs to another key.
+		if (cacheOwner && cached === null) this.#replacedCacheProviders.add(providerConfig.provider);
 		// Signed out, the provider shows its last roster, whose owner may not be the last one asked for.
 		const shownOwner = cacheOwner ? undefined : cached && modelCacheOwner(cached);
 		if (shownOwner) this.#adoptDiscoveryScope(providerConfig.provider, shownOwner);
