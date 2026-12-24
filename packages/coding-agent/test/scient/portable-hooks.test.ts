@@ -1163,7 +1163,7 @@ describe("portable hooks in the runner", () => {
 			async kind => {
 				const plugin = promptPlugin("trigger");
 				slowFor(plugin, "ALPHA");
-				const { session, mock } = sessionWith(plugin, 1500);
+				const { session, mock } = sessionWith(plugin, 4000);
 				const alpha = kind === "prompt" ? session.prompt("ALPHA") : session.promptCustomMessage(skill("ALPHA"), {});
 				while (!calls(plugin).length) await Bun.sleep(10);
 				const beta = session.prompt("BETA", { streamingBehavior: "followUp" });
@@ -1289,7 +1289,7 @@ describe("portable hooks in the runner", () => {
 			expect(command).toBeGreaterThan(-1);
 			expect(second).toBeGreaterThan(command);
 			expect(session.isJudgingPrompt).toBe(false);
-		}, 5000);
+		});
 
 		it("judges batched follow-ups once and delivers their context", async () => {
 			const plugin = promptPlugin("batch");
