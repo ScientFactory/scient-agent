@@ -20,6 +20,30 @@ import { isRecord } from "./utils";
 /** Cache age after which a discovered roster is stale, unless a manager sets `cacheTtlMs`. */
 export const DEFAULT_CACHE_TTL_MS = 2 * 60 * 60 * 1000;
 const NON_AUTHORITATIVE_RETRY_MS = 5 * 60 * 1000;
+// scient(SA-MODEL-FRESHNESS): begin - One key's roster is never served to another key.
+/** The owner is stored inside the row's fingerprint, so it is written atomically with the roster. */
+const CACHE_OWNER_MARKER = ":owner:";
+
+function withCacheOwner(fingerprint: string, owner: string | undefined): string {
+	return owner ? `${fingerprint}${CACHE_OWNER_MARKER}${owner}` : fingerprint;
+}
+
+/** The credential a cached roster was stored for, when it was recorded. */
+export function modelCacheOwner(cache: Pick<CacheEntry, "staticFingerprint">): string | undefined {
+	const at = cache.staticFingerprint.lastIndexOf(CACHE_OWNER_MARKER);
+	return at < 0 ? undefined : cache.staticFingerprint.slice(at + CACHE_OWNER_MARKER.length);
+}
+
+/** Hides a cached roster stored for another credential than `owner`. */
+export function cacheForOwner<TApi extends Api>(
+	cache: CacheEntry<TApi> | null | undefined,
+	owner: string | undefined,
+): CacheEntry<TApi> | null {
+	if (!cache) return null;
+	const stored = modelCacheOwner(cache);
+	return owner === undefined || stored === undefined || stored === owner ? cache : null;
+}
+// scient(SA-MODEL-FRESHNESS): end
 
 /**
  * Controls when dynamic endpoint models should be fetched.
@@ -55,6 +79,13 @@ export interface ModelManagerOptions<TApi extends Api = Api, TModelsDevPayload =
 	cacheDbPath?: string;
 	/** Optional provider id override for cache namespacing. Defaults to providerId. */
 	cacheProviderId?: string;
+	// scient(SA-MODEL-FRESHNESS): begin - One key's roster is never served to another key.
+	/**
+	 * Credential the cached roster belongs to, stored with it. A roster another owner stored is
+	 * neither used nor rewritten after a failed fetch; one without a known owner serves everyone.
+	 */
+	cacheOwner?: string;
+	// scient(SA-MODEL-FRESHNESS): end
 	/** Maximum cache age in milliseconds before considered stale. Default: 2h (`DEFAULT_CACHE_TTL_MS`). */
 	cacheTtlMs?: number;
 	/** When true, a successful dynamic fetch is the complete provider catalog and prunes static-only models. */
@@ -273,13 +304,18 @@ export async function resolveProviderModels<TApi extends Api = Api, TModelsDevPa
 	const dbPath = options.cacheDbPath;
 	const restorableHeaderFallback = options.restorableHeaderFallback;
 	const staticOverride = options.staticModels ? materializeStaticModels<TApi>(options.staticModels) : undefined;
-	const cache = readCacheForHeaderRestore<TApi>(
-		cacheProviderId,
-		ttlMs,
-		now,
-		dbPath,
-		strategy === "offline" ? offlineSnapshots : undefined,
+	// scient(SA-MODEL-FRESHNESS): begin - One key's roster is never served to another key.
+	const cache = cacheForOwner(
+		readCacheForHeaderRestore<TApi>(
+			cacheProviderId,
+			ttlMs,
+			now,
+			dbPath,
+			strategy === "offline" ? offlineSnapshots : undefined,
+		),
+		options.cacheOwner,
 	);
+	// scient(SA-MODEL-FRESHNESS): end
 	// A matching cache needs bundled rows only to restore omitted headers. Use
 	// the generator's digest for the comparison; decode on the merge path instead.
 	const bundledHash =
@@ -320,7 +356,12 @@ export async function resolveProviderModels<TApi extends Api = Api, TModelsDevPa
 		cacheDropIds && cacheDropIds.length > 0
 			? `${staticCatalogFingerprint}:drop:${Bun.hash(cacheDropIds.join("\0")).toString(36)}`
 			: staticCatalogFingerprint;
-	const cacheFingerprintMatches = cache?.staticFingerprint === staticFingerprint && staticFingerprint.length > 0;
+	// scient(SA-MODEL-FRESHNESS): begin - One key's roster is never served to another key.
+	const cacheFingerprintMatches =
+		cache !== null &&
+		cache.staticFingerprint === withCacheOwner(staticFingerprint, modelCacheOwner(cache)) &&
+		staticFingerprint.length > 0;
+	// scient(SA-MODEL-FRESHNESS): end
 	const cacheNeedsModelMigration =
 		!cacheFingerprintMatches &&
 		cacheDropIds !== undefined &&
@@ -463,7 +504,9 @@ export async function resolveProviderModels<TApi extends Api = Api, TModelsDevPa
 				remoteUpdatedAt!,
 				models,
 				cacheAuthoritative,
-				staticFingerprint,
+				// scient(SA-MODEL-FRESHNESS): begin - One key's roster is never served to another key.
+				withCacheOwner(staticFingerprint, options.cacheOwner),
+				// scient(SA-MODEL-FRESHNESS): end
 				dbPath,
 				staticModels,
 				restorableHeaderFallback,
@@ -485,7 +528,12 @@ export async function resolveProviderModels<TApi extends Api = Api, TModelsDevPa
 			// models cannot be restored offline: rewriting it would drop them and
 			// mark the remainder fresh, while the untouched row keeps forcing a
 			// refetch that recovers them (#18227).
-			const latestCache = readCacheForHeaderRestore<TApi>(cacheProviderId, ttlMs, now, dbPath);
+			// scient(SA-MODEL-FRESHNESS): begin - One key's roster is never served to another key.
+			const latestCache = cacheForOwner(
+				readCacheForHeaderRestore<TApi>(cacheProviderId, ttlMs, now, dbPath),
+				options.cacheOwner,
+			);
+			// scient(SA-MODEL-FRESHNESS): end
 			const latestRestoredCache = latestCache
 				? restoreCachedModelHeaders(
 						latestCache.models,
@@ -531,7 +579,9 @@ export async function resolveProviderModels<TApi extends Api = Api, TModelsDevPa
 					now(),
 					fallbackSnapshotModels,
 					false,
-					staticFingerprint,
+					// scient(SA-MODEL-FRESHNESS): begin - A failed fetch does not change whose roster it is.
+					withCacheOwner(staticFingerprint, latestCache ? modelCacheOwner(latestCache) : undefined),
+					// scient(SA-MODEL-FRESHNESS): end
 					dbPath,
 					staticModels,
 					restorableHeaderFallback,

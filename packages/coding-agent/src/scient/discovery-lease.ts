@@ -16,6 +16,8 @@ export interface ProviderDiscoveryLease {
 	generation: number;
 	controller: AbortController;
 	identity: ProviderDiscoveryIdentity;
+	/** The credentials the request started with; its results serve no others. */
+	credentials: bigint;
 	strength: number;
 	active: boolean;
 	done: Promise<void>;

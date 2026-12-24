@@ -80,6 +80,10 @@ import {
 	writeComposedCatalog,
 } from "@oh-my-pi/pi-catalog/model-cache";
 import {
+	// scient(SA-MODEL-FRESHNESS): begin - One key's roster is never served to another key.
+	cacheForOwner,
+	modelCacheOwner,
+	// scient(SA-MODEL-FRESHNESS): end
 	createModelManager,
 	DEFAULT_CACHE_TTL_MS,
 	fingerprintStaticModels,
@@ -225,6 +229,9 @@ setCodexAttestationProvider(generateCodexAttestation);
 const MODEL_CACHE_REWRITE_LOG_THRESHOLD = 5;
 /** Minimum spacing of {@link ModelRegistry.retryUnavailableDiscovery} passes. */
 const DISCOVERY_RETRY_INTERVAL_MS = 60_000;
+// scient(SA-MODEL-FRESHNESS): begin - A credential that never settles cannot repeat discovery forever.
+const MAX_DISCOVERY_REPEATS = 3;
+// scient(SA-MODEL-FRESHNESS): end
 /** Let another startup publish its local roster without waiting out a crashed owner's lease. */
 const LOCAL_PROBE_JOIN_MS = 750;
 const LOCAL_PROBE_POLL_MS = 25;
@@ -2709,7 +2716,11 @@ export class ModelRegistry {
 	#discoveryEpochContext = new AsyncLocalStorage<ReadonlyMap<string, ProviderDiscoveryLease>>();
 	#isCurrentDiscovery(provider: string): boolean {
 		const expected = this.#discoveryEpochContext.getStore()?.get(provider);
-		return !expected || this.#providerDiscoveryEpochs.get(provider) === expected;
+		return (
+			!expected ||
+			(this.#providerDiscoveryEpochs.get(provider) === expected &&
+				expected.credentials === this.#discoveryCredentialHash(provider))
+		);
 	}
 
 	/** Every provider an unfiltered pass can discover, including gateways known only by an override. */
@@ -2725,6 +2736,34 @@ export class ModelRegistry {
 
 	#discoveryCredentialIdentity(provider: string): unknown {
 		return this.authStorage.keys.discoveryIdentity?.(provider) ?? this.authStorage.credentials.all()[provider];
+	}
+
+	#discoveryCredentialHash(provider: string): bigint {
+		return Bun.hash.wyhash(JSON.stringify([this.#discoveryCredentialIdentity(provider)]));
+	}
+
+	/**
+	 * Names the credential a configured provider's cached roster belongs to. Undefined without a
+	 * credential, so a signed-out provider keeps its last roster.
+	 */
+	#configuredCacheOwner(provider: string): string | undefined {
+		if (this.#keylessProviders.has(provider) || !this.#discoveryCredentialIdentity(provider)) return undefined;
+		return this.#discoveryCredentialHash(provider).toString(36);
+	}
+
+	/** Forgets what a provider listed for another credential, once discovery runs under a new scope. */
+	#adoptDiscoveryScope(provider: string, scope: string): void {
+		const old = this.#effectiveDiscoveryScopes.get(provider);
+		if (old !== undefined && old !== scope) {
+			this.#discoveryScopeRevision++;
+			this.#runtimeDiscoveredModels = this.#runtimeDiscoveredModels.filter(model => model.provider !== provider);
+			this.#runtimeAuthoritativeProviders.delete(provider);
+			this.#cachedStandardModelsByProvider.delete(provider);
+			this.#cachedDiscoverableModels = this.#cachedDiscoverableModels.filter(model => model.provider !== provider);
+			this.#providerDiscoveryStates.delete(provider);
+			this.#dropComposedCatalog();
+		}
+		this.#effectiveDiscoveryScopes.set(provider, scope);
 	}
 
 	#discoveryIdentity(provider: string): ProviderDiscoveryIdentity {
@@ -3066,7 +3105,14 @@ export class ModelRegistry {
 		const namespaces = this.#discoverableProviders.map(config => this.#configuredDiscoveryCacheProviderId(config));
 		const caches = readModelCaches<Api>(namespaces, STANDARD_MODEL_CACHE_TTL_MS, Date.now, this.#cacheDbPath);
 		for (const [index, providerConfig] of this.#discoverableProviders.entries()) {
-			const cache = caches.get(namespaces[index]);
+			// scient(SA-MODEL-FRESHNESS): begin - One key's roster is never served to another key.
+			const { provider } = providerConfig;
+			const cache = cacheForOwner(caches.get(namespaces[index]), this.#configuredCacheOwner(provider));
+			const owner = cache && modelCacheOwner(cache);
+			// A reload keeps the owner of rows an earlier discovery landed.
+			if (owner && !this.#effectiveDiscoveryScopes.has(provider))
+				this.#effectiveDiscoveryScopes.set(provider, owner);
+			// scient(SA-MODEL-FRESHNESS): end
 			if (!cache) {
 				this.#providerDiscoveryStates.set(providerConfig.provider, {
 					provider: providerConfig.provider,
@@ -3450,6 +3496,9 @@ export class ModelRegistry {
 		providerFilter?: ReadonlySet<string>,
 		credentialScoped?: CredentialScopedCacheDiscovery,
 		forceLocalProbe = false,
+		// scient(SA-MODEL-FRESHNESS): begin - A credential that never settles cannot repeat discovery forever.
+		repeats = 0,
+		// scient(SA-MODEL-FRESHNESS): end
 	): Promise<void> {
 		// scient(SA-MODEL-FRESHNESS): begin - Provider leases preserve stronger work for the same identity.
 		const sequence = ++this.#discoveryRequestSequence;
@@ -3472,6 +3521,7 @@ export class ModelRegistry {
 					generation: sequence,
 					controller: new AbortController(),
 					identity,
+					credentials: this.#discoveryCredentialHash(provider),
 					strength,
 					active: true,
 					done: completion.promise,
@@ -3496,6 +3546,17 @@ export class ModelRegistry {
 					lease.active = false;
 					lease.settle();
 				}
+			}
+			// A pass publishes nothing for a credential that changed while it ran. Repeat it before
+			// yielding, so callers waiting on the old lease go on to wait for this one.
+			const switched = [...owned].filter(
+				([provider, lease]) =>
+					this.#providerDiscoveryEpochs.get(provider) === lease &&
+					lease.credentials !== this.#discoveryCredentialHash(provider),
+			);
+			if (switched.length > 0 && repeats < MAX_DISCOVERY_REPEATS) {
+				const filter = new Set(switched.map(([provider]) => provider));
+				await this.#refreshRuntimeDiscoveries(strategy, filter, credentialScoped, forceLocalProbe, repeats + 1);
 			}
 			await this.#awaitDiscoveryLeases(providers);
 			// scient(SA-MODEL-FRESHNESS): end
@@ -3760,7 +3821,12 @@ export class ModelRegistry {
 		startup: StartupModelCachePass | undefined,
 	): void {
 		// scient(SA-MODEL-FRESHNESS): begin - Reject superseded provider discovery before publication.
-		const current = (provider: string) => this.#isCurrentDiscovery(provider);
+		const checked = new Map<string, boolean>();
+		const current = (provider: string) => {
+			let result = checked.get(provider);
+			if (result === undefined) checked.set(provider, (result = this.#isCurrentDiscovery(provider)));
+			return result;
+		};
 		const epochs = this.#discoveryEpochContext.getStore();
 		if (epochs && [...epochs.keys()].every(provider => !current(provider))) return;
 		configuredDiscoveryResults = configuredDiscoveryResults.filter(result => current(result.provider.provider));
@@ -4047,7 +4113,16 @@ export class ModelRegistry {
 		const epochSignal = this.#discoveryEpochContext.getStore()?.get(providerConfig.provider)?.controller.signal;
 		// scient(SA-MODEL-FRESHNESS): end
 		const cacheProviderId = this.#configuredDiscoveryCacheProviderId(providerConfig);
-		const cached = readModelCache<Api>(cacheProviderId, DEFAULT_CACHE_TTL_MS, Date.now, this.#cacheDbPath);
+		// scient(SA-MODEL-FRESHNESS): begin - One key's roster is never served to another key.
+		const cacheOwner = this.#configuredCacheOwner(providerConfig.provider);
+		if (cacheOwner) this.#adoptDiscoveryScope(providerConfig.provider, cacheOwner);
+		const readCache = () =>
+			cacheForOwner(
+				readModelCache<Api>(cacheProviderId, DEFAULT_CACHE_TTL_MS, Date.now, this.#cacheDbPath),
+				cacheOwner,
+			);
+		const cached = readCache();
+		// scient(SA-MODEL-FRESHNESS): end
 		const cacheOlderThanConfig = cached !== null && this.#isDiscoveryCacheOlderThanModelsConfig(cached.updatedAt);
 		const bypassFreshCache = providerConfig.discovery.type === "llama.cpp" && strategy === "online-if-uncached";
 		let effectiveStrategy =
@@ -4109,7 +4184,9 @@ export class ModelRegistry {
 				if (typeof reservation === "function") {
 					// The leader releases only after the positive row lands. Replay it
 					// even for llama.cpp, whose normal refresh rechecks a warm roster.
-					const latest = readModelCache<Api>(cacheProviderId, DEFAULT_CACHE_TTL_MS, Date.now, this.#cacheDbPath);
+					// scient(SA-MODEL-FRESHNESS): begin - One key's roster is never served to another key.
+					const latest = readCache();
+					// scient(SA-MODEL-FRESHNESS): end
 					if (
 						latest?.fresh &&
 						latest.authoritative &&
@@ -4133,6 +4210,9 @@ export class ModelRegistry {
 					providerId,
 					await discoverModelsByProviderType(requestConfig, this.#discoveryContext(providerId)),
 				);
+				// scient(SA-MODEL-FRESHNESS): begin - The key may have changed since the roster's owner was named.
+				if (!this.#isCurrentDiscovery(providerId)) return null;
+				// scient(SA-MODEL-FRESHNESS): end
 				this.#lastDiscoveryWarnings.delete(providerId);
 				return models.map(toModelSpec);
 			} catch (error) {
@@ -4164,6 +4244,9 @@ export class ModelRegistry {
 			restoreCachedHeaders: cachedHeaderResolver ? () => ({ resolveHeaders: cachedHeaderResolver }) : undefined,
 			cacheDbPath: this.#cacheDbPath,
 			cacheProviderId,
+			// scient(SA-MODEL-FRESHNESS): begin - One key's roster is never served to another key.
+			cacheOwner,
+			// scient(SA-MODEL-FRESHNESS): end
 			fetchDynamicModels,
 		});
 		// scient(SA-MODEL-FRESHNESS): begin - Cancellation fences both SQLite publication and local probe ownership.
@@ -4698,18 +4781,7 @@ export class ModelRegistry {
 			options.cacheProviderId ?? options.providerId,
 			apiKey,
 		);
-		const old = this.#effectiveDiscoveryScopes.get(options.providerId);
-		if (old !== undefined && old !== scope) {
-			const provider = options.providerId;
-			this.#discoveryScopeRevision++;
-			this.#runtimeDiscoveredModels = this.#runtimeDiscoveredModels.filter(model => model.provider !== provider);
-			this.#runtimeAuthoritativeProviders.delete(provider);
-			this.#cachedStandardModelsByProvider.delete(provider);
-			this.#cachedDiscoverableModels = this.#cachedDiscoverableModels.filter(model => model.provider !== provider);
-			this.#providerDiscoveryStates.delete(provider);
-			this.#dropComposedCatalog();
-		}
-		this.#effectiveDiscoveryScopes.set(options.providerId, scope);
+		this.#adoptDiscoveryScope(options.providerId, scope);
 		this.#discoveryAccountScopes.set(options.providerId, this.#accountScopedCacheId(options.providerId, ""));
 		options = {
 			...options,
