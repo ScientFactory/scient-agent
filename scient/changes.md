@@ -119,6 +119,8 @@ changing commands or events. Preserve optional fields for older hosts.
   Opening a picker after a key switch refreshes at once. A `!command` key counts as one
   key: a helper's new token and a new account look the same.
   Picker hosts revalidate on open, then use `get_model_picker` for search.
+  Several stored keys of one provider count as one set with one list: each session picks its own
+  key from the set, so no single key owns the list. Adding or removing a key changes the set.
 
 
 - `SA-GEMINI-HELIUM` keeps Gemini Helium's lowest thinking level on the Antigravity CLI
