@@ -1675,15 +1675,23 @@ export class ModelRegistry {
 					!disabled.has(provider) && credentials !== this.#discoveryCredentialHash(provider),
 			)
 			.map(([provider]) => provider);
-		if (switched.length > 0) {
+		// An expired catalog is refreshed whole below, which asks a switched provider under its new key.
+		const expired =
+			this.#lastOnlineRefreshAt !== undefined && Date.now() - this.#lastOnlineRefreshAt >= DEFAULT_CACHE_TTL_MS;
+		if (switched.length > 0 && !expired) {
 			await this.refreshDiscoverableProviders(switched);
+			// The view revalidation below does not repeat a fetch that just failed.
+			const now = Date.now();
+			for (const provider of switched)
+				if (this.#providerDiscoveryStates.get(provider)?.status === "unavailable")
+					this.#viewRefetchedAt.set(provider, now);
 			changed = true;
 		}
 		// A provider that was never discovered online only drops the other key's saved list.
 		const foreign = this.#discoverableProviders
 			.map(config => config.provider)
 			.filter(provider => !disabled.has(provider) && this.#showsAnotherOwner(provider));
-		if (foreign.length > 0) {
+		if (foreign.length > 0 && !expired) {
 			await this.refreshDiscoverableProviders(foreign, "offline");
 			changed = true;
 		}
@@ -3820,6 +3828,11 @@ export class ModelRegistry {
 				: new PartialDiscoveryLandings(async (configured, builtIn) => {
 						// scient(SA-MODEL-FRESHNESS): begin - An early landing also skips a key another session replaced.
 						await this.#adoptExternalCredentials();
+						// A list that landed earlier in this pass leaves with its key. The pass repeats for the new one.
+						for (const { provider } of selectedDiscoverableProviders) {
+							const owner = this.#configuredCacheOwner(provider);
+							if (owner && this.#showsAnotherOwner(provider)) this.#adoptDiscoveryScope(provider, owner);
+						}
 						// scient(SA-MODEL-FRESHNESS): end
 						await this.#landDiscoveryPass(
 							configured,
