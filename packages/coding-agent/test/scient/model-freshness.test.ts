@@ -1093,6 +1093,99 @@ test("opening a picker after a key switch lists the new key's models before the 
 	expect(await registry.refreshIfStale()).toBe(false);
 });
 
+test("opening a picker after a switch to a key whose endpoint fails asks the provider once", async () => {
+	const asked: string[] = [];
+	const registry = (await gateway("picker-fails", new Set(["a"])))(fx.auth, async key => {
+		asked.push(key);
+	});
+	fx.auth.keys.setRuntime("gateway", "key-a");
+	await registry.refresh("online");
+	asked.length = 0;
+	fx.auth.keys.setRuntime("gateway", "key-b");
+	expect(await registry.refreshIfStale()).toBe(true);
+	expect(asked).toEqual(["b"]);
+	expect(providerIds(registry, "gateway")).toEqual([]);
+});
+
+test("an expired list after a switch to a key whose endpoint fails is refreshed once", async () => {
+	const file = fx.dir.join("picker-expired.yml");
+	await configureGateway("picker-expired", { apiKey: "unused" });
+	const lists: string[] = [];
+	const registry = new ModelRegistry(fx.auth, file, {
+		settings: Settings.isolated({ disabledProviders: ["ollama", "llama.cpp", "lm-studio"] }),
+		fetch: async (input, init) => {
+			const url = new URL(input instanceof Request ? input.url : String(input));
+			const key = (new Headers(init?.headers).get("authorization") ?? "").replace("Bearer key-", "");
+			if (url.hostname === "gateway.invalid" && url.pathname === "/v1/models") lists.push(key);
+			return key === "a" ? Response.json({ data: [{ id: "only-a" }] }) : new Response("offline", { status: 503 });
+		},
+	});
+	fx.auth.keys.setRuntime("gateway", "key-a");
+	await registry.refresh("online");
+	lists.length = 0;
+	fx.auth.keys.setRuntime("gateway", "key-b");
+	const now = Date.now.bind(Date);
+	const clock = vi.spyOn(Date, "now").mockImplementation(() => now() + 24 * 60 * 60 * 1000);
+	try {
+		expect(await registry.refreshIfStale()).toBe(true);
+	} finally {
+		clock.mockRestore();
+	}
+	// The whole refresh asks for the list, finds out what the failing gateway is and asks again.
+	// A fetch of the switched provider ahead of it would be a third request.
+	expect(lists).toEqual(["b", "b"]);
+	expect(providerIds(registry, "gateway")).toEqual([]);
+});
+
+test("a list that landed early leaves when its key is replaced before the refresh ends", async () => {
+	const file = fx.dir.join("early.yml");
+	const provider = (host: string, apiKey?: string) => ({
+		baseUrl: `https://${host}.invalid/v1`,
+		api: "openai-completions",
+		discovery: { type: "openai-models-list" },
+		...(apiKey ? { apiKey } : {}),
+	});
+	await Bun.write(
+		file,
+		JSON.stringify({
+			providers: {
+				gateway: provider("gateway"),
+				second: provider("second", "key-s"),
+				third: provider("third", "key-t"),
+			},
+		}),
+	);
+	const gates: Record<string, PromiseWithResolvers<void>> = {
+		second: Promise.withResolvers<void>(),
+		third: Promise.withResolvers<void>(),
+	};
+	const registry = new ModelRegistry(fx.auth, file, {
+		settings: Settings.isolated({ disabledProviders: ["ollama", "llama.cpp", "lm-studio"] }),
+		fetch: async (input, init) => {
+			const host = new URL(input instanceof Request ? input.url : String(input)).hostname.split(".")[0]!;
+			if (!["gateway", "second", "third"].includes(host)) return new Response("offline", { status: 503 });
+			await gates[host]?.promise;
+			const key = (new Headers(init?.headers).get("authorization") ?? "").replace("Bearer key-", "");
+			return Response.json({ data: [{ id: `only-${key}` }] });
+		},
+	});
+	const listed = async (name: string) => {
+		for (let waited = 0; waited < 3000 && providerIds(registry, name).length === 0; waited += 20) await Bun.sleep(20);
+		return providerIds(registry, name);
+	};
+	fx.auth.keys.setRuntime("gateway", "key-a");
+	const pass = registry.refresh("online");
+	expect(await listed("gateway")).toEqual(["only-a"]);
+	fx.auth.keys.setRuntime("gateway", "key-b");
+	gates.second!.resolve();
+	expect(await listed("second")).toEqual(["only-s"]);
+	// The third provider still holds the refresh open.
+	expect(providerIds(registry, "gateway")).toEqual([]);
+	gates.third!.resolve();
+	await pass;
+	expect(providerIds(registry, "gateway")).toEqual(["only-b"]);
+});
+
 test("opening a picker follows each provider's own last refresh, not the last full one", async () => {
 	const registry = (await gateway("per-provider", new Set(["a", "b"])))();
 	fx.auth.keys.setRuntime("gateway", "key-a");
