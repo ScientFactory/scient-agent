@@ -135,6 +135,9 @@ import {
 	normalizeReplayToolArguments,
 } from "./acp-event-mapper";
 import { ACP_TERMINAL_AUTH_FLAG } from "./terminal-auth";
+// scient(SA-AGENT-PLUGINS): begin - A plugin hook can refuse a prompt.
+import { PluginHookPromptDeniedError } from "../../extensibility/portable-hooks";
+// scient(SA-AGENT-PLUGINS): end
 import { cfgDisabledExtensions, cfgExtensions } from "../../extensibility/settings";
 import {
 	cfgMcpAcpServers,
@@ -1399,6 +1402,17 @@ export class AcpAgent implements Agent {
 						logger.debug("ACP prompt run rejected after cancel/supersede", { error });
 						return;
 					}
+					// scient(SA-AGENT-PLUGINS): begin - A plugin hook's refusal ends the turn as a refusal that shows its reason.
+					if (error instanceof PluginHookPromptDeniedError && owningTurn) {
+						void this.#emitCommandOutput(record, owningTurn, error.message).finally(() =>
+							this.#finishPrompt(record, {
+								stopReason: "refusal",
+								_meta: { scient: { refusedBy: "plugin-hook", reason: error.message } },
+							}),
+						);
+						return;
+					}
+					// scient(SA-AGENT-PLUGINS): end
 					this.#finishPrompt(
 						record,
 						undefined,

@@ -128,6 +128,9 @@ import { sessionShellSpeech } from "../tts/shell-speech";
 import { nativeShapingOff, shapeToolText, shapingExperiment } from "../spotlight";
 import { SPOTLIGHT_FULL_OUTPUT_MAX_BYTES } from "../spotlight/types";
 import type { SpotlightDetails } from "./details/spotlight";
+// scient(SA-AGENT-PLUGINS): begin - the Agent Plugins tool profile.
+import type { PortableToolProfile } from "../extensibility/portable-hooks/tool-profiles";
+// scient(SA-AGENT-PLUGINS): end
 
 const BASH_PATTERN_APPROVAL_VALUES = new Set(["allow", "deny", "prompt"]);
 
@@ -840,6 +843,11 @@ class ToolCommandRecorder {
  */
 export class BashTool implements AgentTool<BashToolSchema, BashToolDetails> {
 	readonly name = "bash";
+	// scient(SA-AGENT-PLUGINS): begin - every call runs one shell command line: the portable `shell` profile.
+	portableToolProfile(args: Record<string, unknown>): PortableToolProfile | undefined {
+		return typeof args.command === "string" ? { name: "shell", input: { command: args.command } } : undefined;
+	}
+	// scient(SA-AGENT-PLUGINS): end
 	/** Bash reads `skill://` paths through its shell filesystem, including as a working directory. */
 	readonly readsSkillUris = true;
 	/**

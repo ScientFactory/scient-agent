@@ -37,7 +37,9 @@ describe("parseAgentPluginManifest", () => {
 	test("accepts a minimal manifest and keeps metadata and extensions", () => {
 		expect(parseAgentPluginManifest(manifest({ name: "minimal-plugin" }))).toEqual({
 			status: "valid",
-			manifest: { name: "minimal-plugin" },
+			// scient(SA-AGENT-PLUGINS): begin - a manifest records the specification version it targets.
+			manifest: { name: "minimal-plugin", specVersion: "1.0.0" },
+			// scient(SA-AGENT-PLUGINS): end
 			warnings: [],
 		});
 		const full = parseAgentPluginManifest(

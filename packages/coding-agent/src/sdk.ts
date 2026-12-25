@@ -79,6 +79,10 @@ import { createAutoresearchExtension } from "./autoresearch";
 // scient(SA-CHATGPT-APPS): begin - the person's ChatGPT apps, when the host asks for them.
 import { createChatGptAppsExtension, requestedChatGptApps } from "./scient/chatgpt-apps-extension";
 // scient(SA-CHATGPT-APPS): end
+// scient(SA-AGENT-PLUGINS): begin - portable plugin hooks for the session and its subagents.
+import { isPortableProfiledTool } from "./extensibility/portable-hooks/tool-profiles";
+import { resolveSessionPluginHooks } from "./scient/plugin-hooks";
+// scient(SA-AGENT-PLUGINS): end
 import { loadCapability, reset as resetCapabilities } from "./capability";
 import {
 	MAIN_AGENT_RULE_NAME,
@@ -1647,6 +1651,9 @@ export function customToolToDefinition(tool: CustomTool, sourcePath?: string): T
 		// Forwarded so MCP tools renamed by the digit-keeping mint keep honoring
 		// legacy `deny`/`prompt` policies; RegisteredToolAdapter re-exposes it.
 		legacyName: tool.legacyName,
+		// scient(SA-AGENT-PLUGINS): begin - an MCP tool's `mcp` profile survives the custom-tool bridge.
+		portableToolProfile: isPortableProfiledTool(tool) ? tool.portableToolProfile.bind(tool) : undefined,
+		// scient(SA-AGENT-PLUGINS): end
 		sourcePath,
 		execute: (toolCallId, params, signal, onUpdate, ctx) =>
 			tool.execute(toolCallId, params, onUpdate, createCustomToolContext(ctx), signal),
@@ -3720,6 +3727,21 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			if (extension) extensionsResult.extensions.push(extension);
 			customToolGenerations.set(scopeKey, { extension, paths: customToolPaths });
 		}
+		// scient(SA-AGENT-PLUGINS): begin - a root session loads its plugins' hooks; subagents inherit them through the forwarded entry.
+		const pluginHooks = await logger.time("resolveSessionPluginHooks", () =>
+			resolveSessionPluginHooks({
+				cwd,
+				isSubagent: isSubagentSession,
+				discoveryDisabled: options.disableExtensionDiscovery === true || restrictToolNames,
+				inherited: options.preloadedPreparedExtensions,
+				rootSessionId: options.rootSessionId,
+			}),
+		);
+		if (pluginHooks && !extensionsResult.preparedExtensions?.includes(pluginHooks.carrier)) {
+			extensionsResult.preparedExtensions ??= [];
+			extensionsResult.preparedExtensions.push(pluginHooks.carrier);
+		}
+		// scient(SA-AGENT-PLUGINS): end
 		const deferredExtensionPaths = restrictToolNames ? [] : (options.deferredExtensionPaths ?? []);
 		// Deferred extensions append to the forwarded lists after the session
 		// captured them, so subagents and forks still inherit them.
@@ -4433,6 +4455,9 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		// A dialog waits for the user, not the agent: the session lets the display sleep while one is open.
 		const trackUserWait: UserWaitTracker = dialog => (hasSession ? session.waitForUser(dialog) : dialog());
 		extensionRunner.setUserWaitTracker(trackUserWait);
+		// scient(SA-AGENT-PLUGINS): begin - the runner runs the plugin hooks after native handlers.
+		extensionRunner.setPortableHooks(pluginHooks?.hooks);
+		// scient(SA-AGENT-PLUGINS): end
 
 		credentialDisabledTarget = extensionRunner;
 		for (const event of startupCredentialDisabledEvents.splice(0)) {

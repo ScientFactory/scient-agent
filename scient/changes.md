@@ -46,6 +46,14 @@ before replaying a fix. The ledger also records retired and upstreamed work.
   `SCIENT_AGENT_CODEX_REMOTE_PLUGINS` list. Scient’s MCP environment and approval
   rules apply. Do not assume Codex’s managed restrictions carry over.
   Use `scient-agent mcp list` and `scient-agent mcp login <name>` for browser sign-in.
+- `SA-AGENT-PLUGINS` loads Agent Plugins 1.0.0 and 1.1.0 packages, portable hooks
+  included, from every standard package source. Hooks cover the main agent and its
+  subagents; a denial names the plugin and its reason. Hosts turn hooks off for
+  background sessions with `SCIENT_AGENT_DISABLE_PLUGIN_HOOKS=1`, and read the
+  supported versions and components from `agentPlugins` in `--runtime-info`.
+  `SCIENT_AGENT_PLUGIN_DATA_DIRS` maps package roots to shared data directories and runs
+  only the listed packages' hooks; the host delivers their skills and MCP servers itself.
+  Scient Desktop uses this map alone. A root also loaded another way loads once.
 - `SA-CHATGPT-APPS` lists connected apps with `scient-agent apps --json` and enables
   tools through `SCIENT_AGENT_CHATGPT_APPS`. `SA-DICTATION` uses ChatGPT sign-in for
   `scient-agent dictate <file> --json`, which uploads the recording.

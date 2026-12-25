@@ -834,6 +834,13 @@ import { cfgTtsrJudge } from "../export/ttsr-settings";
 // scient(SA-PROMPT-CACHE): begin - A burst of late tools is one roster change.
 import type { LateToolInstall } from "../scient/late-tool-batch";
 // scient(SA-PROMPT-CACHE): end
+// scient(SA-AGENT-PLUGINS): begin - portable UserPromptSubmit judges each request a user or host submits.
+import {
+	PluginHookPromptDeniedError,
+	PORTABLE_HOOK_CONTEXT_MESSAGE_TYPE,
+	type PortablePromptSubmitOutcome,
+} from "../extensibility/portable-hooks";
+// scient(SA-AGENT-PLUGINS): end
 
 /** Advisor settings whose edit toggles or rebuilds a running advisor. */
 const cfgAdvisorRuntimeInputs = combine({
@@ -2072,8 +2079,11 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	 * IRC wake, a background delivery, a continuation), so it takes the next turn instead of
 	 * failing busy. Returns at once while another client prompt is in flight: that stays busy.
 	 */
-	async #waitOutAgentStartedRuns(): Promise<void> {
-		while (this.isStreaming && this.#clientPromptInFlightCount <= 1 && !this.#isDisposed) {
+	// scient(SA-AGENT-PLUGINS): begin - A prompt holding the next turn waits for any run: other client prompts wait for it.
+	async #waitOutAgentStartedRuns(holder?: PromptDispatchOutcome): Promise<void> {
+		const holds = () => this.#judgedTurns.some(turn => turn.owner === holder);
+		while (this.isStreaming && (this.#clientPromptInFlightCount <= 1 || holds()) && !this.#isDisposed) {
+			// scient(SA-AGENT-PLUGINS): end
 			// Agent activity outside any in-flight bracket has no drain to wake on.
 			if (this.#promptInFlightCount === 0) {
 				await this.agent.waitForIdle();
@@ -6955,7 +6965,13 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				endLoop({ continuing: true });
 				return;
 			}
-			const sessionStopWillContinue = await this.#emitSessionStopEvent(activeMessages, msg);
+			// scient(SA-AGENT-PLUGINS): begin - portable Stop runs only after a response that completed normally (spec §7.3.8).
+			const sessionStopWillContinue = await this.#emitSessionStopEvent(
+				activeMessages,
+				msg,
+				msg.stopReason === "stop" && emptyOutputRecovery !== "terminal",
+			);
+			// scient(SA-AGENT-PLUGINS): end
 			endLoop(sessionStopWillContinue ? { continuing: true } : undefined);
 		}
 	};
@@ -7428,6 +7444,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 					input: normalizeToolEventInput(ctx.tool.name, resolveToolEventInput(ctx.tool, eventArgs)),
 				},
 				signal,
+				// scient(SA-AGENT-PLUGINS): begin - portable PreToolUse needs the tool and its input.
+				undefined,
+				{ tool: ctx.tool, args: eventArgs },
+				// scient(SA-AGENT-PLUGINS): end
 			);
 		} catch (error) {
 			runner.clearLoopToolCall?.(ctx.toolCall.id, ctx.tool.name);
@@ -7664,6 +7684,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	async #emitSessionStopEvent(
 		messages: AgentMessage[],
 		lastAssistantMessage = this.getLastAssistantMessage(),
+		// scient(SA-AGENT-PLUGINS): begin - whether the response completed normally, which portable Stop requires.
+		completedNormally = false,
+		// scient(SA-AGENT-PLUGINS): end
 	): Promise<boolean> {
 		if (this.#abortInProgress || this.#isDisposed || this.#activeAgentPromptGeneration !== this.#promptGeneration) {
 			this.#resetSessionStopContinuationState();
@@ -7673,15 +7696,20 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			return false;
 		}
 		const generation = this.#promptGeneration;
-		const result = await this.#extensionRunner.emitSessionStop({
-			messages,
-			turn_id: Math.max(0, this.#turnIndex - 1),
-			last_assistant_message: lastAssistantMessage,
-			session_id: this.sessionId,
-			session_file: this.sessionFile,
-			stop_hook_active: this.#sessionStopHookActive,
-			signal: this.#postPromptTasksAbortController.signal,
-		});
+		// scient(SA-AGENT-PLUGINS): begin - portable Stop runs only after a normal end of turn.
+		const result = await this.#extensionRunner.emitSessionStop(
+			{
+				messages,
+				turn_id: Math.max(0, this.#turnIndex - 1),
+				last_assistant_message: lastAssistantMessage,
+				session_id: this.sessionId,
+				session_file: this.sessionFile,
+				stop_hook_active: this.#sessionStopHookActive,
+				signal: this.#postPromptTasksAbortController.signal,
+			},
+			{ completedNormally },
+		);
+		// scient(SA-AGENT-PLUGINS): end
 		if (this.#promptGeneration !== generation || this.#abortInProgress || this.#isDisposed) {
 			this.#resetSessionStopContinuationState();
 			return false;
@@ -11393,18 +11421,30 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		const claimEpoch = this.#inFlightEpoch;
 		this.#clientPromptInFlightCount++;
 		const followUps = this.#createPromptFollowUps(options?.followUps);
+		// scient(SA-AGENT-PLUGINS): begin - One owner from the first follow-up through dispatch.
+		const outcome: PromptDispatchOutcome = { sessionClaimed: false };
+		// scient(SA-AGENT-PLUGINS): end
 		try {
 			this.#rejectQueuedExtensionCommands(options?.followUps);
-			if (followUps) await this.#preparePromptFollowUps(followUps);
+			// scient(SA-AGENT-PLUGINS): begin - A busy batch must not reach a handler.
+			if (followUps) {
+				if (this.#handlesPromptSubmit()) {
+					if (!options?.streamingBehavior) await this.#waitOutAgentStartedRuns();
+					this.#reserveJudgedTurn(outcome, options?.streamingBehavior, false);
+				}
+				await this.#preparePromptFollowUps(followUps);
+			}
+			// scient(SA-AGENT-PLUGINS): end
 			// Blocking compaction rewrites history before the next prompt. A prompt
 			// parked by a manual pass supersedes its interrupted-turn resume only if
 			// it claims the session.
 			// Locally handled commands and failed dispatches release that claim.
 			const release = await this.#maintenance.waitForMaintenanceCleanup();
-			const outcome: PromptDispatchOutcome = { sessionClaimed: false };
+			// scient(SA-AGENT-PLUGINS): begin - Reuse the batch's dispatch outcome.
 			if (!release) return await this.#dispatchPrompt(text, options, submittedAt, outcome, followUps);
 			try {
 				return await this.#dispatchPrompt(text, options, submittedAt, outcome, followUps);
+				// scient(SA-AGENT-PLUGINS): end
 			} finally {
 				release(outcome.sessionClaimed);
 			}
@@ -11413,6 +11453,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			if (followUps?.held) this.#reportDroppedPrompt(text, options, followUps);
 			throw error;
 		} finally {
+			// scient(SA-AGENT-PLUGINS): begin - Setup can fail before dispatch.
+			this.#releaseJudgedTurn(outcome);
+			// scient(SA-AGENT-PLUGINS): end
 			if (claimEpoch === this.#inFlightEpoch) {
 				this.#clientPromptInFlightCount = Math.max(0, this.#clientPromptInFlightCount - 1);
 				// Dropped after the settle wake inside #endInFlight (this
@@ -11586,6 +11629,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 					onPromptReachedAdmitted?.();
 				}
 			: onPromptReachedAdmitted;
+		// scient(SA-AGENT-PLUGINS): begin - A matched command can await a prompt of its own. Release only on a match.
+		const onCommand = () => this.#releaseJudgedTurn(outcome);
+		// scient(SA-AGENT-PLUGINS): end
 		// A subagent owns a local command surface: a user-authored slash command runs
 		// against its own session (output lands in its transcript) instead of being
 		// sent to the model. Agent-attributed prompts (the task executor's assignment
@@ -11598,7 +11644,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			options?.runCommands !== false &&
 			!options?.synthetic &&
 			options?.attribution !== "agent" &&
-			(await this.#tryExecuteSubagentBuiltinCommand(text))
+			// scient(SA-AGENT-PLUGINS): begin - Let the built-in submit a message.
+			(await this.#tryExecuteSubagentBuiltinCommand(text, onCommand))
+			// scient(SA-AGENT-PLUGINS): end
 		) {
 			followUps?.release();
 			return false;
@@ -11607,7 +11655,12 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		// Handle extension commands first (execute immediately, even during streaming)
 		if (expandPromptTemplates && text.startsWith("/")) {
 			if (options?.runCommands !== false) {
-				const command = await this.#tryExecuteExtensionCommand(text, options?.onPromptAdmitted);
+				// scient(SA-AGENT-PLUGINS): begin - Release before the handler runs.
+				const command = await this.#tryExecuteExtensionCommand(text, () => {
+					onCommand();
+					options?.onPromptAdmitted?.();
+				});
+				// scient(SA-AGENT-PLUGINS): end
 				if (command) {
 					// Queued only now, so whatever the command sent runs before them. A failed
 					// command hands them back with itself instead of letting them run without it.
@@ -11617,7 +11670,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				}
 
 				// Try custom commands (TypeScript slash commands)
-				const customResult = await this.#tryExecuteCustomCommand(text);
+				// scient(SA-AGENT-PLUGINS): begin - Returned prompt text reserves again below.
+				const customResult = await this.#tryExecuteCustomCommand(text, onCommand);
+				// scient(SA-AGENT-PLUGINS): end
 				if (customResult !== null) {
 					if (customResult === "") {
 						followUps?.release();
@@ -11658,10 +11713,30 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		// user's message that steer this turn. User-authored prompts only — synthetic /
 		// agent-initiated turns never trigger them.
 		const keywordNotices = options?.synthetic ? [] : this.#createMagicKeywordNotices(expandedText);
+		// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges the request; its context travels with it like a keyword notice.
+		const submitter = options?.synthetic ? "agent" : (options?.attribution ?? "user");
+		if (this.#handlesPromptSubmit(submitter)) {
+			// A prompt refused as busy was not submitted, so no handler sees it. A judged one holds its
+			// place for the next turn, so no later prompt starts first and makes it busy or late.
+			if (!options?.streamingBehavior) await this.#waitOutAgentStartedRuns(outcome);
+			this.#reserveJudgedTurn(outcome, options?.streamingBehavior, false);
+			const pluginPromptContext = await this.#pluginPromptSubmit(expandedText, submitter);
+			// A follow-up stays behind an earlier prompt that is waiting out a run the agent started.
+			if (options?.streamingBehavior === "followUp") await this.#earlierJudgedTurns(outcome);
+			if (this.#promptGeneration !== preflightGeneration) {
+				this.#reportDroppedPrompt(typedText, options, followUps);
+				if (options?.throwOnDrop) throw new PromptDroppedError();
+				return true;
+			}
+			if (pluginPromptContext) keywordNotices.push(pluginPromptContext);
+		}
+		// scient(SA-AGENT-PLUGINS): end
 
 		// A turn the agent started on its own (an IRC wake, a background delivery, a continuation)
 		// does not make a prompt that asked for a turn of its own busy: it takes the next turn.
-		if (!options?.streamingBehavior) await this.#waitOutAgentStartedRuns();
+		// scient(SA-AGENT-PLUGINS): begin - A judged prompt was admitted already, so it waits rather than fail busy.
+		if (!options?.streamingBehavior) await this.#waitOutAgentStartedRuns(outcome);
+		// scient(SA-AGENT-PLUGINS): end
 
 		// A `^` mention in a non-synthetic prompt mints a new alias. The hidden
 		// session-agent notice (which tells the model about the alias) must ride
@@ -11745,8 +11820,12 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			userContent.push(...options.audios);
 		}
 
+		// scient(SA-AGENT-PLUGINS): begin - A submission judged earlier takes the next turn first.
+		const earlierTurns = this.#earlierJudgedTurns(outcome);
+		if (earlierTurns) await earlierTurns;
 		// An agent-started run may have begun during the awaits above.
-		if (!options?.streamingBehavior) await this.#waitOutAgentStartedRuns();
+		if (!options?.streamingBehavior) await this.#waitOutAgentStartedRuns(outcome);
+		// scient(SA-AGENT-PLUGINS): end
 		// abort() bumps #promptGeneration and can land while waiting or while image
 		// normalization above is still in flight. #promptWithMessage below
 		// captures its own generation fresh at entry, so it cannot see this race and
@@ -11840,6 +11919,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				: undefined;
 		let turnError: unknown;
 		let dispatchResult: boolean | CostCapRefusal;
+		// scient(SA-AGENT-PLUGINS): begin - The turn starts now: prompts waiting on this one's judgment find it.
+		this.#releaseJudgedTurn(outcome);
+		// scient(SA-AGENT-PLUGINS): end
 		try {
 			dispatchResult = await this.#promptWithMessage(message, input.display, {
 				...options,
@@ -11912,16 +11994,27 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		},
 	): Promise<boolean> {
 		const followUps = this.#createPromptFollowUps(options?.followUps);
+		// scient(SA-AGENT-PLUGINS): begin - One owner from the first follow-up through dispatch.
+		const outcome: PromptDispatchOutcome = { sessionClaimed: false };
+		// scient(SA-AGENT-PLUGINS): end
 		try {
 			this.#rejectQueuedExtensionCommands(options?.followUps);
-			if (followUps) await this.#preparePromptFollowUps(followUps);
+			// scient(SA-AGENT-PLUGINS): begin - A busy batch must not reach a handler.
+			if (followUps) {
+				if (this.#handlesPromptSubmit()) {
+					this.#reserveJudgedTurn(outcome, options?.streamingBehavior, options?.queueOnly);
+				}
+				await this.#preparePromptFollowUps(followUps);
+			}
+			// scient(SA-AGENT-PLUGINS): end
 			// Same barrier/claim protocol as prompt(): skill invocations, collab peer
 			// prompts and the CLI initial message must not start during a blocking compaction.
 			const release = await this.#maintenance.waitForMaintenanceCleanup();
-			const outcome: PromptDispatchOutcome = { sessionClaimed: false };
+			// scient(SA-AGENT-PLUGINS): begin - Reuse the batch's dispatch outcome.
 			if (!release) return await this.#dispatchCustomPrompt(message, options, outcome, followUps);
 			try {
 				return await this.#dispatchCustomPrompt(message, options, outcome, followUps);
+				// scient(SA-AGENT-PLUGINS): end
 			} finally {
 				release(outcome.sessionClaimed);
 			}
@@ -11929,6 +12022,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			// Setup threw before the prompt went live: its follow-ups go back with it.
 			this.#reportDroppedCustomPrompt(message, options, followUps);
 			throw error;
+			// scient(SA-AGENT-PLUGINS): begin - Setup can fail before dispatch.
+		} finally {
+			this.#releaseJudgedTurn(outcome);
+			// scient(SA-AGENT-PLUGINS): end
 		}
 	}
 
@@ -11985,12 +12082,36 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				: undefined;
 		const textContent = projectSkillPromptText(message.content, skillDetails, this.#obfuscator);
 		let keywordNotices: CustomMessage[] = [];
+		// scient(SA-AGENT-PLUGINS): begin - Judge what the user submitted: the expanded skill text the provider receives
+		// (skill metadata is optional), a collab guest's prompt, a `/btw` text sent to this agent (spec §7.3.5:
+		// whoever wrote its content). Messages of agents and extensions are not submissions.
+		const isSkill = message.customType === SKILL_PROMPT_MESSAGE_TYPE;
+		const judged = message.attribution === "user" && (isSkill || message.display) && this.#handlesPromptSubmit();
+		if (judged) {
+			this.#reserveJudgedTurn(outcome, options?.streamingBehavior, options?.queueOnly);
+			const generation = this.#promptGeneration;
+			const context = await this.#pluginPromptSubmit(textContent, "user");
+			// As in #dispatchPrompt: stay behind an earlier prompt, and wait rather than fail busy.
+			if (options?.streamingBehavior === "followUp") await this.#earlierJudgedTurns(outcome);
+			if (!options?.streamingBehavior) await this.#waitOutAgentStartedRuns(outcome);
+			if (generation !== this.#promptGeneration || this.#isDisposed) {
+				outcome.sessionClaimed = false;
+				this.#reportDroppedCustomPrompt(message, options, followUps);
+				if (options?.throwOnDrop) throw new PromptDroppedError();
+				// `false` tells the collab host to have its guest resend.
+				return isSkill;
+			}
+			if (context) keywordNotices.push(context);
+		}
+		// scient(SA-AGENT-PLUGINS): end
 		// Queued deliveries bypass the idle-turn notice injection, so a queued user
 		// skill prompt carries the session-agent notice itself, like a queued typed
 		// prompt (#14093).
 		let queuedNotices: CustomMessage[] = keywordNotices;
 		if (skillDetails) {
-			keywordNotices = this.#createMagicKeywordNotices(skillDetails.args ?? "");
+			// scient(SA-AGENT-PLUGINS): begin - Keep the hook context the skill was given.
+			keywordNotices = [...this.#createMagicKeywordNotices(skillDetails.args ?? ""), ...keywordNotices];
+			// scient(SA-AGENT-PLUGINS): end
 			const sessionAgentNotice =
 				options?.queueOnly || this.isStreaming
 					? this.#takeQueuedSessionAgentNotice(textContent, options?.streamingBehavior)
@@ -12049,6 +12170,19 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			return true;
 		}
 
+		// scient(SA-AGENT-PLUGINS): begin - A submission judged earlier takes the next turn first.
+		const earlierTurns = this.#earlierJudgedTurns(outcome);
+		if (earlierTurns || judged) {
+			await earlierTurns;
+			if (judged && !options?.streamingBehavior) await this.#waitOutAgentStartedRuns(outcome);
+			if (this.#promptGeneration !== preparationGeneration || this.#isDisposed) {
+				outcome.sessionClaimed = false;
+				this.#reportDroppedCustomPrompt(message, options, followUps);
+				if (options?.throwOnDrop) throw new PromptDroppedError();
+				return isSkill || !judged;
+			}
+		}
+		// scient(SA-AGENT-PLUGINS): end
 		// Image normalization suspends after the
 		// isStreaming check above, so a concurrent submission can start a turn in
 		// between. Re-check before dispatch and queue with the already-prepared
@@ -12076,6 +12210,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			outcome.sessionClaimed = true;
 			return true;
 		}
+		// scient(SA-AGENT-PLUGINS): begin - The turn starts now: prompts waiting on this one's judgment find it.
+		this.#releaseJudgedTurn(outcome);
+		// scient(SA-AGENT-PLUGINS): end
 		const dispatchResult = await this.#promptWithMessage(preparedMessage, textContent, {
 			...options,
 			followUpBatch: followUps,
@@ -12275,7 +12412,15 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			const basePreparation = await this.#tools.buildSystemPromptForAgentStart(recallText, isCurrent, signal);
 			laps.lap("systemPromptMs");
 			if (!isCurrent()) return cancelled;
-			const result = await this.#extensionRunner?.emitBeforeAgentStart(prompt, images, basePreparation.systemPrompt);
+			// scient(SA-AGENT-PLUGINS): begin - SessionStart handlers stop when this setup is cancelled.
+			const result = await this.#extensionRunner?.emitBeforeAgentStart(
+				prompt,
+				images,
+				basePreparation.systemPrompt,
+				undefined,
+				signal,
+			);
+			// scient(SA-AGENT-PLUGINS): end
 			laps.lap("hooksMs");
 			if (!isCurrent()) return cancelled;
 			// Overrides are opaque replacements, not string patches. Re-run only policy preparation
@@ -12732,7 +12877,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	 * what a focused subagent view runs; TUI-only commands (no text `handle`) are
 	 * skipped here.
 	 */
-	async #tryExecuteSubagentBuiltinCommand(text: string): Promise<boolean> {
+	// scient(SA-AGENT-PLUGINS): begin - Report a match before running it.
+	async #tryExecuteSubagentBuiltinCommand(text: string, onRouted: () => void): Promise<boolean> {
+		// scient(SA-AGENT-PLUGINS): end
 		const parsed = parseSlashCommand(text);
 		if (!parsed) return false;
 		// Intentional latency boundary: keeps the 114-module builtin slash-command registry
@@ -12741,6 +12888,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		const command = lookupBuiltinSlashCommand(parsed.name);
 		if (!command?.handle) return false;
 		if (!isSubagentCommand(command.name, parsed.args)) return false;
+		// scient(SA-AGENT-PLUGINS): begin - A command can await a message of its own.
+		onRouted();
+		// scient(SA-AGENT-PLUGINS): end
 		await command.handle(parsed, {
 			session: this,
 			sessionManager: this.sessionManager,
@@ -12894,7 +13044,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	 * Try to execute a custom command. Returns the prompt string if found, null otherwise.
 	 * If the command returns void, returns empty string to indicate it was handled.
 	 */
-	async #tryExecuteCustomCommand(text: string): Promise<string | null> {
+	// scient(SA-AGENT-PLUGINS): begin - Report a match before running it.
+	async #tryExecuteCustomCommand(text: string, onRouted: () => void): Promise<string | null> {
+		// scient(SA-AGENT-PLUGINS): end
 		if (this.#customCommands.length === 0 && this.#mcpPromptCommands.length === 0) return null;
 
 		// Parse command name and args
@@ -12907,6 +13059,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			this.#customCommands.find(c => c.command.name === commandName) ??
 			this.#mcpPromptCommands.find(c => c.command.name === commandName);
 		if (!loaded) return null;
+		// scient(SA-AGENT-PLUGINS): begin - A command can await a message of its own.
+		onRouted();
+		// scient(SA-AGENT-PLUGINS): end
 
 		// Get command context from extension runner (includes session control methods)
 		const baseCtx = this.#createCommandContext();
@@ -12977,7 +13132,11 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		);
 		this.#preparingSteers.add(tracked);
 		try {
-			await preparing;
+			// scient(SA-AGENT-PLUGINS): begin - Return a steer cancelled during its hook to the editor.
+			if (!(await preparing) && this.#handlesPromptSubmit(options?.attribution)) {
+				this.#reportDroppedPrompt(text, { images, richText: options?.richText }, undefined);
+			}
+			// scient(SA-AGENT-PLUGINS): end
 		} finally {
 			this.#preparingSteers.delete(tracked);
 		}
@@ -13030,7 +13189,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		const submittedAt = Date.now();
 		if (!options?.synthetic) {
 			const expanded = this.#expandKeepingAtoms(text, text, options?.richText, expand);
-			await this.#queueUserMessage(expanded.text, images, "followUp", {
+			// scient(SA-AGENT-PLUGINS): begin - Return a follow-up cancelled during its hook to the editor.
+			const queued = await this.#queueUserMessage(expanded.text, images, "followUp", {
+				// scient(SA-AGENT-PLUGINS): end
 				timestamp: submittedAt,
 				attribution: options?.attribution,
 				richText: expanded.richText,
@@ -13038,6 +13199,11 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				rawText: text,
 				onPromptQueued: options?.onPromptQueued,
 			});
+			// scient(SA-AGENT-PLUGINS): begin - Preserve the original draft, before expansion.
+			if (!queued && this.#handlesPromptSubmit(options?.attribution)) {
+				this.#reportDroppedPrompt(text, { images, richText: options?.richText }, undefined);
+			}
+			// scient(SA-AGENT-PLUGINS): end
 			return;
 		}
 		// Synthetic branch: agent-initiated hidden developer message. Bypass
@@ -13237,6 +13403,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		// newSession()/switchSession() that completed while image normalization
 		// was in flight and drop a record that would otherwise land in a
 		// different session's queue.
+		// scient(SA-AGENT-PLUGINS): begin - An abort during preparation also cancels a pending hook.
+		const generation = this.#promptGeneration;
+		// scient(SA-AGENT-PLUGINS): end
 		const sessionGeneration = this.#sessionGeneration;
 		const input =
 			options?.preparedInput ??
@@ -13244,12 +13413,23 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				images,
 				audios: options?.audios,
 			}));
+		// scient(SA-AGENT-PLUGINS): begin - Direct prompts already ran the hook on their prepared input.
+		let pluginContext: CustomMessage | undefined;
+		if (!options?.preparedInput && this.#handlesPromptSubmit(attribution)) {
+			if (this.#promptGeneration !== generation) return false;
+			pluginContext = await this.#pluginPromptSubmit(input.model, attribution);
+			if (this.#promptGeneration !== generation) return false;
+		}
+		// scient(SA-AGENT-PLUGINS): end
 		const richText = input.richText;
 		const notice =
 			!options?.preparedInput && attribution === "user"
 				? this.#takeQueuedSessionAgentNotice(input.model, mode)
 				: undefined;
-		const prependMessages = options?.prependMessages ?? (notice ? [notice] : []);
+		// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit context joins the message's own notices.
+		const ownNotices = options?.prependMessages ?? (notice ? [notice] : []);
+		const prependMessages = pluginContext ? [...ownNotices, pluginContext] : ownNotices;
+		// scient(SA-AGENT-PLUGINS): end
 		// A queued user message (RPC/SDK/collab steer or follow-up, or a typed message
 		// while streaming) is a deliberate resume; re-enable advisor auto-resume that
 		// a user interrupt suppressed. An aside is non-interrupting by design — it must
@@ -13392,7 +13572,12 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				const rich = bound.richText;
 				const text = rich ? richTextToLlmText(rich, { obfuscator: this.#obfuscator }) : item.modelText;
 				const notice = this.#takeQueuedSessionAgentNotice(text, "followUp");
-				const attachments = this.#createAttachmentSourceNotices(item.images, timestamp, bound.imageRefs);
+				// scient(SA-AGENT-PLUGINS): begin - Release hook context with its follow-up.
+				const attachments = [
+					...item.attachments,
+					...this.#createAttachmentSourceNotices(item.images, timestamp, bound.imageRefs),
+				];
+				// scient(SA-AGENT-PLUGINS): end
 				this.#pushQueuedUserMessage(
 					"followUp",
 					notice ? [notice, ...attachments] : attachments,
@@ -13418,7 +13603,16 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				typeof draft === "string" ? undefined : draft.richText,
 				value => expandPromptTemplate(value, [...this.#promptTemplates]),
 			);
-			const input = await this.#prepareUserInput(expanded.text, expanded.richText, true, { deferMentions: true });
+			// scient(SA-AGENT-PLUGINS): begin - Bind references before judging a batch. Release preserves assigned references.
+			const generation = this.#promptGeneration;
+			const judge = this.#handlesPromptSubmit();
+			const input = await this.#prepareUserInput(expanded.text, expanded.richText, true, {
+				deferMentions: !judge,
+				images,
+			});
+			const context = judge ? await this.#pluginPromptSubmit(input.model, "user") : undefined;
+			if (generation !== this.#promptGeneration) throw new PromptDroppedError();
+			// scient(SA-AGENT-PLUGINS): end
 			const normalized = await this.#normalizeImagesForModel(images);
 			if (sessionId !== this.sessionId) throw new PromptDroppedError();
 			return {
@@ -13427,7 +13621,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				richText: input.richText,
 				content: [{ type: "text", text: input.display }, ...(normalized ?? [])],
 				images,
-				attachments: [],
+				// scient(SA-AGENT-PLUGINS): begin - Keep the notice off the queue until release.
+				attachments: context ? [context] : [],
+				// scient(SA-AGENT-PLUGINS): end
 			};
 		});
 	}
@@ -13440,6 +13636,92 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		}
 	}
 
+	// scient(SA-AGENT-PLUGINS): begin - portable UserPromptSubmit (spec §7.3.5).
+	#handlesPromptSubmit(attribution: MessageAttribution = "user"): boolean {
+		return attribution !== "agent" && this.#extensionRunner?.portableHooks?.handles("UserPromptSubmit") === true;
+	}
+
+	/** Settles once the last submission's hooks did. */
+	#promptSubmitTail: Promise<void> = Promise.resolve();
+
+	/** Submissions whose hooks judge them, until each starts its turn, queues or drops; oldest first. */
+	#judgedTurns: { owner: PromptDispatchOutcome; done: Promise<void>; release: () => void }[] = [];
+
+	/** Whether a submission is being judged: it has the next turn, so a prompt sent now must queue behind it. */
+	get isJudgingPrompt(): boolean {
+		return this.#judgedTurns.length > 0;
+	}
+
+	/**
+	 * Holds `owner`'s place for the next turn while UserPromptSubmit judges it. A later prompt that
+	 * would start a turn meanwhile waits, then finds the session busy or queues, as it would once
+	 * `owner` started; a later judged prompt that did not ask to queue is refused before any hook
+	 * sees it. Without the hold a later prompt could start first.
+	 */
+	#reserveJudgedTurn(
+		owner: PromptDispatchOutcome,
+		streamingBehavior: PromptOptions["streamingBehavior"],
+		queueOnly = false,
+	): void {
+		if (this.#judgedTurns.some(turn => turn.owner === owner)) return;
+		if (!streamingBehavior && (queueOnly || this.isStreaming || this.isJudgingPrompt)) {
+			if (this.isStreaming) owner.sessionClaimed = this.agent.state.isStreaming;
+			throw new AgentBusyError();
+		}
+		const { promise, resolve } = Promise.withResolvers<void>();
+		this.#judgedTurns.push({ owner, done: promise, release: resolve });
+	}
+
+	/** Ends `owner`'s hold, if it has one: its turn is starting, or it will not start one. */
+	#releaseJudgedTurn(owner: PromptDispatchOutcome): void {
+		const index = this.#judgedTurns.findIndex(turn => turn.owner === owner);
+		if (index !== -1) this.#judgedTurns.splice(index, 1)[0].release();
+	}
+
+	/** Settles once the submissions judged before `owner` (all of them, if it is not judged) ended their holds. */
+	#earlierJudgedTurns(owner: PromptDispatchOutcome): Promise<unknown> | undefined {
+		const index = this.#judgedTurns.findIndex(turn => turn.owner === owner);
+		const earlier = index === -1 ? this.#judgedTurns : this.#judgedTurns.slice(0, index);
+		return earlier.length > 0 ? Promise.all(earlier.map(turn => turn.done)) : undefined;
+	}
+
+	/**
+	 * Runs the plugins' UserPromptSubmit hooks for a request its user or host submitted to this
+	 * session, a subagent included; returns the hidden message that carries their context with the
+	 * request. Requests an agent makes itself (`agent` attribution, synthetic turns), such as the
+	 * assignment a task sends its subagent, are not submissions. Abort stops the handlers.
+	 * Submissions are judged one at a time, so a quick hook cannot queue a later message ahead of an
+	 * earlier one.
+	 * @throws {PluginHookPromptDeniedError} when a hook refuses the request.
+	 */
+	async #pluginPromptSubmit(text: string, attribution: MessageAttribution): Promise<CustomMessage | undefined> {
+		const runner = this.#extensionRunner;
+		if (!runner || !this.#handlesPromptSubmit(attribution)) return undefined;
+		const controller = new AbortController();
+		this.#commandAbortControllers.add(controller);
+		let outcome: PortablePromptSubmitOutcome | undefined;
+		const earlier = this.#promptSubmitTail;
+		const { promise, resolve } = Promise.withResolvers<void>();
+		this.#promptSubmitTail = promise;
+		try {
+			await earlier;
+			outcome = await runner.emitPortablePromptSubmit(text, controller.signal);
+		} finally {
+			resolve();
+			this.#commandAbortControllers.delete(controller);
+		}
+		if (outcome?.denial !== undefined) throw new PluginHookPromptDeniedError(outcome.denial);
+		if (outcome?.context === undefined) return undefined;
+		return {
+			role: "custom",
+			customType: PORTABLE_HOOK_CONTEXT_MESSAGE_TYPE,
+			content: outcome.context,
+			display: false,
+			attribution: "agent",
+			timestamp: Date.now(),
+		};
+	}
+	// scient(SA-AGENT-PLUGINS): end
 	/**
 	 * Hand a prompt that never reached the agent back to the host, with the follow-ups
 	 * that rode on it. Synthetic prompts only release their follow-ups.
