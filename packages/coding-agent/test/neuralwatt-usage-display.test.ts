@@ -17,7 +17,7 @@ function render(provider: string, label: string, amount: UsageLimit["amount"]) {
 	};
 }
 
-it("shows what is left of Neuralwatt energy and credits in omp usage and /usage", () => {
+it("shows what is left of Neuralwatt energy and credits in scient-agent usage and /usage", () => {
 	const energy = render("neuralwatt", "Daily free", {
 		used: 0.0421,
 		limit: 0.15,

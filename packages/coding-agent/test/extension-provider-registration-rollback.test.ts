@@ -41,7 +41,7 @@ function extensionHost() {
 const replacement = "https://replacement.example.invalid/v1";
 
 describe("extension provider registration rollback", () => {
-	test("supportsCatalogRule tells an extension which directives this omp accepts", async () => {
+	test("supportsCatalogRule tells an extension which directives this Scient Agent accepts", async () => {
 		const { load } = extensionHost();
 		const answers: boolean[] = [];
 		await load(pi => {

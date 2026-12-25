@@ -101,7 +101,7 @@ describe("chrome dialog kinds", () => {
 });
 
 describe("browser.chromeDialogs and answerChromeDialog", () => {
-	test("lists a bubble over an omp tab with its tab, kind, text and buttons", async () => {
+	test("lists a bubble over a Scient Agent tab with its tab, kind, text and buttons", async () => {
 		expect(await listChromeDialogs(sources(DOWNLOAD_NODES, []))).toEqual([
 			{
 				id: "38",

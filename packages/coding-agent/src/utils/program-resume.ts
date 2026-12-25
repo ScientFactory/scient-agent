@@ -130,7 +130,7 @@ export function buildResumeArgv(
 	if (rawPrefix !== undefined && prefix.length === 0 && !runtime.prefixWarned) {
 		runtime.prefixWarned = true;
 		// The value is left out: it may carry the wrapper's private arguments.
-		logger.warn("Ignoring invalid --resume-prefix; the terminal will restore omp without its launcher", {
+		logger.warn("Ignoring invalid --resume-prefix; the terminal will restore Scient Agent without its launcher", {
 			expected: "JSON array of strings starting with a command name or absolute path, without control characters",
 		});
 	}

@@ -10,7 +10,7 @@ const cliEntry = path.resolve(import.meta.dir, "../src/cli.ts");
  * `omp models ls/find` reads model metadata only: a `!command` API key must not run
  * while listing, yet request-time resolution of the same value still executes it (#18438).
  */
-describe("omp models command-backed credentials", () => {
+describe("scient-agent models command-backed credentials", () => {
 	it("lists configured providers without executing their !command API keys", async () => {
 		using dir = TempDir.createSync("models-command-key-");
 		const sentinel = dir.join("sentinel");

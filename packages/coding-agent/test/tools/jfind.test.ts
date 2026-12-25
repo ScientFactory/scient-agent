@@ -524,7 +524,7 @@ describe("jfind cascade", () => {
 		}
 	});
 
-	it("searches a single omp doc, or the whole omp root, in place and reports hits as doc URLs", async () => {
+	it("searches a single Scient Agent doc, or the whole Scient Agent root, in place and reports hits as doc URLs", async () => {
 		const filesystem = urlFs(process.cwd());
 		const query = { query: "read the contents of a file by path", extraKeywords: ["read"] };
 
@@ -908,7 +908,7 @@ describe("jfind cascade", () => {
 		}
 	});
 
-	it("omits the Spotlight ranker from omp find when only Spotlight filename ranking is disabled", async () => {
+	it("omits the Spotlight ranker from scient-agent find when only Spotlight filename ranking is disabled", async () => {
 		const spotlight = standaloneFindSpotlight(await spotlightFindSettings(await tree({}), false));
 		spotlight?.client.close();
 		expect(spotlight).toBeUndefined();

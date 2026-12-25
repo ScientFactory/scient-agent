@@ -102,7 +102,7 @@ function fakeCloud(state: {
 				return Response.json(
 					{
 						workspaceId: "wrk_1",
-						plan: { status: "active", name: "omp pass Pro" },
+						plan: { status: "active", name: "Scient Agent pass Pro" },
 						windows: {
 							rolling5h: {
 								usedFraction: 1,
@@ -282,7 +282,7 @@ async function storageFor(origin: string) {
 	};
 }
 
-describe("ResetCredits for the omp pass", () => {
+describe("ResetCredits for the Scient Agent pass", () => {
 	it("lists banked resets and spends the next credit, then marks usage stale", async () => {
 		const cloud = fakeCloud({
 			resets: {

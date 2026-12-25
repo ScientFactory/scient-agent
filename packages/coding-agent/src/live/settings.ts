@@ -33,7 +33,7 @@ export const cfgLiveProvider = register({
 			{
 				value: "stencil",
 				label: "Stencil Cloud",
-				description: "GPT-Live through Stencil Cloud, billed to your omp pass",
+				description: "GPT-Live through Stencil Cloud, billed to your Scient Agent pass",
 			},
 		],
 	},

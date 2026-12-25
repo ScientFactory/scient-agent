@@ -7271,7 +7271,8 @@ function ruleDirectives(provider: string, config: ProviderConfigInput): Readonly
 	const directives: Record<string, unknown> = {};
 	for (const name in config.optionalRules) {
 		if (isRuleDirective(name)) directives[name] = config.optionalRules[name];
-		else logger.debug("Skipping optional provider rule this omp does not know", { provider, directive: name });
+		else
+			logger.debug("Skipping optional provider rule this Scient Agent does not know", { provider, directive: name });
 	}
 	return Object.assign(directives, config.rules);
 }

@@ -59,13 +59,13 @@ async function usageJson(options: Partial<UsageCommandArgs>): Promise<UsageOutpu
 
 const limitIds = (output: UsageOutput) => output.reports.map(report => [report.provider, report.limits.map(l => l.id)]);
 
-test("omp usage reports accounts through an extension-registered usage provider (issue #13579)", async () => {
+test("scient-agent usage reports accounts through an extension-registered usage provider (issue #13579)", async () => {
 	const output = await usageJson({ extensions: [extPath], noExtensions: true });
 	expect(limitIds(output)).toEqual([["ext-usage", ["credits"]]]);
 	expect(output.accountsWithoutUsage).toEqual([]);
 });
 
-test("omp usage fetches extension quota for a models.yml-only credential", async () => {
+test("scient-agent usage fetches extension quota for a models.yml-only credential", async () => {
 	const previousAgentDir = utils.getAgentDir();
 	const previousAgentDirEnv = process.env.SCIENT_AGENT_DIR;
 	try {
@@ -95,7 +95,7 @@ test("omp usage fetches extension quota for a models.yml-only credential", async
 	}
 });
 
-test("omp usage fetches extension usage without discovering the extension's model catalog", async () => {
+test("scient-agent usage fetches extension usage without discovering the extension's model catalog", async () => {
 	const marker = tmp.join("catalog-fetched");
 	const catalogExtPath = tmp.join("catalog-ext.ts");
 	const catalog = `
@@ -108,7 +108,7 @@ test("omp usage fetches extension usage without discovering the extension's mode
 	expect(await Bun.file(marker).exists()).toBe(false);
 });
 
-test("omp usage skips ambient hook factories but retains configured usage providers", async () => {
+test("scient-agent usage skips ambient hook factories but retains configured usage providers", async () => {
 	const marker = tmp.join("hook-loaded");
 	const hookPath = path.join(getProjectAgentDir(tmp.path()), "hooks", "pre", "usage-hook.ts");
 	await Bun.write(hookPath, `await Bun.write(${JSON.stringify(marker)}, "loaded"); export default function () {}`);
@@ -120,7 +120,7 @@ test("omp usage skips ambient hook factories but retains configured usage provid
 	expect(await Bun.file(marker).exists()).toBe(false);
 });
 
-test("omp usage combines broker reports with locally registered extension usage", async () => {
+test("scient-agent usage combines broker reports with locally registered extension usage", async () => {
 	authStorage.close();
 	authStorage = new AuthStorage(new BrokerUsageStore(new Database(":memory:")));
 	await authStorage.credentials.reload();
@@ -139,7 +139,7 @@ test("omp usage combines broker reports with locally registered extension usage"
 	expect(brokerProbe).not.toHaveBeenCalled();
 });
 
-test("omp usage prefers extension usage over the broker's retry-after report for that provider", async () => {
+test("scient-agent usage prefers extension usage over the broker's retry-after report for that provider", async () => {
 	class BlockedBrokerStore extends SqliteAuthCredentialStore {
 		async fetchUsageReports(): Promise<UsageReport[]> {
 			return [

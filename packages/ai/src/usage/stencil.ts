@@ -42,7 +42,7 @@ function windowLimit(
 	const used = Math.max(0, usedFraction);
 	return {
 		id: `${STENCIL_PROVIDER}:${id}`,
-		label: "omp pass",
+		label: "Scient Agent pass",
 		scope: { provider: STENCIL_PROVIDER, windowId: id, shared: true },
 		window: {
 			id,
@@ -85,7 +85,7 @@ export function parseStencilRateLimitHeaders(headers: Record<string, string>, no
 /** Cloud's machine reasons for banked resets that cannot be spent now, in user terms. */
 const RESET_REASONS: Record<string, string> = {
 	nothing_to_reset: "nothing to reset: the 5-hour and weekly windows have no usage",
-	plan_inactive: "the omp pass plan is not active",
+	plan_inactive: "the Scient Agent pass plan is not active",
 };
 
 function unixSecondsToIso(value: unknown): string | undefined {

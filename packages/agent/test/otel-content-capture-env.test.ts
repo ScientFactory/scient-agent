@@ -64,7 +64,7 @@ async function probeContentCapture(agentEnv: string, shellEnv: Record<string, st
 	return JSON.parse(stdout) as { contentCapture: string; processEnv: string | null };
 }
 
-describe.skipIf(process.platform === "win32")("content capture from OMP's own .env", () => {
+describe.skipIf(process.platform === "win32")("content capture from Scient Agent's own .env", () => {
 	it.each([
 		[
 			"applies an agent .env value without placing it in process.env",

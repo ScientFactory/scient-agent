@@ -16,7 +16,7 @@ let input: UiNode | undefined;
 let choices: UiNode | undefined;
 
 const surface = createSurface(() => ({
-	main: <text key="title" text="OMP TUI debug demo" />,
+	main: <text key="title" text="Scient Agent TUI debug demo" />,
 	dock: (
 		<col key="form">
 			<input

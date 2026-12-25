@@ -559,7 +559,7 @@ export const cfgToolsTextToolCalls = register({
 		label: "Dangerously Enable In-Band Text Tool Calls",
 		condition: "textToolCallsNotProject",
 		description:
-			"Run tool calls a model writes as text instead of calling the tool: DeepSeek, Kimi K2 and Qwen-on-Ollama calls, tool calling for models without tool support (see Tool Calling Mode), and edit payloads written in a reply. Danger: a file, web page or image can get the model to write out a call, and omp cannot tell it from one the model meant. Off, such calls are reported as failed and the first one asks whether to enable them for that model, unless it has made a regular tool call before; set this to false yourself to never be asked. /text-tools switches the current model. A call without the intent its tool asks for is refused even if this is on. Project settings cannot set this",
+			"Run tool calls a model writes as text instead of calling the tool: DeepSeek, Kimi K2 and Qwen-on-Ollama calls, tool calling for models without tool support (see Tool Calling Mode), and edit payloads written in a reply. Danger: a file, web page or image can get the model to write out a call, and Scient Agent cannot tell it from one the model meant. Off, such calls are reported as failed and the first one asks whether to enable them for that model, unless it has made a regular tool call before; set this to false yourself to never be asked. /text-tools switches the current model. A call without the intent its tool asks for is refused even if this is on. Project settings cannot set this",
 	},
 });
 

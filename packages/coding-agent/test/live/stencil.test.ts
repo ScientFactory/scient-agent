@@ -377,14 +377,17 @@ describe("live transport on Stencil Cloud", () => {
 			hostname: "127.0.0.1",
 			port: 0,
 			fetch: () =>
-				Response.json({ error: { type: "plan_required", message: "Live needs an omp pass." } }, { status: 402 }),
+				Response.json(
+					{ error: { type: "plan_required", message: "Live needs a Scient Agent pass." } },
+					{ status: 402 },
+				),
 		});
 		process.env.STENCIL_CLOUD_URL = `http://127.0.0.1:${server.port}`;
 		process.env.STENCIL_API_KEY = "stencil-test-key";
 		const transport = stencilTransport();
 		try {
 			await expect(transport.connect()).rejects.toThrow(
-				"Stencil live refused the call (402): live calls need an active omp pass, paid up",
+				"Stencil live refused the call (402): live calls need an active Scient Agent pass, paid up",
 			);
 		} finally {
 			await transport.close();

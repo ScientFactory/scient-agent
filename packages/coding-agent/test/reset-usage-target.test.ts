@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { parseResetUsageTarget } from "../src/slash-commands/helpers/reset-usage";
 
 describe("saved-reset targets", () => {
-	it("resolves omp pass aliases to the stencil provider", () => {
+	it("resolves Scient Agent pass aliases to the stencil provider", () => {
 		for (const alias of ["stencil", "omp", "PASS"]) {
 			expect(parseResetUsageTarget(`${alias}/7`, "/usage reset")).toEqual({
 				provider: "stencil",

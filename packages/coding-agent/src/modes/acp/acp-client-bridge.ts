@@ -43,7 +43,7 @@ async function probeSharedFilesystem(
 		await fs.writeFile(file, token, { flag: "wx" });
 	} catch (error) {
 		// Nothing proves the disks match, and omp's own reads and writes are right either way.
-		logger.debug("ACP filesystem probe not written; using omp's own disk", { cwd, error });
+		logger.debug("ACP filesystem probe not written; using Scient Agent's own disk", { cwd, error });
 		return false;
 	}
 	let seen: string | undefined;
@@ -57,7 +57,7 @@ async function probeSharedFilesystem(
 		await fs.rm(file, { force: true });
 	}
 	if (seen?.trim() === token) return true;
-	logger.warn("ACP client does not see omp's files; using omp's own disk", { cwd });
+	logger.warn("ACP client does not see Scient Agent's files; using Scient Agent's own disk", { cwd });
 	await connection.sessionUpdate({
 		sessionId,
 		update: {
@@ -65,7 +65,7 @@ async function probeSharedFilesystem(
 			messageId: crypto.randomUUID(),
 			content: {
 				type: "text",
-				text: `Your editor can't see the files omp works on in ${cwd} on ${os.hostname()}, so omp reads and writes them there directly. If omp runs on another machine, open that folder as a remote project in your editor to see its changes.\n\n`,
+				text: `Your editor can't see the files Scient Agent works on in ${cwd} on ${os.hostname()}, so Scient Agent reads and writes them there directly. If Scient Agent runs on another machine, open that folder as a remote project in your editor to see its changes.\n\n`,
 			},
 		},
 	});

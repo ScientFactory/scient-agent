@@ -5128,7 +5128,9 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			const services = projectCommandServices(toolCommands, () => toolCommandPromptDocs);
 			if (services.section) appendParts.push(services.section);
 			const projection = projectMountedMCPToolCommandGuidance(
-				collectMountedMCPToolRoutes(services.remaining(toolCommands ? listUngroupedToolCommands(toolCommands) : [])),
+				collectMountedMCPToolRoutes(
+					services.remaining(toolCommands ? listUngroupedToolCommands(toolCommands) : []),
+				),
 			);
 			// scient(SA-CONTEXT): end
 			const routedCatalogNames = new Set(
@@ -6901,7 +6903,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 						if (needsRestart.length > 0) {
 							session.emitNotice(
 								"warning",
-								`Loaded extensions that register shortcuts or renderers; restart omp to enable those parts: ${needsRestart.join(", ")}`,
+								`Loaded extensions that register shortcuts or renderers; restart Scient Agent to enable those parts: ${needsRestart.join(", ")}`,
 								"extensions",
 							);
 						}
