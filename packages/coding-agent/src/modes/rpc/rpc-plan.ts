@@ -53,7 +53,6 @@ export type RpcPlanSession = Pick<
 	| "setPlanReferencePath"
 	| "markPlanReferenceSent"
 	| "awaitUserBeforePlanDecision"
-	| "setSessionSwitchReconciler"
 	| "sendPlanModeContext"
 	| "getEnabledToolNames"
 	| "getMountedToolCommandNames"
@@ -108,10 +107,17 @@ export class RpcPlanController {
 		// scient(SA-PLAN-MODE): end
 		// A transcript reopened in plan mode starts outside it, as a new, switched or forked one does.
 		this.#leaveJournaledPlanMode();
-		session.setSessionSwitchReconciler(async () => {
-			await this.#reset();
-			this.#leaveJournaledPlanMode();
-		});
+	}
+
+	/**
+	 * Leaves plan mode after the session moved to another transcript; the host calls it from the session's switch
+	 * reconciler.
+	 *
+	 * @returns once plan mode and its tool set are reset
+	 */
+	async reconcileSessionSwitch(): Promise<void> {
+		await this.#reset();
+		this.#leaveJournaledPlanMode();
 	}
 
 	/**

@@ -82,7 +82,10 @@
 				"nix/home-manager.nix",
 				"nix/native.nix",
 				"nix/nixos-module.nix",
-				"nix/package.nix"
+				"nix/package.nix",
+				"nix/release-flake.nix",
+				"nix/release.nix",
+				"nix/release.sh"
 			],
 			"verification": [
 				"bun scripts/scient/divergence-check.ts",
@@ -138,7 +141,6 @@
 				"packages/ai/bunfig.toml",
 				"packages/browser-relay/bunfig.toml",
 				"packages/catalog/bunfig.toml",
-				"packages/coding-agent/bunfig.toml",
 				"packages/collab-web/bunfig.toml",
 				"packages/mnemopi/bunfig.toml",
 				"packages/natives/bunfig.toml",
@@ -155,6 +157,7 @@
 				"crates/natives/src/oauth_callback/linux.rs",
 				"packages/coding-agent/src/tools/browser/relay/native-host-manifest.ts",
 				"packages/coding-agent/src/tools/browser/storage-state.ts",
+				"packages/coding-agent/bunfig.toml",
 				"packages/metaharness/bunfig.toml",
 				"packages/utils/src/dirs.ts",
 				"packages/utils/src/env.ts"
@@ -226,6 +229,13 @@
 				"packages/coding-agent/test/tools/report-tool-issue.test.ts",
 				"packages/coding-agent/test/update-cli.test.ts"
 			],
+			"json": {
+				"packages/coding-agent/scripts/setting-defaults.json": [
+					"/defaults/dev.autoqa",
+					"/defaults/marketplace.autoUpdate",
+					"/defaults/startup.checkUpdate"
+				]
+			},
 			"verification": ["bun --cwd=packages/coding-agent test test/scient/services.test.ts"]
 		},
 		"SA-RPC-START": {
@@ -394,6 +404,11 @@
 				"packages/coding-agent/test/bash-failure-result.test.ts",
 				"packages/coding-agent/test/job-widgets/bash-widget.test.ts"
 			],
+			"json": {
+				"packages/coding-agent/scripts/setting-defaults.json": [
+					"/defaults/display.shellVisualization"
+				]
+			},
 			"verification": ["bun --cwd=packages/coding-agent test test/scient/shell-trace.test.ts"]
 		},
 		"SA-ASK-FORM": {
@@ -795,16 +810,9 @@
 			]
 		},
 		"SA-RELAY-FIXTURE": {
-			"status": "active",
-			"contract": "Backport Oh My Pi f7aba8549dcedd6c050d2d539e59df5306671ac3 so the Chromium fixture registers its extension in the isolated relay's install registry. Retire when the pinned release includes the fix.",
-			"upstream": [
-				"packages/coding-agent/test/tools/browser-background-input.test.ts",
-				"packages/coding-agent/test/tools/browser-relay-fixture.ts",
-				"packages/coding-agent/test/tools/browser-relay-tab-isolation.test.ts"
-			],
-			"verification": [
-				"bun --cwd=packages/coding-agent test test/tools/browser-background-input.test.ts test/tools/browser-relay-tab-isolation.test.ts"
-			]
+			"status": "upstreamed",
+			"contract": "Backport Oh My Pi f7aba8549dcedd6c050d2d539e59df5306671ac3 so the Chromium fixture registers its extension in the isolated relay's install registry.",
+			"disposition": "Oh My Pi v19.8.7 carries f7aba8549d. Retired with the 19.8.14 alignment."
 		},
 		"SA-RELAY-SAVE-CARD-TEST": {
 			"status": "upstreamed",
@@ -870,7 +878,7 @@
 		},
 		"SA-GEMINI-HELIUM": {
 			"status": "active",
-			"contract": "On the Antigravity CLI, Gemini Helium's thinking ladder is low to xhigh (default high) because agy 1.6.1 offers no minimal level for gemini-helium and refuses session/set_config_option thought_level=minimal with -32602 (probed 2026-12-19), while Oh My Pi 19.8.6 still lists minimal there. The rest of the earlier backport (af1af5eaf9) landed in Oh My Pi 19.8.3 and was retired at the 19.8.6 alignment. Keep this override only while Oh My Pi still lists minimal for antigravity-cli and agy still refuses it.",
+			"contract": "On the Antigravity CLI, Gemini Helium's thinking ladder is low to xhigh (default high) because agy 1.6.1 offers no minimal level for gemini-helium and refuses session/set_config_option thought_level=minimal with -32602 (probed 2026-12-19), while Oh My Pi 19.8.14 still lists minimal there. The rest of the earlier backport (af1af5eaf9) landed in Oh My Pi 19.8.3 and was retired at the 19.8.6 alignment. Keep this override only while Oh My Pi still lists minimal for antigravity-cli and agy still refuses it.",
 			"owned": ["packages/catalog/test/scient/gemini-helium.test.ts"],
 			"upstream": [
 				"packages/catalog/src/compat/rules/providers/antigravity-cli.kdl"

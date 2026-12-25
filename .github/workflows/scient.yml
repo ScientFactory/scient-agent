@@ -60,7 +60,7 @@ concurrency:
 env:
    # A release is a manual run with `release` set; the release-version job refuses any branch but main.
    RELEASE: ${{ github.event_name == 'workflow_dispatch' && inputs.release == true }}
-   BUN_VERSION: '1.4.5'
+   BUN_VERSION: '1.5.0'
 
 defaults:
    run:

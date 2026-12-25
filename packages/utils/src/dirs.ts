@@ -1197,6 +1197,11 @@ export function getLastChangelogVersionPath(agentDir?: string): string {
 	return dirs.agentSubdir(agentDir, "last-changelog-version", "state");
 }
 
+/** Get the acknowledged-changed-defaults state file (~/.scient-agent/agent/seen-defaults.json). */
+export function getSeenDefaultsPath(agentDir?: string): string {
+	return dirs.agentSubdir(agentDir, "seen-defaults.json", "state");
+}
+
 /**
  * Get the foreign config review marker (~/.scient-agent/agent/foreign-config-reviewed; XDG default:
  * $XDG_STATE_HOME/omp/foreign-config-reviewed). Copies a legacy agent-dir marker to the XDG

@@ -102,8 +102,6 @@ changing commands or events. Preserve optional fields for older hosts.
 - `SA-MAC-GRANT` picks up newly granted macOS permissions. `SA-AX-QUIET` avoids
   Accessibility calls before trust. `SA-RELAY-BLANK-FRAME` handles a browser relay
   navigation race. `SA-VISION-REQUEST-ORDER` preserves image request order.
-- `SA-RELAY-FIXTURE` backports OMP `f7aba8549d` so the Chromium tests register
-  the extension in their own relay registry. Retire it when the pin includes that fix.
 - `SA-BRAND` covers the sign-in page, dashboard, Chrome relay and Windows executable.
   The relay uses the Scient symbol for sharing, the toolbar, notifications, the
   working overlay, the side panel and GIF exports. Keep the icon filenames

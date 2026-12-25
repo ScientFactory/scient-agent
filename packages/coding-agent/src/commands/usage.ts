@@ -16,7 +16,7 @@ export default class Usage extends Command {
 		}),
 		target: Args.string({
 			description:
-				"Saved reset to spend with `reset`: <provider>/<credential id> as `scient-agent usage reset` lists it",
+				"Saved reset to spend with `reset`: <provider>/<credential id>[:<credit id>] as `scient-agent usage reset` lists it",
 			required: false,
 		}),
 	};
@@ -52,8 +52,9 @@ export default class Usage extends Command {
 		"# Usage-limit trend over the last 30 days\n  scient-agent usage --history --days 30",
 		"# Per-client token burn (which machine/app spent what) over the last 30 days\n  scient-agent usage clients --days 30",
 		"# OAuth identity keys for task.agentAccountPools (no tokens)\n  scient-agent usage accounts",
-		"# Saved Codex, Claude and Scient Agent pass rate-limit resets per account, with each account's credential id\n  scient-agent usage reset",
+		"# Saved Codex, Claude and Scient Agent pass rate-limit resets per account: credential ids, each reset's id, and what each Claude reset clears\n  scient-agent usage reset",
 		"# Spend one saved reset on a listed account\n  scient-agent usage reset codex/3",
+		"# Spend exactly the named reset (required when an account holds resets that clear different limits)\n  scient-agent usage reset anthropic/5:launch-2610-fable",
 		"# Invalidate cached usage reports for all providers\n  scient-agent usage invalidate",
 		"# Invalidate cached usage reports for a specific provider\n  scient-agent usage invalidate --provider anthropic",
 	];

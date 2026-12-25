@@ -61,7 +61,7 @@ describe("shell jobs in an RPC host", () => {
 			expect(job.deadlineAt === undefined).toBe(timeout === undefined);
 			expect(holdsOwnerRun(job)).toBe(true);
 			expect(text).toContain("Each one's result starts your next turn");
-			expect(text).not.toContain("do not keep your final answer open");
+			expect(text).not.toContain("Won't hold your final answer open");
 		}
 	});
 
@@ -85,11 +85,11 @@ describe("shell jobs in an RPC host", () => {
 		setRpcHost(true);
 		const subagent = await launch("sleep 30 &", { taskDepth: 1 });
 		expect(holdsOwnerRun(subagent.job)).toBe(false);
-		expect(subagent.text).toContain("do not keep your final answer open");
+		expect(subagent.text).toContain("Won't hold your final answer open");
 		setRpcHost(false);
 		const outside = await launch("sleep 30 &");
 		expect(holdsOwnerRun(outside.job)).toBe(false);
-		expect(outside.text).toContain("do not keep your final answer open");
+		expect(outside.text).toContain("Won't hold your final answer open");
 	});
 
 	it("are not described to the agent as results it must wait for", () => {

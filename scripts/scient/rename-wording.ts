@@ -225,7 +225,6 @@ function followAnchors(file: string, text: string, anchors: ReadonlyMap<string, 
  * which restore looks for in sessions either agent wrote.
  */
 const KEPT: Record<string, string[]> = {
-	"docs/user-facing-packages.md": ["resumes an `omp --mode rpc` session per issue"],
 	"packages/coding-agent/src/session/exit-diagnostics.ts": ["Previous OMP process exited before completing the turn."],
 	"packages/coding-agent/test/agent-session-model-persistence.test.ts": [
 		"Previous OMP process exited before completing the turn.",
@@ -384,6 +383,10 @@ const BROWSER_RELAY_TABS: WordingPair = ["omp-opened relay tabs", "relay tabs th
 const LABELS: Record<string, [...WordingPair, match?: "line"][]> = {
 	"packages/coding-agent/test/system-prompt-personality.test.ts": [
 		["Evidence-first terse engineer", "Evidence-first, clear and concise"],
+	],
+	// The test finds the general slot by the line before it, which the assistant guidance replaces.
+	"packages/coding-agent/test/system-prompt-template.test.ts": [
+		['"- **Single-pass edits.**"', '"- Start with the files, symbols or evidence the request points to."'],
 	],
 	// Chrome shows the extension by these: two products' extensions side by side must differ.
 	"packages/browser-relay/extension/manifest.json": [
