@@ -396,7 +396,7 @@ async function loadBrowsers(): Promise<typeof BrowsersNs> {
  * preference and fall back to Chrome for Testing, except where Chrome for
  * Testing ships no build (linux/arm64): there a missing system Chromium is a
  * tool error naming what to install. The managed browser is
- * cached under ~/.omp/puppeteer (getPuppeteerDir). Returns undefined when
+ * cached under ~/.scient-agent/puppeteer (getPuppeteerDir). Returns undefined when
  * platform detection fails (puppeteer default resolution takes over).
  * Exported so real-browser tests can probe launchability and skip on hosts
  * missing Chrome's system libraries.
@@ -559,7 +559,7 @@ async function currentStableChrome(cacheDir: string): Promise<string | undefined
 	}
 }
 
-/** This host's Chrome for Testing cache under ~/.omp/puppeteer. */
+/** This host's Chrome for Testing cache under ~/.scient-agent/puppeteer. */
 interface ManagedChromium {
 	browsers: typeof BrowsersNs;
 	platform: BrowsersNs.BrowserPlatform;
@@ -677,7 +677,7 @@ async function updateManagedChromium(managed: ManagedChromium, current: string):
 
 let managedChromiumPromise: Promise<string | undefined> | undefined;
 /**
- * Chrome for Testing under ~/.omp/puppeteer; undefined when platform detection fails.
+ * Chrome for Testing under ~/.scient-agent/puppeteer; undefined when platform detection fails.
  *
  * A session launches the newest installed build and keeps it: a pinned build ages with the omp release and runs
  * pages with publicly known renderer bugs, so newer Stable releases are downloaded in the background and taken up

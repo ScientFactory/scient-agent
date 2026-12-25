@@ -56,7 +56,7 @@ async function startupModel(args: string[]): Promise<string | undefined> {
 			PATH: process.env.PATH,
 			HOME: home,
 			USERPROFILE: home,
-			PI_CODING_AGENT_DIR: path.join(home, ".omp", "agent"),
+			SCIENT_AGENT_DIR: path.join(home, ".scient-agent", "agent"),
 			PI_TEST_RUNTIME: "1",
 			TMPDIR: process.env.TMPDIR,
 			TMP: process.env.TMP,

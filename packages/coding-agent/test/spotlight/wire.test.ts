@@ -496,7 +496,7 @@ describe("spotlight access denial", () => {
 			}
 			await client.probeAccess();
 			expect(sent).toHaveLength(1);
-			expect(sent[0]).toStartWith("omp/");
+			expect(sent[0]).toStartWith("scient-agent/");
 			expect(denied).toEqual([refusal.message]);
 
 			token = "admitted-account";

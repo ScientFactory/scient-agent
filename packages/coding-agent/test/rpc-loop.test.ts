@@ -46,7 +46,7 @@ describe("RPC /loop", () => {
 			command: [process.execPath, path.join(import.meta.dir, "fixtures", "goal-rpc-agent.ts")],
 			cwd: directory,
 			env: {
-				PI_CODING_AGENT_DIR: directory,
+				SCIENT_AGENT_DIR: directory,
 				PI_NO_TITLE: "1",
 				GOAL_RPC_CONTINUATION: "0",
 				GOAL_RPC_SCRIPT: options.script,

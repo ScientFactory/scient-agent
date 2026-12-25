@@ -360,7 +360,7 @@ describe("changed default questions", () => {
 		const agentDir = path.join(dir.path(), "agent");
 		const projectDir = path.join(dir.path(), "project");
 		await Bun.write(path.join(agentDir, "config.yml"), "steeringTarget: aside\n");
-		await Bun.write(path.join(projectDir, ".omp", "config.yml"), "steeringTarget: aside\n");
+		await Bun.write(path.join(projectDir, ".scient-agent", "config.yml"), "steeringTarget: aside\n");
 		const shadowed = await Settings.loadIsolated({ cwd: projectDir, agentDir });
 		expect(await pending(shadowed)).toEqual([]);
 		expect((await readSeenDefaults(shadowed))[cfgSteeringTarget.id]).toBeUndefined();

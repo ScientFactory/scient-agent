@@ -441,12 +441,12 @@ describe("treemap", () => {
 		const table = analyzeTable(
 			["Location", "Size"],
 			[
-				["~/.omp/agent/sessions", "64 GB"],
+				["~/.scient-agent/agent/sessions", "64 GB"],
 				["OrbStack data", "44 GB"],
 				["~/.cey/db/blob", "31 GB"],
 				["~/.cache/dandy/vcpkg", "20 GB"],
-				["~/.omp/agent/cache", "18 GB"],
-				["~/.omp/agent/idbs", "14 GB"],
+				["~/.scient-agent/agent/cache", "18 GB"],
+				["~/.scient-agent/agent/idbs", "14 GB"],
 				["~/Library/Caches/bazel", "9 GB"],
 				["~/Library/Developer/CoreSimulator", "9 GB"],
 				["~/.cache/dandy/build-sim", "7 GB"],

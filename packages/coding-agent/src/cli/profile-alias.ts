@@ -40,7 +40,12 @@ export interface ProfileAliasInstallResult {
 	reloadedWith: string;
 }
 
-const DEFAULT_ALIAS_COMMAND: ProfileAliasCommand = { display: "omp", posix: "omp", fish: "omp", powerShell: "omp" };
+const DEFAULT_ALIAS_COMMAND: ProfileAliasCommand = {
+	display: "scient-agent",
+	posix: "scient-agent",
+	fish: "scient-agent",
+	powerShell: "scient-agent",
+};
 
 const ALIAS_NAME_RE = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
 
@@ -118,10 +123,10 @@ const SHELLS: Record<ProfileAliasShell, ShellSpec> = {
 				env.XDG_CONFIG_HOME ? toPosix(env.XDG_CONFIG_HOME) : posixJoinUnc(toPosix(homeDir), ".config"),
 				"fish",
 				"conf.d",
-				"omp-profiles.fish",
+				"scient-agent-profiles.fish",
 			),
 		body: (aliasName, profile, command) => [
-			`function ${aliasName} --wraps omp --description 'OMP profile ${profile}'`,
+			`function ${aliasName} --wraps scient-agent --description 'scient-agent profile ${profile}'`,
 			`    command ${command.fish} --profile=${profile} $argv`,
 			"end",
 		],
@@ -153,7 +158,8 @@ function validateAliasName(aliasName: string, shell: ProfileAliasShell): string 
 		throw new Error(`Invalid alias "${aliasName}". Alias names must match ${ALIAS_NAME_RE.source}.`);
 	}
 	const lower = normalized.toLowerCase();
-	if (lower === "omp") throw new Error('Invalid alias "omp". Refusing to shadow the base omp command.');
+	if (lower === "scient-agent")
+		throw new Error('Invalid alias "scient-agent". Refusing to shadow the base scient-agent command.');
 	if (SHELLS[shell].reserved.has(lower)) {
 		throw new Error(`Invalid alias "${aliasName}". Refusing to create a ${shell} reserved word.`);
 	}
@@ -203,8 +209,8 @@ export function resolveProfileAliasCommandFromProcess({
 }
 
 function upsertBlock(content: string, aliasName: string, body: string[]): string {
-	const start = `# >>> omp profile alias: ${aliasName} >>>`;
-	const end = `# <<< omp profile alias: ${aliasName} <<<`;
+	const start = `# >>> scient-agent profile alias: ${aliasName} >>>`;
+	const end = `# <<< scient-agent profile alias: ${aliasName} <<<`;
 	const block = [start, ...body, end].join("\n");
 	const startIndex = content.indexOf(start);
 	if (startIndex === -1) {

@@ -2753,7 +2753,7 @@ export class ComputerWorkerCore {
 						if (destination) {
 							const dir = path.dirname(destination);
 							if ((await fs.realpath(dir)) !== dir) throw new ToolError("saveTo parent changed after approval");
-							const temp = await fs.mkdtemp(path.join(dir, ".omp-wav-"));
+							const temp = await fs.mkdtemp(path.join(dir, ".scient-agent-wav-"));
 							const part = path.join(temp, "clip.wav");
 							try {
 								await fs.writeFile(part, wav, { flag: "wx", mode: 0o600, signal });

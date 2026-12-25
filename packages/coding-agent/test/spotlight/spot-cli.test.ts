@@ -9,7 +9,7 @@ async function spot(cwd: string, url: URL, stdin: string) {
 		cwd,
 		env: {
 			...process.env,
-			PI_CODING_AGENT_DIR: cwd,
+			SCIENT_AGENT_DIR: cwd,
 			PI_SPOTLIGHT_EXPERIMENT: "1",
 			STENCIL_SPOTLIGHT_URL: url.href,
 			STENCIL_API_KEY: "test-key",

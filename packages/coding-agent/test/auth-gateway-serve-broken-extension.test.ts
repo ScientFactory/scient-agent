@@ -54,7 +54,7 @@ async function withGateway(
 		"GOOGLE_VERTEX_LOCATION",
 		"GOOGLE_CLOUD_LOCATION",
 		"VERTEX_LOCATION",
-		"OMP_AUTH_BROKER_ACCOUNT_POOL_FILE",
+		"SCIENT_AGENT_AUTH_BROKER_ACCOUNT_POOL_FILE",
 	);
 	const proc = Bun.spawn(
 		[
@@ -70,7 +70,7 @@ async function withGateway(
 		],
 		{
 			cwd: dir.path(),
-			env: { ...env, OMP_AUTH_BROKER_URL: broker.url, OMP_AUTH_BROKER_TOKEN: BEARER },
+			env: { ...env, SCIENT_AGENT_AUTH_BROKER_URL: broker.url, SCIENT_AGENT_AUTH_BROKER_TOKEN: BEARER },
 			stdin: "ignore",
 			stdout: "pipe",
 			stderr: "ignore",

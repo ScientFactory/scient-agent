@@ -288,7 +288,7 @@ it("live zsh completion reflects the registered commands and flags", async () =>
 		"'completions:",
 		"_omp_call models",
 		"_omp_call sessions",
-		"command omp __complete $kind",
+		"command scient-agent __complete $kind",
 	]) {
 		expect(stdout).toContain(fragment);
 	}
@@ -315,12 +315,12 @@ it("live completions expose every launch flag and its dynamic values", async () 
 	}
 
 	for (const name of ["fork", "session"]) {
-		expect(bash).toContain(`--${name})\n\t\t\tCOMPREPLY=( $(compgen -W "$(command omp __complete sessions`);
+		expect(bash).toContain(`--${name})\n\t\t\tCOMPREPLY=( $(compgen -W "$(command scient-agent __complete sessions`);
 		const zshLine = zsh.split("\n").find(line => line.includes(`--${name}[`));
 		expect(zshLine).toContain(":session:_omp_call sessions");
 		const fishLine = fish.split("\n").find(line => line.includes(`-l ${name} `));
 		expect(fishLine).toContain("-x");
-		expect(fishLine).toContain("command omp __complete sessions");
+		expect(fishLine).toContain("command scient-agent __complete sessions");
 	}
 
 	expect(bash).toContain("--plugin-dir)\n\t\t\t_omp_path -d; return 0");

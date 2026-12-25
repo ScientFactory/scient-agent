@@ -104,11 +104,11 @@ describe("runUpdateCommand version source", () => {
 	 * (signed with the test release key), then runs `omp update` with `force`.
 	 */
 	async function updateStandalone(version: string, force: boolean) {
-		const ompPath = path.join(await isolatePath(), "omp");
-		const installed = "#!/bin/sh\necho omp/1.0.0\n";
+		const ompPath = path.join(await isolatePath(), "scient-agent");
+		const installed = "#!/bin/sh\necho scient-agent/1.0.0\n";
 		await Bun.write(ompPath, installed);
 		await fs.chmod(ompPath, 0o755);
-		const next = `#!/bin/sh\necho omp/${version}\n`;
+		const next = `#!/bin/sh\necho scient-agent/${version}\n`;
 		const host = await currentBuildHost();
 		const check = `https://build.test/api/products/omp/latest/${host.target}?channel=stable&from_version=${VERSION}`;
 		const file = {
@@ -178,9 +178,9 @@ describe("runUpdateCommand version source", () => {
 	])("updates %s/omp through mise using %s (active: %s)", async (dir, tool, active) => {
 		const root = await isolatePath();
 		const bin = path.join(root, dir);
-		const omp = path.join(bin, "omp");
+		const omp = path.join(bin, "scient-agent");
 		const mise = path.join(root, "mise");
-		await Bun.write(omp, "#!/bin/sh\necho omp/1.0.0\n");
+		await Bun.write(omp, "#!/bin/sh\necho scient-agent/1.0.0\n");
 		await fs.chmod(omp, 0o755);
 		await Bun.write(
 			mise,
@@ -189,10 +189,10 @@ case "$*" in
 	"bin-paths oh-my-pi") echo "${root}/installs/oh-my-pi/latest" ;;
 	"bin-paths github:can1357/oh-my-pi") echo "${root}/installs/github-can1357-oh-my-pi/latest" ;;
 	"bin-paths npm:@oh-my-pi/pi-coding-agent") echo "${root}/installs/npm-oh-my-pi-pi-coding-agent/latest" ;;
-	"which omp --plugin") echo "${active}" ;;
+	"which scient-agent --plugin") echo "${active}" ;;
 	"upgrade --help") echo --before ;;
 	"upgrade ${tool} --bump --before 0s") ;;
-	"install --force ${tool}@999.0.0") printf '#!/bin/sh\\necho omp/999.0.0\\n' > "${omp}" ;;
+	"install --force ${tool}@999.0.0") printf '#!/bin/sh\\necho scient-agent/999.0.0\\n' > "${omp}" ;;
 	*) exit 1 ;;
 esac
 `,
@@ -207,7 +207,7 @@ esac
 		const outcome = await runUpdateCommand({ force: true, check: false });
 
 		expect(outcome).toEqual({ kind: "installed", version: "999.0.0" });
-		expect((await $`${omp} --version`.quiet()).text().trim()).toBe("omp/999.0.0");
+		expect((await $`${omp} --version`.quiet()).text().trim()).toBe("scient-agent/999.0.0");
 		expect(requests.some(request => request.url.startsWith("https://build.test/"))).toBe(false);
 	});
 
@@ -221,13 +221,13 @@ esac
 			const mise = path.join(root, "mise");
 			const npm = path.join(prefix, "bin/npm");
 			const calls = path.join(root, "calls");
-			await Bun.write(cli, "#!/bin/sh\necho omp/1.0.0\n");
+			await Bun.write(cli, "#!/bin/sh\necho scient-agent/1.0.0\n");
 			await Bun.write(
 				npm,
 				`#!/bin/sh
 case "$1" in
 	prefix) echo "${prefix}" ;;
-	install) echo "npm $*" >> "${calls}"; printf '#!/bin/sh\\necho omp/999.0.0\\n' > "${cli}" ;;
+	install) echo "npm $*" >> "${calls}"; printf '#!/bin/sh\\necho scient-agent/999.0.0\\n' > "${cli}" ;;
 esac
 `,
 			);
@@ -235,8 +235,8 @@ esac
 				mise,
 				`#!/bin/sh
 case "$*" in
-	"which omp") echo "${root}/installs/node/lts/bin/omp" ;;
-	"which omp --plugin") echo node ;;
+	"which scient-agent") echo "${root}/installs/node/lts/bin/scient-agent" ;;
+	"which scient-agent --plugin") echo node ;;
 	"bin-paths node") echo "${root}/installs/node/lts/bin" ;;
 	upgrade*|install*) echo "mise $*" >> "${calls}" ;;
 	*) exit 1 ;;
@@ -245,9 +245,12 @@ esac
 			);
 			await Promise.all([cli, npm, mise].map(file => fs.chmod(file, 0o755)));
 			await fs.symlink("26.15.1", path.join(root, "installs/node/lts"));
-			await fs.symlink("../lib/node_modules/@oh-my-pi/pi-coding-agent/dist/cli.js", path.join(prefix, "bin/omp"));
+			await fs.symlink(
+				"../lib/node_modules/@oh-my-pi/pi-coding-agent/dist/cli.js",
+				path.join(prefix, "bin/scient-agent"),
+			);
 			await fs.mkdir(path.join(root, "shims"));
-			await fs.symlink(mise, path.join(root, "shims/omp"));
+			await fs.symlink(mise, path.join(root, "shims/scient-agent"));
 			await fs.symlink(npm, path.join(root, "shims/npm"));
 			process.env.MISE_DATA_DIR = root;
 			delete process.env.MISE_INSTALLS_DIR;

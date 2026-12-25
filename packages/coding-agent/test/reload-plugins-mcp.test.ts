@@ -95,7 +95,7 @@ describe("/reload keep runtime refresh", () => {
 	});
 
 	test("republishes edited agents to an existing task tool", async () => {
-		const agentFile = path.join(projectDir, ".omp", "agents", "reload-agent.md");
+		const agentFile = path.join(projectDir, ".scient-agent", "agents", "reload-agent.md");
 		const agent = (description: string) =>
 			`---\nname: reload-agent\ndescription: ${description}\n---\nReload agent.\n`;
 		await Bun.write(agentFile, agent("VERSION_ONE"));

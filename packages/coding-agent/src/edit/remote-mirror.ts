@@ -58,7 +58,7 @@ export function isRemoteTextWritable(spec: SchemeSpec | undefined): boolean {
 export async function writeRemoteMirror(location: RemoteEditLocation, content: string): Promise<string> {
 	const root = await fs.realpath(os.tmpdir());
 	const key = locationKey(location);
-	const mirror = path.join(root, "omp-remote-edit", Bun.hash(key).toString(16), mirrorFileName(location.url));
+	const mirror = path.join(root, "scient-agent-remote-edit", Bun.hash(key).toString(16), mirrorFileName(location.url));
 	await Bun.write(mirror, content);
 	mirrors.set(mirror, location.url);
 	mirrorsByLocation.set(key, mirror);

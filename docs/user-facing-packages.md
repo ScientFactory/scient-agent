@@ -19,7 +19,7 @@ Sources: [`packages/stats/README.md`](../packages/stats/README.md), [`packages/s
 - Feature: local observability dashboard for AI usage statistics from session JSONL logs.
 - CLI modes: `omp stats` starts or reuses the dashboard at `http://127.0.0.1:3847` (a free port when another program holds that one), opens it in the browser, and keeps running. In a Tern pane it shows the dashboard in a browser block in place of that pane instead, with a Close button (Esc, or Ctrl+C with nothing selected) in its top bar, and exits when the block is closed; `/stats` inside omp opens it in a browser block beside omp's pane. `--port <port>` changes the port; `--host <host>` changes the bind address (loopback by default). `--summary` prints a console summary; `--json` prints JSON and exits. The standalone `omp-stats` uses `--sync` for its summary mode and does not automatically open a browser.
 - Programmatic API: exports helpers such as `syncAllSessions()` and `getDashboardStats()` for embedding.
-- Inputs/storage: scans the active profile's session directory recursively, including nested subagent transcripts; stores aggregates in that profile's stats database. Default paths are `~/.omp/agent/sessions/` and `~/.omp/stats.db`; initialized XDG data roots and named profiles change them through the shared directory resolver.
+- Inputs/storage: scans the active profile's session directory recursively, including nested subagent transcripts; stores aggregates in that profile's stats database. Default paths are `~/.scient-agent/agent/sessions/` and `~/.scient-agent/stats.db`; initialized XDG data roots and named profiles change them through the shared directory resolver.
 - Outputs: request/token/cost, provider, model, folder, tool, gain, and frustration dashboards. API endpoints include `/api/stats`, `/api/stats/models`, `/api/stats/folders`, `/api/stats/timeseries`, `/api/stats/tools`, `/api/stats/gain`, `/api/status`, `/api/events` (SSE), and `/api/sync` (POST).
 - Side effects/limits: one-shot reports finish ingestion and rollups before printing. The dashboard binds immediately and starts background ingestion when a page connects to its event stream; `Ctrl+C` closes the CLI's stats database and exits. Frustration judging in `omp stats` lazily uses the configured `judge` role (telemetry purpose `stats_frustration`) and can make model calls; standalone `omp-stats` does not supply a judge.
 
@@ -63,7 +63,7 @@ Sources: [`packages/metaharness/README.md`](../packages/metaharness/README.md), 
 Sources: [`packages/browser-relay/README.md`](../packages/browser-relay/README.md), [`packages/browser-relay/package.json`](../packages/browser-relay/package.json), [`packages/coding-agent/src/tools/browser/relay/`](../packages/coding-agent/src/tools/browser/relay/).
 
 - Package: private `@oh-my-pi/browser-relay`; user command: `omp browser-relay`.
-- Setup: run `omp browser-relay install`; it stages `~/.omp/browser-relay/extension`, registers the
+- Setup: run `omp browser-relay install`; it stages `~/.scient-agent/browser-relay/extension`, registers the
   native host, and writes Chrome's own unpacked-install record into the last-used profile (restarting
   Chrome if needed); `browser.relayBrowser` picks another Chromium browser, such as Brave or Helium.
   `--no-chrome` prints the manual load steps. Opt in per call with `app: "relay"` —

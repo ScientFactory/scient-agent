@@ -63,14 +63,14 @@ export const cfgAuthBrokerUrl = register({
 	id: "auth.broker.url",
 	type: "string",
 	default: undefined,
-	env: "OMP_AUTH_BROKER_URL",
+	env: "SCIENT_AGENT_AUTH_BROKER_URL",
 });
 
 export const cfgAuthBrokerToken = register({
 	id: "auth.broker.token",
 	type: "string",
 	default: undefined,
-	env: "OMP_AUTH_BROKER_TOKEN",
+	env: "SCIENT_AGENT_AUTH_BROKER_TOKEN",
 	credential: true,
 });
 
@@ -99,7 +99,7 @@ export const cfgAuthEncrypt = register({
 	id: "auth.encrypt",
 	type: "boolean",
 	default: undefined,
-	env: "OMP_AUTH_ENCRYPT",
+	env: "SCIENT_AGENT_AUTH_ENCRYPT",
 });
 
 export const cfgAuthAccountPolicies = register({

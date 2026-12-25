@@ -13,7 +13,7 @@ function clientFor(directory: string, defaultOn: string[] = []): RpcClient {
 			defaultOn.join(","),
 		],
 		cwd: directory,
-		env: { PI_CODING_AGENT_DIR: directory, PI_NO_TITLE: "1" },
+		env: { SCIENT_AGENT_DIR: directory, PI_NO_TITLE: "1" },
 	});
 }
 

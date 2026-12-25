@@ -30,7 +30,7 @@ import { type ToolTextInput, toolCall } from "../helpers/tool-text";
 
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
 const image = { type: "image" as const, data: png, mimeType: "image/png" };
-const project = path.resolve("/tmp/omp-project");
+const project = path.resolve("/tmp/scient-agent-project");
 const absolute = (file: string) => path.join(project, file);
 const uri = (file: string) => pathToFileURL(absolute(file)).href;
 const file = "src/a.ts";
@@ -215,7 +215,7 @@ it("links grouped read rows to files even if a selector is attached", () => {
 });
 
 it("links skill and attachment chips, including an inline chip drawn with the chosen glyph", () => {
-	const skill = ".omp/skills/demo/SKILL.md";
+	const skill = ".scient-agent/skills/demo/SKILL.md";
 	const user = render(
 		() =>
 			UserMessage({

@@ -43,7 +43,7 @@ describe("plugin config", () => {
 		manifest: Omit<PluginManifest, "version">,
 		{ marketplace = false, enabled = true }: { marketplace?: boolean; enabled?: boolean } = {},
 	): Promise<void> {
-		const dir = scope === "user" ? userDir : temp.join(".omp", "plugins");
+		const dir = scope === "user" ? userDir : temp.join(".scient-agent", "plugins");
 		const version = scope === "user" ? "1.0.0" : "2.0.0";
 		const pkg = path.join(dir, "node_modules", name);
 		const installPath = marketplace || scope === "project" ? temp.join("cache", scope, name) : pkg;

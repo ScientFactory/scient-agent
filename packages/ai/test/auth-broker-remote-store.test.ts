@@ -247,7 +247,7 @@ describe("RemoteAuthCredentialStore SSE integration", () => {
 		expect(reported.installId.length).toBeGreaterThan(0);
 		expect(reported.hostname).toBe(os.hostname());
 		// The default identity carries the app label so broker-direct installs stay attributable.
-		expect(reported.providers.every(p => p.app === "omp")).toBe(true);
+		expect(reported.providers.every(p => p.app === "scient-agent")).toBe(true);
 		const anthropic = reported.providers.find(p => p.provider === "anthropic")!;
 		const { requests, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens } = anthropic;
 		expect([requests, inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens]).toEqual([2, 300, 150, 30, 15]);
@@ -412,9 +412,9 @@ describe("RemoteAuthCredentialStore SSE integration", () => {
 		): Promise<void> {
 			await withEnv(
 				{
-					OMP_AUTH_BROKER_URL: fx.handle.url,
-					OMP_AUTH_BROKER_TOKEN: BROKER_TOKEN,
-					OMP_AUTH_BROKER_ACCOUNT_POOL_FILE: poolPath,
+					SCIENT_AGENT_AUTH_BROKER_URL: fx.handle.url,
+					SCIENT_AGENT_AUTH_BROKER_TOKEN: BROKER_TOKEN,
+					SCIENT_AGENT_AUTH_BROKER_ACCOUNT_POOL_FILE: poolPath,
 				},
 				async () => {
 					const discovered = await discoverAuthStorage({

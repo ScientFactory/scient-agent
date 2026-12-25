@@ -201,9 +201,9 @@ async function observeProtocolStartup<T>(
 }
 
 const writeScope = (dir: string, selector: string) =>
-	Bun.write(path.join(dir, ".omp/config.yml"), `enabledModels:\n  - ${selector}\n`);
+	Bun.write(path.join(dir, ".scient-agent/config.yml"), `enabledModels:\n  - ${selector}\n`);
 
-/** An ACP launch from a temp cwd whose `.omp` scope enables `launchSelector`, with runtime credentials `keys`. */
+/** An ACP launch from a temp cwd whose `.scient-agent` scope enables `launchSelector`, with runtime credentials `keys`. */
 async function acpLaunch(launchSelector: string | undefined, keys: Record<string, string>) {
 	const dirs = [TempDir.createSync("omp-acp-launch-")];
 	const launch = dirs[0];
@@ -399,7 +399,7 @@ describe("ACP lazy startup", () => {
 		await using acp = await acpLaunch(undefined, { openrouter: "test-key" });
 		const workspace = await acp.workspace();
 		await Bun.write(
-			path.join(workspace, ".omp/config.yml"),
+			path.join(workspace, ".scient-agent/config.yml"),
 			`enabledModels:\n  - ${chat}\n  - ${OPENROUTER}\nmodelRoles:\n  default: ${chat}\nmodelPreset: p\nmodelPresets:\n  p:\n    modelRoles:\n      default: ${OPENROUTER}\n`,
 		);
 		let model: Model | undefined;

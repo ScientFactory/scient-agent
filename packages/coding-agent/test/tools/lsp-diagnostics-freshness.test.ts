@@ -662,8 +662,8 @@ describe("diagnostics pipeline wall-clock budget", () => {
 			createClient: () => ({ format: async (_filePath, content) => content, lint }),
 		};
 		return getDiagnosticsForFile(
-			"/tmp/omp-lsp-pipeline-budget/target.py",
-			"/tmp/omp-lsp-pipeline-budget",
+			"/tmp/scient-agent-lsp-pipeline-budget/target.py",
+			"/tmp/scient-agent-lsp-pipeline-budget",
 			[[name, config]],
 			{
 				pipelineBudgetMs: budgetMs,

@@ -106,7 +106,7 @@ function releaseInfo(version: string, packages: updateCli.ReleaseInfo["packages"
 }
 
 /** A shell script standing in for a release binary that reports `version`. */
-const exeFor = (version: string) => `#!/bin/sh\necho omp/${version}\n`;
+const exeFor = (version: string) => `#!/bin/sh\necho scient-agent/${version}\n`;
 
 /** Update temp, backup, and patch files left behind in `dir`. */
 async function residue(dir: string): Promise<string[]> {
@@ -146,8 +146,8 @@ describe("update command plugin dispatch", () => {
 describe("parseReportedVersion", () => {
 	// Regression: dropping `-canary.1` made a correct canary look like a stale launcher needing repair.
 	it.each([
-		["omp/18.0.6-canary.1", "18.0.6-canary.1"],
-		["omp/18.0.5", "18.0.5"],
+		["scient-agent/18.0.6-canary.1", "18.0.6-canary.1"],
+		["scient-agent/18.0.5", "18.0.5"],
 		["not a version", undefined],
 		["node/18.0.5", undefined],
 		["codex/18.0.5", undefined],
@@ -186,9 +186,9 @@ describe("update-cli install target detection", () => {
 
 	it("uses Homebrew update when prioritized omp resolves into the Homebrew formula", async () => {
 		const dir = await makeTempDir();
-		const prefix = path.join(dir, "opt", "omp");
-		await Bun.write(path.join(prefix, "bin", "omp"), "binary");
-		await linkAlias(path.join(dir, "bin", "omp"), path.join(prefix, "bin", "omp"));
+		const prefix = path.join(dir, "opt", "scient-agent");
+		await Bun.write(path.join(prefix, "bin", "scient-agent"), "binary");
+		await linkAlias(path.join(dir, "bin", "omp"), path.join(prefix, "bin", "scient-agent"));
 
 		const method = updateCli.resolveUpdateMethodForTest(path.join(dir, "bin", "omp"), bunBin, {
 			homebrewPrefix: prefix,
@@ -202,11 +202,11 @@ describe("update-cli install target detection", () => {
 		const dir = await makeTempDir();
 		const realBinDir = path.join(dir, "real", "bin");
 		const linkedBinDir = path.join(dir, "link-bin");
-		await Bun.write(path.join(realBinDir, "omp"), "#!/bin/sh\n");
+		await Bun.write(path.join(realBinDir, "scient-agent"), "#!/bin/sh\n");
 		await fs.symlink(realBinDir, linkedBinDir, "dir");
 
-		expect(updateCli.resolveUpdateMethodForTest(path.join(linkedBinDir, "omp"), realBinDir)).toBe("bun");
-		expect(updateCli.resolveUpdateMethodForTest(path.join(realBinDir, "omp"), linkedBinDir)).toBe("bun");
+		expect(updateCli.resolveUpdateMethodForTest(path.join(linkedBinDir, "scient-agent"), realBinDir)).toBe("bun");
+		expect(updateCli.resolveUpdateMethodForTest(path.join(realBinDir, "scient-agent"), linkedBinDir)).toBe("bun");
 	});
 
 	const npmLayout = npmGlobalLayout(".npm-global");
@@ -290,9 +290,9 @@ describe("update-cli install target detection", () => {
 		await setup(foreignPath);
 		const original = await Bun.file(foreignPath).bytes();
 		await fs.chmod(foreignPath, 0o755);
-		await fs.symlink("foreign", path.join(dir, "omp"));
+		await fs.symlink("foreign", path.join(dir, "scient-agent"));
 		const fetchImpl = vi.fn(async () => new Response());
-		const resolved = updateCli.resolveUpdateTargetFromPath(path.join(dir, "omp"), undefined, {
+		const resolved = updateCli.resolveUpdateTargetFromPath(path.join(dir, "scient-agent"), undefined, {
 			allowPackageManagers: true,
 		});
 		if (resolved.method !== "binary") throw new Error("Expected binary update target");
@@ -502,7 +502,7 @@ describe("update-cli Homebrew keg reclamation", () => {
 		const rack = path.join(root, "Cellar", "omp");
 		const brew = path.join(root, "brew");
 		for (const version of versions) {
-			const image = path.join(rack, version, "bin", "omp");
+			const image = path.join(rack, version, "bin", "scient-agent");
 			await fs.mkdir(path.dirname(image), { recursive: true });
 			await Bun.write(image, "fixture");
 		}
@@ -547,7 +547,7 @@ esac
 		"retains every old keg while one old executable is live, then reclaims them after it exits",
 		async () => {
 			const { rack, brew } = await fixture();
-			const image = path.join(rack, versions[0], "bin", "omp");
+			const image = path.join(rack, versions[0], "bin", "scient-agent");
 			await fs.copyFile(process.execPath, image);
 			await fs.chmod(image, 0o755);
 			const live = Bun.spawn([image, "-e", "console.log('ready'); await Bun.stdin.text()"], {
@@ -633,10 +633,10 @@ esac
 		"retains older kegs when an executable is missing or the rack has unlisted versions",
 		async () => {
 			const { rack, brew } = await fixture();
-			await fs.unlink(path.join(rack, versions[0], "bin", "omp"));
+			await fs.unlink(path.join(rack, versions[0], "bin", "scient-agent"));
 			await cleanup(brew);
 			expect((await fs.readdir(rack)).sort()).toEqual(allKegs);
-			await Bun.write(path.join(rack, versions[0], "bin", "omp"), "fixture");
+			await Bun.write(path.join(rack, versions[0], "bin", "scient-agent"), "fixture");
 			await fs.mkdir(path.join(rack, "unlisted"));
 			await cleanup(brew);
 			expect((await fs.readdir(rack)).sort()).toEqual([...allKegs, "unlisted"]);
@@ -855,7 +855,7 @@ describe("update-cli binary download and patches", () => {
 	/** Install `build` over a file holding `installed`, recording every URL fetched. */
 	async function install(build: BuildAnswer, applyPatch: updateCli.BinaryPatchApplier, patchBody = patchBytes) {
 		const dir = await makeTempDir();
-		const targetPath = path.join(dir, "omp");
+		const targetPath = path.join(dir, "scient-agent");
 		await Bun.write(targetPath, installed);
 		const requested: string[] = [];
 		const fetchImpl: Fetch = async input => {
@@ -945,12 +945,18 @@ describe("update-cli binary replacement", () => {
 	}
 
 	it.each<[string, string | undefined, boolean, RegExp, string]>([
-		["restores the previous binary when verification fails", "old", false, /restored previous omp binary/, "old"],
+		[
+			"restores the previous binary when verification fails",
+			"old",
+			false,
+			/restored previous scient-agent binary/,
+			"old",
+		],
 		["keeps the replacement once it reports the expected version", "old", true, /^true$/, "new binary"],
 		// Repairing a launcher a failed manager reinstall deleted must land, not abort on ENOENT.
 		["installs at a vacated launcher path", undefined, true, /^true$/, "new binary"],
 	])("%s", async (_, old, ok, outcome, finalContent) => {
-		const targetPath = path.join(await makeTempDir(), "omp");
+		const targetPath = path.join(await makeTempDir(), "scient-agent");
 		const { tempPath, backupPath, result } = await swap(targetPath, old, ok);
 
 		expect(await result.then(r => String(r.ok), String)).toMatch(outcome);
@@ -966,7 +972,7 @@ describe("update-cli binary replacement", () => {
 			if (String(p).endsWith(".4242.bak")) throw Object.assign(new Error(`EPERM: unlink '${p}'`), { code: "EPERM" });
 			return realUnlink(p);
 		});
-		const targetPath = path.join(await makeTempDir(), "omp.exe");
+		const targetPath = path.join(await makeTempDir(), "scient-agent.exe");
 
 		const { tempPath, backupPath, result } = await swap(targetPath, "old", true, ".1700000000000.4242");
 
@@ -978,7 +984,7 @@ describe("update-cli binary replacement", () => {
 
 	it("sweeps backups and orphaned temps while sparing in-progress temps and unrelated files", async () => {
 		const dir = await makeTempDir();
-		const targetPath = path.join(dir, "omp.exe");
+		const targetPath = path.join(dir, "scient-agent.exe");
 		const stale = new Date(Date.now() - 60 * 60 * 1000);
 		// Backups go regardless of age; temps and patches only once older than the download window.
 		const reclaimed = [".bak", ".1700000000000.4242.bak", ".1800000000000.99.bak"];
@@ -994,7 +1000,7 @@ describe("update-cli binary replacement", () => {
 
 		await updateCli.sweepStaleUpdateArtifacts(targetPath);
 
-		const expected = [...kept, ...staleKept].map(suffix => `omp.exe${suffix}`).concat("notes.bak");
+		const expected = [...kept, ...staleKept].map(suffix => `scient-agent.exe${suffix}`).concat("notes.bak");
 		expect((await fs.readdir(dir)).sort()).toEqual(expected.sort());
 	});
 
@@ -1002,7 +1008,7 @@ describe("update-cli binary replacement", () => {
 	// until its image exits. `process.execPath` is a real Mach-O whose copy can be held live (copies of Apple
 	// trust-cache binaries are SIGKILLed when run from a new path).
 	it.skipIf(process.platform !== "darwin")("retains a backup a live process runs until it exits", async () => {
-		const targetPath = path.join(await makeTempDir(), "omp");
+		const targetPath = path.join(await makeTempDir(), "scient-agent");
 		await fs.copyFile(process.execPath, targetPath);
 		const live = Bun.spawn([targetPath, "-e", "await Bun.sleep(30000)"], { stdout: "ignore", stderr: "ignore" });
 		try {
@@ -1065,9 +1071,9 @@ describe("update-cli binary-only release gating", () => {
 describe("update-cli script-shim takeover", () => {
 	const version = "18.0.0";
 	const shims: Record<string, string> = {
-		omp: "#!/bin/sh\nnode omp.js\n",
-		"omp.cmd": "@node omp.js %*\n",
-		"omp.ps1": "node omp.js @args\n",
+		"scient-agent": "#!/bin/sh\nnode omp.js\n",
+		"scient-agent.cmd": "@node omp.js %*\n",
+		"scient-agent.ps1": "node omp.js @args\n",
 	};
 
 	/**
@@ -1090,14 +1096,14 @@ describe("update-cli script-shim takeover", () => {
 		if (lockPs1) {
 			const realRename = nodeFs.promises.rename;
 			spyOn(nodeFs.promises, "rename").mockImplementation(async (from, to) => {
-				if (path.basename(String(from)) === "omp.ps1")
+				if (path.basename(String(from)) === "scient-agent.ps1")
 					throw Object.assign(new Error("EPERM: locked"), { code: "EPERM" });
 				return await realRename(from, to);
 			});
 		}
 		const exe = exeFor(reports);
 		const build = buildAnswer(version, exe);
-		const result = updateCli.updateViaShimTakeover(path.join(dir, "omp.cmd"), build, {
+		const result = updateCli.updateViaShimTakeover(path.join(dir, "scient-agent.cmd"), build, {
 			fetchImpl: serveDownload(build, exe),
 			verifyBinary,
 		});
@@ -1107,16 +1113,18 @@ describe("update-cli script-shim takeover", () => {
 	// PowerShell resolves .ps1 before .exe, so an immovable omp.ps1 must be rewritten to exec the new binary.
 	it.each([
 		[false, []],
-		[true, ["omp.ps1"]],
+		[true, ["scient-agent.ps1"]],
 	])("installs omp.exe beside the shims and retires them (ps1 locked: %p)", async (lockPs1, remaining) => {
 		const { dir, exe, result } = await takeOver(version, lockPs1);
 		await result;
 
-		expect(await Bun.file(path.join(dir, "omp.exe")).text()).toBe(exe);
+		expect(await Bun.file(path.join(dir, "scient-agent.exe")).text()).toBe(exe);
 		for (const name in shims) expect(await Bun.file(path.join(dir, name)).exists()).toBe(remaining.includes(name));
 		expect(await residue(dir)).toEqual([]);
 		for (const forwarder of remaining) {
-			expect(await Bun.file(path.join(dir, forwarder)).text()).toContain('& "$PSScriptRoot\\omp.exe" @args');
+			expect(await Bun.file(path.join(dir, forwarder)).text()).toContain(
+				'& "$PSScriptRoot\\scient-agent.exe" @args',
+			);
 		}
 	});
 
@@ -1124,9 +1132,9 @@ describe("update-cli script-shim takeover", () => {
 		const { dir, result } = await takeOver("17.2.12", lockPs1);
 
 		await expect(result).rejects.toThrow(
-			/still reports 17\.2\.12 \(expected 18\.0\.0\); restored previous omp launcher/,
+			/still reports 17\.2\.12 \(expected 18\.0\.0\); restored previous scient-agent launcher/,
 		);
-		expect(await Bun.file(path.join(dir, "omp.exe")).exists()).toBe(false);
+		expect(await Bun.file(path.join(dir, "scient-agent.exe")).exists()).toBe(false);
 		for (const name in shims) expect(await Bun.file(path.join(dir, name)).text()).toBe(shims[name]);
 		expect(await residue(dir)).toEqual([]);
 	});
@@ -1134,7 +1142,7 @@ describe("update-cli script-shim takeover", () => {
 	it("drops bun's launcher metadata when the standalone binary takes the .exe over", async () => {
 		// A leftover `omp.bunx` would keep routing updates through `bun install -g`, which cannot overwrite the `.exe`.
 		const dir = await makeTempDir();
-		const [targetPath, marker] = [path.join(dir, "omp.exe"), path.join(dir, "omp.bunx")];
+		const [targetPath, marker] = [path.join(dir, "scient-agent.exe"), path.join(dir, "scient-agent.bunx")];
 		await Bun.write(targetPath, "bun shim");
 		await Bun.write(marker, "bun launcher metadata");
 		const build = buildAnswer(version, exeFor(version));
@@ -1150,7 +1158,7 @@ describe("update-cli script-shim takeover", () => {
 
 	it.skipIf(process.platform === "win32")("reports the physical binary path verified after an update", async () => {
 		const dir = await makeTempDir();
-		const targetPath = path.join(dir, "omp");
+		const targetPath = path.join(dir, "scient-agent");
 		await Bun.write(targetPath, "old binary");
 		const build = buildAnswer(version, exeFor(version));
 
@@ -1164,16 +1172,19 @@ describe("update-cli script-shim takeover", () => {
 	// (`omp.exe`); verification must follow it, not a cached path.
 	it.skipIf(process.platform === "win32")("verifyInstalledVersion re-resolves PATH after a move", async () => {
 		const [first, second] = [await makeTempDir(), await makeTempDir()];
-		await Bun.write(path.join(first, "omp"), exeFor("1.0.0"));
-		await Bun.write(path.join(second, "omp"), exeFor("2.0.0"));
-		await Promise.all([fs.chmod(path.join(first, "omp"), 0o755), fs.chmod(path.join(second, "omp"), 0o755)]);
+		await Bun.write(path.join(first, "scient-agent"), exeFor("1.0.0"));
+		await Bun.write(path.join(second, "scient-agent"), exeFor("2.0.0"));
+		await Promise.all([
+			fs.chmod(path.join(first, "scient-agent"), 0o755),
+			fs.chmod(path.join(second, "scient-agent"), 0o755),
+		]);
 		const originalPath = process.env.PATH;
 		process.env.PATH = [first, second, originalPath].join(path.delimiter);
 		try {
 			expect((await updateCli.verifyInstalledVersion("2.0.0")).actual).toBe("1.0.0");
-			await fs.rm(path.join(first, "omp"));
+			await fs.rm(path.join(first, "scient-agent"));
 			const verified = await updateCli.verifyInstalledVersion("2.0.0");
-			expect(verified).toEqual({ ok: true, actual: "2.0.0", path: path.join(second, "omp") });
+			expect(verified).toEqual({ ok: true, actual: "2.0.0", path: path.join(second, "scient-agent") });
 		} finally {
 			process.env.PATH = originalPath;
 		}
@@ -1225,36 +1236,36 @@ describe("update-cli mise shim on PATH", () => {
 	) {
 		const root = await makeTempDir();
 		const installedFile = path.join(root, "mise-data", "installs", installed);
-		await writeScript(installedFile, "echo omp/1.0.0");
+		await writeScript(installedFile, "echo scient-agent/1.0.0");
 		const activeFlag = active ? "1" : "";
 		const shims = path.join(root, "mise-data", "shims");
 		const brewBin = path.join(root, "brew", "bin");
 		const keg = path.join(root, "brew", "Cellar", "omp", "1.0.0");
-		const kegOmp = path.join(keg, "bin", "omp");
+		const kegOmp = path.join(keg, "bin", "scient-agent");
 		const miseCalls = path.join(root, "mise-calls");
 		const brewCalls = path.join(root, "brew-calls");
-		await writeScript(kegOmp, "echo omp/1.0.0");
+		await writeScript(kegOmp, "echo scient-agent/1.0.0");
 		await writeScript(
 			path.join(root, "mise"),
-			`if [ "\${0##*/}" = omp ]; then
+			`if [ "\${0##*/}" = scient-agent ]; then
 	[ -n "${activeFlag}" ] && exec "${installedFile}" "$@"
 	IFS=:
 	for dir in $PATH; do
-		[ "$dir" != "${shims}" ] && [ -x "$dir/omp" ] && exec "$dir/omp" "$@"
+		[ "$dir" != "${shims}" ] && [ -x "$dir/scient-agent" ] && exec "$dir/scient-agent" "$@"
 	done
 	echo 'mise ERROR No version is set for shim: omp' >&2
 	exit 1
 fi
 echo "$*" >> "${miseCalls}"
 case "$*" in
-	"which omp --plugin")
+	"which scient-agent --plugin")
 		[ -n "${activeFlag}" ] && echo github:can1357/oh-my-pi && exit 0
 		echo 'mise ERROR omp is a mise bin however it is not currently active. Use \`mise use\` to activate it in this directory.' >&2
 		exit 1 ;;
 	"upgrade --help") echo --before ;;
 	"upgrade github:can1357/oh-my-pi --bump --before 0s")
 		if [ -n "${activeFlag}" ]; then
-			printf '#!/bin/sh\\necho omp/999.0.0\\n' > "${installedFile}"
+			printf '#!/bin/sh\\necho scient-agent/999.0.0\\n' > "${installedFile}"
 		else
 			echo 'mise All tools are up to date'
 		fi ;;
@@ -1268,18 +1279,18 @@ case "$*" in
 	"--prefix can1357/tap/omp") echo "${root}/brew/opt/omp" ;;
 	update) ;;
 	"cleanup can1357/tap/omp") ;;
-	"upgrade can1357/tap/omp") printf '#!/bin/sh\\necho omp/999.0.0\\n' > "${kegOmp}" ;;
+	"upgrade can1357/tap/omp") printf '#!/bin/sh\\necho scient-agent/999.0.0\\n' > "${kegOmp}" ;;
 	*) exit 1 ;;
 esac`,
 		);
 		await fs.mkdir(shims, { recursive: true });
 		await fs.mkdir(path.join(root, "brew", "opt"), { recursive: true });
-		await fs.symlink(path.join(root, "mise"), path.join(shims, "omp"));
+		await fs.symlink(path.join(root, "mise"), path.join(shims, "scient-agent"));
 		await fs.symlink(keg, path.join(root, "brew", "opt", "omp"));
-		if (brewOmp) await fs.symlink(kegOmp, path.join(brewBin, "omp"));
-		const appPath = path.join(root, "app", "bin", "omp");
+		if (brewOmp) await fs.symlink(kegOmp, path.join(brewBin, "scient-agent"));
+		const appPath = path.join(root, "app", "bin", "scient-agent");
 		if (appOmp) {
-			await writeScript(appPath, "echo omp/1.0.0");
+			await writeScript(appPath, "echo scient-agent/1.0.0");
 			await Bun.write(path.join(root, "app", "manager.json"), JSON.stringify({ manager: "tern", name: "Tern" }));
 		}
 		process.env.MISE_DATA_DIR = path.join(root, "mise-data");
@@ -1310,7 +1321,7 @@ esac`,
 			mise: await calls(miseCalls),
 			brew: await calls(brewCalls),
 			output: logSpy.mock.calls.map(args => args.join(" ")).join("\n"),
-			miseIntact: (await Bun.file(path.join(shims, "omp")).text()) === miseBinary,
+			miseIntact: (await Bun.file(path.join(shims, "scient-agent")).text()) === miseBinary,
 			appPath,
 			appScript: appOmp ? await Bun.file(appPath).text() : undefined,
 		};
@@ -1331,7 +1342,7 @@ esac`,
 	it.skipIf(process.platform === "win32")(
 		"updates through Homebrew when the mise omp is installed but inactive",
 		async () => {
-			const run = await updateThroughShim("oh-my-pi/1.0.0/bin/omp");
+			const run = await updateThroughShim("oh-my-pi/1.0.0/bin/scient-agent");
 
 			expect(run.outcome).toEqual({ kind: "installed", version: "999.0.0" });
 			expect(run.brew).toContain("upgrade can1357/tap/omp");
@@ -1340,7 +1351,7 @@ esac`,
 	);
 
 	it.skipIf(process.platform === "win32")("stays on mise when the mise omp is active", async () => {
-		const run = await updateThroughShim("oh-my-pi/1.0.0/bin/omp", { active: true });
+		const run = await updateThroughShim("oh-my-pi/1.0.0/bin/scient-agent", { active: true });
 
 		expect(run.outcome).toEqual({ kind: "installed", version: "999.0.0" });
 		expect(run.mise).toContain("upgrade github:can1357/oh-my-pi --bump --before 0s");
@@ -1350,7 +1361,7 @@ esac`,
 	it.skipIf(process.platform === "win32")(
 		"stays on mise, without overwriting it, when no other omp is behind the shim",
 		async () => {
-			const run = await updateThroughShim("oh-my-pi/1.0.0/bin/omp", { brewOmp: false });
+			const run = await updateThroughShim("oh-my-pi/1.0.0/bin/scient-agent", { brewOmp: false });
 
 			expect(run.mise).toContain("upgrade github:can1357/oh-my-pi --bump --before 0s");
 			expect(run.brew).not.toContain("upgrade can1357/tap/omp");
@@ -1366,7 +1377,7 @@ esac`,
 
 		expect(run.outcome).toEqual({ kind: "unsupported", reason: expect.stringContaining(run.appPath) });
 		expect(run.outcome).toEqual({ kind: "unsupported", reason: expect.stringContaining("Tern") });
-		expect(run.appScript).toBe("#!/bin/sh\necho omp/1.0.0\n");
+		expect(run.appScript).toBe("#!/bin/sh\necho scient-agent/1.0.0\n");
 		expect(run.mise.filter(call => /^(upgrade|install) (?!--help)/.test(call))).toEqual([]);
 	});
 });
@@ -1382,7 +1393,7 @@ describe("update-cli concurrent binary updates", () => {
 
 	async function prepare(): Promise<{ dir: string; targetPath: string }> {
 		const dir = await makeTempDir();
-		const targetPath = path.join(dir, "omp");
+		const targetPath = path.join(dir, "scient-agent");
 		await Bun.write(targetPath, "old binary");
 		return { dir, targetPath };
 	}

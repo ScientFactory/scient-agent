@@ -469,7 +469,7 @@ export async function applyWorkspaceEdit(
 						const sourceStat = await fs.lstat(oldPath);
 						if (sourceStat.dev !== targetStat.dev || sourceStat.ino !== targetStat.ino) {
 							if (recordFileChange) overwritten = await snapshotFiles(newPath);
-							const holdDir = await fs.mkdtemp(path.join(path.dirname(newPath), ".omp-displaced-"));
+							const holdDir = await fs.mkdtemp(path.join(path.dirname(newPath), ".scient-agent-displaced-"));
 							const holdFile = path.join(holdDir, path.basename(newPath));
 							try {
 								await fs.rename(newPath, holdFile);

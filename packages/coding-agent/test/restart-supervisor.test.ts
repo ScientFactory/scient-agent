@@ -73,7 +73,7 @@ test("two terminal restarts reopen the journal, keep the --resume-prefix launch 
 				cwd,
 				env: {
 					TERM: "xterm-256color",
-					PI_CODING_AGENT_DIR: path.join(cwd, "agent"),
+					SCIENT_AGENT_DIR: path.join(cwd, "agent"),
 					OSC7577_TOKEN: "supervised-restart-token-0123",
 					// The CI runner sets this to 1, which makes omp treat its terminal as headless and report nothing.
 					PI_TEST_RUNTIME: "",
