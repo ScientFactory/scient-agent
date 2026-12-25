@@ -253,6 +253,9 @@ export interface CacheEntry<TApi extends Api = Api> {
 	 * written by an authoritative discovery result?" after such a write.
 	 */
 	payloadAuthoritative: boolean;
+	// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+	successfulAt?: number;
+	// scient(SA-MODEL-FRESHNESS): end
 	updatedAt: number;
 	/** Model ids whose live headers were intentionally omitted from disk. */
 	headerOmittedModelIds: readonly string[];
@@ -348,6 +351,11 @@ function initializeDb(db: Database): void {
 	// replacements do not need freed overflow pages zero-filled (that doubled
 	// the I/O of every multi-MB refresh). The legacy credential purge (#5780)
 	// re-enables ON just around its DELETE.
+	// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+	db.run(
+		"CREATE TABLE IF NOT EXISTS scient_model_cache_success (provider_id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL)",
+	);
+	// scient(SA-MODEL-FRESHNESS): end
 	db.run("PRAGMA secure_delete = FAST");
 	db.run("PRAGMA journal_mode = WAL");
 	// A cache needs WAL's crash consistency, not a per-commit fsync: a power
@@ -567,12 +575,21 @@ function payloadIdentity(row: CacheRowMeta): string | undefined {
 }
 
 /** An exact identity for the data the static composition reads; timestamp-only refreshes retain it. */
+// scient(SA-MODEL-FRESHNESS): begin - Expose remote success time separately from cache backoff.
 export function staticCatalogSources(
 	namespaces: readonly string[],
 	ttlMs: number,
 	now: number,
 	dbPath?: string,
-): { identity: string; members: Map<string, string>; updatedAt: Map<string, number> } | undefined {
+):
+	| {
+			identity: string;
+			members: Map<string, string>;
+			updatedAt: Map<string, number>;
+			successfulAt: Map<string, number>;
+	  }
+	| undefined {
+	// scient(SA-MODEL-FRESHNESS): end
 	try {
 		return withModelCacheDb(dbPath, db => {
 			const byNamespace = new Map<string, CacheRowMeta>();
@@ -585,6 +602,9 @@ export function staticCatalogSources(
 				}
 			}
 			const updatedAt = new Map<string, number>();
+			// scient(SA-MODEL-FRESHNESS): begin - Keep startup discovery non-executing and cache freshness scoped.
+			const successfulAt = new Map<string, number>();
+			// scient(SA-MODEL-FRESHNESS): end
 			const members = new Map<string, string>();
 			const identities = [];
 			for (const id of namespaces) {
@@ -596,6 +616,10 @@ export function staticCatalogSources(
 				if (!row.models_hash) return undefined;
 				const state = rowState(row);
 				updatedAt.set(id, state.updatedAt);
+				// scient(SA-MODEL-FRESHNESS): begin - Keep startup discovery non-executing and cache freshness scoped.
+				const success = readSuccessfulAt(db, id, row);
+				if (success !== undefined) successfulAt.set(id, success);
+				// scient(SA-MODEL-FRESHNESS): end
 				const age = now - state.updatedAt;
 				const member = `${payloadIdentity(row)}:${state.authoritative}:${age >= 0 && age <= ttlMs}`;
 				members.set(id, member);
@@ -605,6 +629,9 @@ export function staticCatalogSources(
 				identity: `${plainModelPolicy}:${Bun.hash(JSON.stringify(identities)).toString(36)}`,
 				members,
 				updatedAt,
+				// scient(SA-MODEL-FRESHNESS): begin - Keep startup discovery non-executing and cache freshness scoped.
+				successfulAt,
+				// scient(SA-MODEL-FRESHNESS): end
 			};
 		});
 	} catch {
@@ -1086,10 +1113,12 @@ function rememberRow<TApi extends Api>(
 	use: CacheRead = "shared",
 ): CacheEntry<TApi> | null {
 	const previous = row?.models === null ? (cached?.entry as CacheEntry<TApi> | null | undefined) : undefined;
+	// scient(SA-MODEL-FRESHNESS): begin - Keep startup discovery non-executing and cache freshness scoped.
 	const entry =
 		row?.models === null && previous && cached?.meta && cacheRowsEqual(cached.meta, row)
-			? withFreshness(withRowState(previous, row), ttlMs, now)
+			? withFreshness(withRowState(previous, row, db, providerId), ttlMs, now)
 			: parseCacheRow(db, providerId, row, ttlMs, now, previous?.models);
+	// scient(SA-MODEL-FRESHNESS): end
 	if (row) row.models = null; // Never pin the serialized payload in the memo.
 	readRowCache.set(key, { generation, meta: entry ? row : null, entry: entry as CacheEntry<Api> | null });
 	return forReader(entry, use);
@@ -1196,11 +1225,38 @@ function rowState(row: StoredRowState): { updatedAt: number; authoritative: bool
 	return { updatedAt: row.updated_at, authoritative: row.authoritative === 1 };
 }
 
-function withRowState<TApi extends Api>(entry: CacheEntry<TApi>, row: StoredRowState): CacheEntry<TApi> {
+// scient(SA-MODEL-FRESHNESS): begin - Keep startup discovery non-executing and cache freshness scoped.
+function readSuccessfulAt(db: Database, providerId: string, row: StoredRowState): number | undefined {
+	const known = db
+		.query<{ updated_at: number }, [string]>(
+			"SELECT updated_at FROM scient_model_cache_success WHERE provider_id = ?",
+		)
+		.get(providerId)?.updated_at;
+	if (known !== undefined) return known;
+	// Legacy authoritative payloads retain their successful time; never use a failed retry time.
+	return row.authoritative === 1
+		? rowState(row).authoritative
+			? rowState(row).updatedAt
+			: row.updated_at
+		: undefined;
+}
+
+// scient(SA-MODEL-FRESHNESS): end
+// scient(SA-MODEL-FRESHNESS): begin - Keep startup discovery non-executing and cache freshness scoped.
+function withRowState<TApi extends Api>(
+	entry: CacheEntry<TApi>,
+	row: StoredRowState,
+	db: Database,
+	providerId: string,
+): CacheEntry<TApi> {
+	// scient(SA-MODEL-FRESHNESS): end
 	const { updatedAt, authoritative } = rowState(row);
-	return entry.updatedAt === updatedAt && entry.authoritative === authoritative
+	// scient(SA-MODEL-FRESHNESS): begin - Keep startup discovery non-executing and cache freshness scoped.
+	const successfulAt = readSuccessfulAt(db, providerId, row);
+	return entry.updatedAt === updatedAt && entry.authoritative === authoritative && entry.successfulAt === successfulAt
 		? entry
-		: { ...entry, updatedAt, authoritative };
+		: { ...entry, updatedAt, authoritative, successfulAt };
+	// scient(SA-MODEL-FRESHNESS): end
 }
 
 function parseCacheRow<TApi extends Api>(
@@ -1239,6 +1295,9 @@ function parseCacheRow<TApi extends Api>(
 		fresh,
 		authoritative,
 		payloadAuthoritative: row.authoritative === 1,
+		// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+		successfulAt: readSuccessfulAt(db, providerId, row),
+		// scient(SA-MODEL-FRESHNESS): end
 		payloadIdentity: payloadIdentity(row),
 		updatedAt,
 		headerOmittedModelIds,
@@ -1318,6 +1377,9 @@ export type ModelCacheWriteOutcome = "written" | "refreshed" | "skipped" | "supe
 
 /** A provider snapshot serialized for storage as one payload row. */
 interface CacheRowWrite {
+	// scient(SA-MODEL-FRESHNESS): begin - Centralize discovery credential and cache identity policy.
+	successfulAt?: number;
+	// scient(SA-MODEL-FRESHNESS): end
 	providerId: string;
 	updatedAt: number;
 	authoritative: boolean;
@@ -1450,7 +1512,14 @@ function storedStateMatches(stored: StoredRowState, write: CacheRowWrite): boole
 /** Whether the stored row already equals `write` exactly; read before taking the write lock. */
 function storedRowUnchanged(db: Database, write: CacheRowWrite): boolean {
 	const stored = matchingStoredRow(db, write);
-	return stored !== null && storedStateMatches(stored, write);
+	// scient(SA-MODEL-FRESHNESS): begin - Centralize discovery credential and cache identity policy.
+	const successfulAt = write.successfulAt ?? (write.authoritative ? write.updatedAt : undefined);
+	return (
+		stored !== null &&
+		storedStateMatches(stored, write) &&
+		(successfulAt === undefined || readSuccessfulAt(db, write.providerId, stored) === successfulAt)
+	);
+	// scient(SA-MODEL-FRESHNESS): end
 }
 
 /**
@@ -1459,6 +1528,13 @@ function storedRowUnchanged(db: Database, write: CacheRowWrite): boolean {
  * drops the stale side row and prunes the provider's other policies.
  */
 function applyCacheRowWrite(db: Database, write: CacheRowWrite): "skipped" | "refreshed" | "written" {
+	// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+	if (write.successfulAt !== undefined || write.authoritative)
+		db.run(
+			"INSERT INTO scient_model_cache_success VALUES (?, ?) ON CONFLICT(provider_id) DO UPDATE SET updated_at = excluded.updated_at",
+			[write.providerId, write.successfulAt ?? write.updatedAt],
+		);
+	// scient(SA-MODEL-FRESHNESS): end
 	const policy = compactModelPolicy;
 	const authoritativeFlag = write.authoritative ? 1 : 0;
 	const stored = matchingStoredRow(db, write);
@@ -1604,6 +1680,9 @@ export async function writeModelCacheAsync<TApi extends Api>(
 	staticHeaderSources: readonly Model<TApi>[] = [],
 	restorableHeaderFallback?: Record<string, string>,
 	signal?: AbortSignal,
+	// scient(SA-MODEL-FRESHNESS): begin - Centralize discovery credential and cache identity policy.
+	successfulAt?: number,
+	// scient(SA-MODEL-FRESHNESS): end
 ): Promise<ModelCacheWriteOutcome> {
 	if (signal?.aborted) return "aborted";
 	let target: { resolvedPath: string; shared: boolean };
@@ -1622,6 +1701,9 @@ export async function writeModelCacheAsync<TApi extends Api>(
 		await forEachInSlices(models, model => builder.add(model));
 		if (signal?.aborted) return "aborted";
 		const write = builder.finish(providerId, updatedAt, authoritative, staticFingerprint);
+		// scient(SA-MODEL-FRESHNESS): begin - Centralize discovery credential and cache identity policy.
+		write.successfulAt = successfulAt;
+		// scient(SA-MODEL-FRESHNESS): end
 		if (isSuperseded(key, claim)) return "superseded";
 		if (runModelCacheDb(resolvedPath, shared, db => storedRowUnchanged(db, write))) {
 			recordLandedClaim(key, claim);
@@ -1786,3 +1868,5 @@ function beginImmediateWithoutWaiting(db: Database): boolean {
 		db.run(`PRAGMA busy_timeout = ${getDbBusyTimeoutMs()}`);
 	}
 }
+// scient(SA-MODEL-FRESHNESS): begin - Track successful remote fetches separately from retry backoff.
+// scient(SA-MODEL-FRESHNESS): end

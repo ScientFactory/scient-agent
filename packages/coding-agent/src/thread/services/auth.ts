@@ -178,6 +178,9 @@ function providerAvailability(storage: AuthStorage, provider: string): ProviderA
 		source: storage.keys.source(provider),
 		keyless: storage.keys.keyless(provider),
 		oauth: storage.credentials.hasOAuth(provider),
+		// scient(SA-MODEL-FRESHNESS): begin - A worker names the same roster owner as main.
+		discoveryIdentity: storage.keys.discoveryIdentity?.(provider),
+		// scient(SA-MODEL-FRESHNESS): end
 	};
 }
 
@@ -417,6 +420,9 @@ function mirrorModelRegistry(remote: RemoteObject<ModelRegistryProtocol>): Model
 		invalidateRemoteAuthAvailability(registry.authStorage);
 		registry.applyMirrorBatch(fromWireMirrorBatch(batch));
 	});
+	// scient(SA-MODEL-FRESHNESS): begin - The saved lists are matched to main's keys as they are now.
+	invalidateRemoteAuthAvailability(wire.authStorage);
+	// scient(SA-MODEL-FRESHNESS): end
 	const registry = new ModelRegistry(wire.authStorage, wire.modelsPath, {
 		ignoreLocalModelConfig: wire.ignoreLocalModelConfig,
 		cacheDbPath: wire.cacheDbPath,

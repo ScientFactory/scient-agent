@@ -281,6 +281,11 @@ class RemoteKeys
 	keyless(provider: string): boolean {
 		return this.#availability.of(provider).keyless;
 	}
+	// scient(SA-MODEL-FRESHNESS): begin - A worker names the same roster owner as main.
+	discoveryIdentity(provider: string): string {
+		return this.#availability.of(provider).discoveryIdentity ?? "";
+	}
+	// scient(SA-MODEL-FRESHNESS): end
 	setRuntime(provider: string, apiKey: string): void {
 		this.invalidate();
 		this.#remote.notify("keys.setRuntime", provider, apiKey);

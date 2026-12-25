@@ -408,6 +408,103 @@ describe("worker model registry mirror", () => {
 		await probe.hydrateCredentialScopedModelCaches(registry);
 		expect(await probe.available(registry, "opencode-zen", id)).toBe(true);
 	});
+	// scient(SA-MODEL-FRESHNESS): begin - One key's roster is never served to another key, in a worker too.
+	describe("with a models.yml provider whose key changes", () => {
+		const online = new Set<string>();
+		const open = () => {
+			fs.writeFileSync(
+				path.join(dir, "models.yml"),
+				JSON.stringify({
+					providers: {
+						gateway: {
+							baseUrl: "https://gateway.invalid/v1",
+							api: "openai-completions",
+							discovery: { type: "openai-models-list" },
+						},
+					},
+				}),
+			);
+			return new ModelRegistry(authStorage, path.join(dir, "models.yml"), {
+				cacheDbPath: path.join(dir, "models.db"),
+				fetch: async (_input, init) => {
+					const key = (new Headers(init?.headers).get("authorization") ?? "").replace("Bearer key-", "");
+					return online.has(key)
+						? Response.json({ data: [{ id: `only-${key}` }] })
+						: new Response("offline", { status: 503 });
+				},
+			});
+		};
+		const signIn = (key: string) =>
+			authStorage.credentials.set("gateway", { type: "api_key", key: `key-${key}`, source: "login" });
+		const ids = async (main: ModelRegistry) => {
+			await flushToMirrors();
+			const mirrored: { id: string }[] = JSON.parse(await probe.providerModels(main, "gateway"));
+			const seen = mirrored.map(model => model.id);
+			expect(seen).toEqual(
+				main
+					.getAll("all")
+					.filter(model => model.provider === "gateway")
+					.map(model => model.id),
+			);
+			return seen;
+		};
+
+		it("starts a worker with its own key's saved list, and drops it for another key", async () => {
+			online.clear();
+			online.add("a");
+			await signIn("a");
+			await open().refreshProvider("gateway", "online");
+			const main = open();
+			expect(await ids(main)).toEqual(["only-a"]);
+			await signIn("b");
+			await main.refreshProvider("gateway", "online");
+			expect(await ids(main)).toEqual([]);
+			online.add("b");
+			await main.refreshDiscoverableProviders(["gateway"], "online");
+			expect(await ids(main)).toEqual(["only-b"]);
+		});
+
+		it("matches a second mirror in the same worker to main's key as it is now", async () => {
+			online.clear();
+			online.add("a").add("b");
+			authStorage.keys.setRuntime("gateway", "key-a");
+			await open().refreshProvider("gateway", "online");
+			expect(await ids(open())).toEqual(["only-a"]);
+			authStorage.keys.setRuntime("gateway", "key-b");
+			await open().refreshProvider("gateway", "online");
+			expect(await ids(open())).toEqual(["only-b"]);
+		});
+
+		it("drops saved models that only the worker had loaded", async () => {
+			online.clear();
+			online.add("a").add("b");
+			await signIn("a");
+			const main = open();
+			main.getAll("all");
+			await open().refreshProvider("gateway", "online");
+			await probe.providerModels(main, "gateway");
+			await signIn("b");
+			online.delete("b");
+			await main.refreshDiscoverableProviders(["gateway"], "online");
+			expect(await ids(main)).toEqual([]);
+			online.add("b");
+			await main.refreshDiscoverableProviders(["gateway"], "online");
+			expect(await ids(main)).toEqual(["only-b"]);
+		});
+
+		it("replaces a worker's saved list without a reload", async () => {
+			online.clear();
+			online.add("a").add("b");
+			await signIn("a");
+			await open().refreshProvider("gateway", "online");
+			const main = open();
+			expect(await ids(main)).toEqual(["only-a"]);
+			await signIn("b");
+			await main.refreshDiscoverableProviders(["gateway"], "online");
+			expect(await ids(main)).toEqual(["only-b"]);
+		});
+	});
+	// scient(SA-MODEL-FRESHNESS): end
 
 	it("drops providers main unregisters or whose extension source goes away", async () => {
 		expect(await probe.providerModels(registry, PROVIDER)).toBe("[]");

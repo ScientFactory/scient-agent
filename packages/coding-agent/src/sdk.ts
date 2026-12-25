@@ -1,3 +1,6 @@
+// scient(SA-MODEL-FRESHNESS): begin - SDK startup hydration cannot execute credential helpers.
+import { withoutCommandCredentials } from "./scient/discovery-credentials";
+// scient(SA-MODEL-FRESHNESS): end
 // scient(SA-CONTEXT): begin - Render described services apart from shell command rows.
 import { projectCommandServices } from "./scient/command-catalog";
 // scient(SA-CONTEXT): end
@@ -2300,7 +2303,9 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 	const hydrateStartupModelCaches =
 		options.hydrateStartupModelCaches ?? modelRegistry.createStartupModelCacheHydrator();
 	const startStartupModelCacheHydration = (providers?: ReadonlySet<string>) => {
-		const hydration = hydrateStartupModelCaches(providers);
+		// scient(SA-MODEL-FRESHNESS): begin - Guard caller-supplied startup hydration as well as the registry default.
+		const hydration = withoutCommandCredentials(() => hydrateStartupModelCaches(providers));
+		// scient(SA-MODEL-FRESHNESS): end
 		// A worker's owner call may reject before we reach the first reader.
 		hydration.catch(() => {});
 		return hydration;
