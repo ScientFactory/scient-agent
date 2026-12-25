@@ -878,7 +878,7 @@
 		},
 		"SA-GEMINI-HELIUM": {
 			"status": "active",
-			"contract": "On the Antigravity CLI, Gemini Helium's thinking ladder is low to xhigh (default high) because agy 1.6.1 offers no minimal level for gemini-helium and refuses session/set_config_option thought_level=minimal with -32602 (probed 2026-12-19), while Oh My Pi 19.8.6 still lists minimal there. The rest of the earlier backport (af1af5eaf9) landed in Oh My Pi 19.8.3 and was retired at the 19.8.6 alignment. Keep this override only while Oh My Pi still lists minimal for antigravity-cli and agy still refuses it.",
+			"contract": "On the Antigravity CLI, Gemini Helium's thinking ladder is low to xhigh (default high) because agy 1.6.1 offers no minimal level for gemini-helium and refuses session/set_config_option thought_level=minimal with -32602 (probed 2026-12-19), while Oh My Pi 19.8.14 still lists minimal there. The rest of the earlier backport (af1af5eaf9) landed in Oh My Pi 19.8.3 and was retired at the 19.8.6 alignment. Keep this override only while Oh My Pi still lists minimal for antigravity-cli and agy still refuses it.",
 			"owned": ["packages/catalog/test/scient/gemini-helium.test.ts"],
 			"upstream": [
 				"packages/catalog/src/compat/rules/providers/antigravity-cli.kdl"
