@@ -831,6 +831,9 @@ import {
 	cfgToolsApproval,
 } from "../tools/settings";
 import { cfgTtsrJudge } from "../export/ttsr-settings";
+// scient(SA-PROMPT-CACHE): begin - A burst of late tools is one roster change.
+import type { LateToolInstall } from "../scient/late-tool-batch";
+// scient(SA-PROMPT-CACHE): end
 
 /** Advisor settings whose edit toggles or rebuilds a running advisor. */
 const cfgAdvisorRuntimeInputs = combine({
@@ -9839,11 +9842,11 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	runToolRegistryMutation<T>(mutation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
 		return this.#tools.runToolRegistryMutation(mutation, signal);
 	}
-	// scient(SA-PROMPT-CACHE): begin - A burst of late tools renders the prompt once.
+	// scient(SA-PROMPT-CACHE): begin - A burst of late tools is one roster change.
 
-	/** Runs one tool an extension registers after startup; see {@link SessionTools.runLateToolRegistration}. */
-	runLateToolRegistration<T>(mutation: () => Promise<T>, signal?: AbortSignal): Promise<T> {
-		return this.#tools.runLateToolRegistration(mutation, signal);
+	/** Installs one tool an extension registers after startup; see {@link SessionTools.runLateToolRegistration}. */
+	runLateToolRegistration(install: LateToolInstall, tool: { name: string; signal: AbortSignal }): Promise<void> {
+		return this.#tools.runLateToolRegistration(install, tool, this);
 	}
 	// scient(SA-PROMPT-CACHE): end
 
