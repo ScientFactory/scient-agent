@@ -47,6 +47,9 @@ import { submitCliPrompt } from "./skill-command";
 
 import { cfgPlanDefaultOnStartup, cfgPlanEnabled } from "../plan-mode/settings";
 import { cfgAsyncPrintWake } from "../tools/settings";
+// scient(SA-AGENT-PLUGINS): begin - a prompt a plugin hook refused.
+import { PluginHookPromptDeniedError } from "../extensibility/portable-hooks";
+// scient(SA-AGENT-PLUGINS): end
 
 /**
  * Options for print mode.
@@ -337,6 +340,9 @@ async function runPrintModeCore(
 	// failed `/mcp reauth` must not exit 0, or scripts treat a failed
 	// reauthorization as success.
 	let builtinFailed = false;
+	// scient(SA-AGENT-PLUGINS): begin - a UserPromptSubmit hook refused a prompt of this run.
+	let pluginPromptDenied = false;
+	// scient(SA-AGENT-PLUGINS): end
 	// Whether any input reached the model as a prompt this invocation. A run
 	// where every input was consumed locally creates no assistant turn, so the
 	// persisted previous turn must not be reprinted or its old stop reason
@@ -619,7 +625,17 @@ async function runPrintModeCore(
 			forgetYield();
 			consecutiveYieldErrors = 0;
 		}
-		await logger.time("print:prompt", () => submitCliPrompt(cliPromptHost, text, { images, audios, commandStart }));
+		// scient(SA-AGENT-PLUGINS): begin - a prompt a plugin hook refused says why on stderr and fails the run.
+		try {
+			await logger.time("print:prompt", () =>
+				submitCliPrompt(cliPromptHost, text, { images, audios, commandStart }),
+			);
+		} catch (error) {
+			if (!(error instanceof PluginHookPromptDeniedError)) throw error;
+			writeStderrLine(error.message);
+			pluginPromptDenied = true;
+		}
+		// scient(SA-AGENT-PLUGINS): end
 	};
 
 	// Inputs run in order. The merged stdin/@file message is never dispatched
@@ -882,6 +898,9 @@ async function runPrintModeCore(
 	await stderrTail;
 	// A run without a valid result exits 4, even when a command was refused or persistence failed: the schema
 	// check runs only when no turn failed, no wait expired and strict MCP held, so it outranks only those two.
+	// scient(SA-AGENT-PLUGINS): begin - a refused prompt fails the run before any result check.
+	if (pluginPromptDenied) return 1;
+	// scient(SA-AGENT-PLUGINS): end
 	if (schemaFailed) return OUTPUT_SCHEMA_NO_RESULT_EXIT_CODE;
 	if (terminalFailure || durabilityFailure || strictMCPFailure || builtinFailed || asyncWaitExpired) return 1;
 	return costCapped ? PRINT_MODE_COST_CAP_EXIT_CODE : 0;

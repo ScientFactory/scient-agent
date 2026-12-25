@@ -78,6 +78,9 @@ import {
 import { ToolError } from "./tool-errors";
 import { toolResult } from "./tool-result";
 import { maybeWriteSnapshotHeader, stripWriteContent } from "./write-content";
+// scient(SA-AGENT-PLUGINS): begin - the Agent Plugins tool profile.
+import { fileModifyProfile, type PortableToolProfile } from "../extensibility/portable-hooks/tool-profiles";
+// scient(SA-AGENT-PLUGINS): end
 
 const EXECUTABLE_NOTICE = "[Notice: Made executable via chmod +x]";
 const STRIPPED_NOTE = "Note: auto-stripped hashline display prefixes from content before writing.";
@@ -433,6 +436,27 @@ export class WriteTool implements AgentTool<typeof writeSchema, WriteToolDetails
 		const key = rewritten === undefined ? undefined : approvalTargetKey(this.session.cwd, rewritten);
 		return key === undefined ? undefined : [key];
 	}
+	// scient(SA-AGENT-PLUGINS): begin - a write to one file is `file.modify`.
+	portableToolProfile(args: Record<string, unknown>): PortableToolProfile | undefined {
+		const rawPath = stringArg(args, "path");
+		if (!rawPath) return undefined;
+		let target: string | undefined;
+		try {
+			const router = InternalUrlRouter.instance();
+			const unwrapped = unwrapHashlineHeaderPath(rawPath);
+			const peeled = recoverConflictUriPrefix(router.peelWriteSelector(unwrapped, "write"));
+			// An internal URL counts only when its handler names the one local file it rewrites.
+			const rewritten = router.rewrittenFile(peeled.path, this.session);
+			if (rewritten === undefined) return undefined;
+			if (rewritten === null && router.canHandle(router.normalize(unwrapped))) return undefined;
+			// The path the call names, in its own case: approval keys fold case on Windows.
+			target = resolveToCwd(rewritten ?? unwrapped, this.session.cwd);
+		} catch {
+			return undefined;
+		}
+		return fileModifyProfile([{ kind: "write", path: target }]);
+	}
+	// scient(SA-AGENT-PLUGINS): end
 	readonly label = "Write";
 	get description(): string {
 		// The archive/SQLite target grammar lives in `help://read/sources`; inline it when that doc is unreachable.

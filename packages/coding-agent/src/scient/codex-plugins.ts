@@ -12,12 +12,14 @@ import * as path from "node:path";
 import { filterChildShellEnv, getPluginsDir, isRecord, logger, parseFrontmatter } from "@oh-my-pi/pi-utils";
 import { getDotenvProjectDir } from "@oh-my-pi/pi-utils/dotenv-pin";
 import { registerProvider } from "../capability";
+import { type AgentPluginHooks, agentPluginHooksCapability } from "../capability/agent-plugin-hooks";
 import { readDirEntries, readFile } from "../capability/fs";
 import { type MCPServer, mcpCapability } from "../capability/mcp";
 import { type Skill, type SkillFrontmatter, skillCapability } from "../capability/skill";
 import type { LoadContext, LoadResult } from "../capability/types";
 import { classifyAgentPluginRoot, parseAgentPluginMcp } from "../discovery/agent-plugin-format";
 import { isContainedResolved, realpathIfExists, resolveContainedPath } from "../discovery/contained-path";
+import { loadAgentPluginHooks } from "../discovery/agent-plugins";
 import { compareSkillOrder, createSourceMeta } from "../discovery/helpers";
 import { isUserSourceEnabled } from "./discovery-sources";
 
@@ -650,6 +652,12 @@ async function readLegacyServerMap(
 	return isRecord(servers) ? { servers, sourcePath } : null;
 }
 
+/** The persistent data directory of one installed Codex plugin, kept across its updates (Agent Plugins §9.1). */
+function codexPluginDataDir(ctx: LoadContext, plugin: CodexPlugin): string {
+	const digest = new Bun.CryptoHasher("sha256").update(`codex:${plugin.id}`).digest("hex").slice(0, 16);
+	return path.join(getPluginsDir(ctx.home), "data", `codex-${plugin.name}-${digest}`);
+}
+
 async function readStandardServers(
 	ctx: LoadContext,
 	plugin: CodexPlugin,
@@ -665,9 +673,10 @@ async function readStandardServers(
 	}
 	const raw = await readFile(file);
 	if (raw === null) return null;
-	const digest = new Bun.CryptoHasher("sha256").update(`codex:${plugin.id}`).digest("hex").slice(0, 16);
-	const pluginData = path.join(getPluginsDir(ctx.home), "data", `codex-${plugin.name}-${digest}`);
-	const result = await parseAgentPluginMcp(raw, { pluginRoot: plugin.root, pluginData });
+	const pluginData = codexPluginDataDir(ctx, plugin);
+	const standard = await classifyAgentPluginRoot(plugin.root);
+	const specVersion = standard.kind === "standard" ? standard.manifest.specVersion : undefined;
+	const result = await parseAgentPluginMcp(raw, { pluginRoot: plugin.root, pluginData, specVersion });
 	if (result.status === "disabled") {
 		warnings.push(`[codex-plugins] ${plugin.id}: MCP disabled: ${result.reason}`);
 		return null;
@@ -755,10 +764,33 @@ async function loadMCPServers(ctx: LoadContext): Promise<LoadResult<MCPServer>> 
 			}
 			items.push({
 				name: `${plugin.id}:${serverName}`,
+				...(standard && { pluginServerKey: `${plugin.manifest.name}:${serverName}` }),
 				...mapped.server,
 				_source: createSourceMeta(PROVIDER_ID, sourcePath, "user", undefined, plugin.id),
 			});
 		}
+	}
+	return { items, warnings };
+}
+
+/** Portable hooks (`hooks.json`) of enabled Codex plugins that follow Agent Plugins 1.1. */
+async function loadHooks(ctx: LoadContext): Promise<LoadResult<AgentPluginHooks>> {
+	if (!isUserSourceEnabled(PROVIDER_ID, ctx)) return { items: [] };
+	const { plugins } = await discoverCodexPlugins(ctx);
+	const warnings: string[] = [];
+	const items: AgentPluginHooks[] = [];
+	for (const plugin of plugins) {
+		if (plugin.format !== "standard") continue;
+		const standard = await classifyAgentPluginRoot(plugin.root);
+		if (standard.kind !== "standard") continue;
+		const loaded = await loadAgentPluginHooks(standard.realRoot, standard.manifest, codexPluginDataDir(ctx, plugin));
+		warnings.push(...loaded.warnings.map(warning => `[codex-plugins] ${plugin.id}: ${warning}`));
+		if (!loaded.hooks || !loaded.hooksPath) continue;
+		items.push({
+			...loaded.hooks,
+			name: standard.manifest.name,
+			_source: createSourceMeta(PROVIDER_ID, loaded.hooksPath, "user", undefined, plugin.id),
+		});
 	}
 	return { items, warnings };
 }
@@ -777,4 +809,12 @@ registerProvider<MCPServer>(mcpCapability.id, {
 	description: "Load MCP servers from installed, enabled Codex plugins ($CODEX_HOME/plugins/cache)",
 	priority: PRIORITY,
 	load: loadMCPServers,
+});
+
+registerProvider<AgentPluginHooks>(agentPluginHooksCapability.id, {
+	id: PROVIDER_ID,
+	displayName: DISPLAY_NAME,
+	description: "Load portable hooks from installed, enabled Codex plugins ($CODEX_HOME/plugins/cache)",
+	priority: PRIORITY,
+	load: loadHooks,
 });

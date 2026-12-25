@@ -15,6 +15,9 @@ import type { SourceMeta } from "./types";
 export interface MCPServer {
 	/** Server name (unique key) */
 	name: string;
+	// scient(SA-AGENT-PLUGINS): begin - A standard Codex server retains its configured name across discovery sources.
+	pluginServerKey?: string;
+	// scient(SA-AGENT-PLUGINS): end
 	/** Whether this server is enabled (default: true) */
 	enabled?: boolean;
 	/** Connection timeout in milliseconds */
@@ -111,7 +114,9 @@ export const mcpCapability = defineCapability<MCPServer>({
 	id: "mcps",
 	displayName: "MCP Servers",
 	description: "Model Context Protocol server configurations for external tool integrations",
-	key: server => server.name,
+	// scient(SA-AGENT-PLUGINS): begin - Deduplicate each standard plugin server across marketplaces.
+	key: server => server.pluginServerKey ?? server.name,
+	// scient(SA-AGENT-PLUGINS): end
 	equivalent: isSameMCPConnection,
 	toExtensionId: server => `mcp:${server.name}`,
 	validate: server => {

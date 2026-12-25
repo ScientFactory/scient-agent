@@ -1,0 +1,366 @@
+/**
+ * Portable hooks (Agent Plugins 1.1.0 §7.3): the events, their input objects, their closed output
+ * schemas and how successful results combine. One {@link PortableHooks} serves a root session and
+ * every subagent it spawns, so `session_id` always names the root session (spec §7.3.3).
+ *
+ * A failed handler (it could not launch, exited nonzero, timed out, wrote too much or wrote
+ * something its event does not define) is reported and contributes nothing: it never blocks the
+ * user and never decides anything.
+ */
+import { filterChildShellEnv, logger, prompt } from "@oh-my-pi/pi-utils";
+import { getDotenvProjectDir } from "@oh-my-pi/pi-utils/dotenv-pin";
+import type {
+	PortableHookEvent,
+	PortableHookHandler,
+	PortableHookPlugin,
+} from "../../discovery/agent-plugin-hooks-format";
+import { buildNonInteractiveEnv } from "../../exec/non-interactive-env";
+import { type HandlerOutcome, invokePortableHookHandler } from "./execute";
+import hookContextTemplate from "./hook-context.md" with { type: "text" };
+import stopContinuationTemplate from "./stop-continuation.md" with { type: "text" };
+import toolDeniedTemplate from "./tool-denied.md" with { type: "text" };
+import {
+	type CompletedToolOutcome,
+	completedProfileResult,
+	type PortableToolProfile,
+	pendingToolProfile,
+} from "./tool-profiles";
+
+export type { PortableHookEvent, PortableHookPlugin } from "../../discovery/agent-plugin-hooks-format";
+export { isPortableProfiledTool, type PortableProfiledTool, type PortableToolProfile } from "./tool-profiles";
+
+/** Custom message type of hook-supplied context in the transcript. */
+export const PORTABLE_HOOK_CONTEXT_MESSAGE_TYPE = "agent-plugin-hook-context";
+
+/** One plugin's contribution: a context value, a denial reason or a continuation reason. */
+export interface PortableHookContribution {
+	/** The plugin's display name. */
+	plugin: string;
+	text: string;
+}
+
+/** Where one event occurrence happens. */
+export interface PortableHookScope {
+	/** Absolute client working directory of the agent when the event occurs. */
+	cwd: string;
+	/** Id of the session the event belongs to; used only when no root session is bound. */
+	sessionId: string;
+	/** Shows a diagnostic for a failed handler to the user. */
+	report?: (message: string) => void;
+	signal?: AbortSignal;
+}
+
+export interface PendingToolCall {
+	toolUseId: string;
+	toolName: string;
+	/** The native input the call runs with if it proceeds unchanged. */
+	toolInput: Record<string, unknown>;
+	/** The tool, which declares its own profile. */
+	tool?: unknown;
+}
+
+export interface CompletedToolCall extends PendingToolCall, CompletedToolOutcome {}
+
+export interface PreToolUseOutcome {
+	denials: PortableHookContribution[];
+	/** Some handler returned `allow` and none denied. */
+	allow: boolean;
+}
+
+export interface UserPromptSubmitOutcome {
+	denials: PortableHookContribution[];
+	contexts: PortableHookContribution[];
+}
+
+export interface PortableHooksOptions {
+	/** Base handler environment; defaults to the environment the agent's bash tool gets. */
+	env?: () => Record<string, string>;
+	timeoutMs?: number;
+	maxOutputBytes?: number;
+}
+
+interface HandlerResult {
+	plugin: PortableHookPlugin;
+	value: Record<string, unknown>;
+}
+
+/** The environment the agent's own `bash` commands start from. */
+function agentShellEnv(): Record<string, string> {
+	return { ...filterChildShellEnv(process.env, getDotenvProjectDir()), ...buildNonInteractiveEnv() };
+}
+
+function nonEmptyString(value: unknown): value is string {
+	return typeof value === "string" && value.length > 0;
+}
+
+function hasExactly(value: Record<string, unknown>, ...keys: string[]): boolean {
+	const own = Object.keys(value);
+	return own.length === keys.length && keys.every(key => Object.hasOwn(value, key));
+}
+
+const isContext = (value: Record<string, unknown>) =>
+	hasExactly(value, "additional_context") && nonEmptyString(value.additional_context);
+const isDeny = (value: Record<string, unknown>) =>
+	hasExactly(value, "decision", "reason") && value.decision === "deny" && nonEmptyString(value.reason);
+
+/** Whether `value` is a result the event's closed output schema allows (spec §7.3.4–§7.3.8). */
+function validOutput(event: PortableHookEvent, value: Record<string, unknown>): boolean {
+	switch (event) {
+		case "SessionStart":
+		case "PostToolUse":
+			return isContext(value);
+		case "UserPromptSubmit":
+			return isContext(value) || isDeny(value);
+		case "PreToolUse":
+			return (hasExactly(value, "decision") && value.decision === "allow") || isDeny(value);
+		case "Stop":
+			return (
+				hasExactly(value, "decision", "reason") && value.decision === "continue" && nonEmptyString(value.reason)
+			);
+	}
+}
+
+/** Renders hook-supplied context for the model, attributed to each plugin. */
+export function formatPortableHookContext(event: PortableHookEvent, items: PortableHookContribution[]): string {
+	return prompt.render(hookContextTemplate, { event, items }).trim();
+}
+
+/** The explanation a denied tool call returns to the agent, naming each plugin and its reason. */
+export function formatPortableToolDenial(denials: PortableHookContribution[]): string {
+	return prompt.render(toolDeniedTemplate, { denials }).trim();
+}
+
+/** The continuation context a Stop hook's reasons become. */
+export function formatPortableStopContinuation(items: PortableHookContribution[]): string {
+	return prompt.render(stopContinuationTemplate, { items }).trim();
+}
+
+/** The user-facing notice for a denied prompt, naming each plugin and its reason. */
+export function formatPortablePromptDenial(denials: PortableHookContribution[]): string {
+	return denials.map(denial => `Prompt blocked by plugin hook "${denial.plugin}": ${denial.text}`).join("\n");
+}
+
+/** What UserPromptSubmit decided for one request: refuse it, or let it through with context. */
+export interface PortablePromptSubmitOutcome {
+	/** The submitter's notice naming each plugin that refused the request and its reason. */
+	denial?: string;
+	/** Hidden context for the agent, delivered with the request. */
+	context?: string;
+}
+
+/** A request a UserPromptSubmit hook refused; nothing of it reaches the agent (spec §7.3.5). */
+export class PluginHookPromptDeniedError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = "PluginHookPromptDeniedError";
+	}
+}
+
+export class PortableHooks {
+	readonly #plugins: readonly PortableHookPlugin[];
+	readonly #options: PortableHooksOptions;
+	#rootSessionId: (() => string) | undefined;
+	/** Root sessions whose SessionStart already ran. */
+	readonly #started = new Set<string>();
+	/** Root sessions known to be new: a SessionStart still applies though they hold messages (a fork). */
+	readonly #fresh = new Set<string>();
+	/** Allows still valid for one pending call, keyed by `tool_use_id`, with the input they were given for. */
+	readonly #allowed = new Map<string, string>();
+	/** Failure diagnostics already shown, so a broken handler does not flood the user. */
+	readonly #reported = new Set<string>();
+
+	constructor(plugins: readonly PortableHookPlugin[], options: PortableHooksOptions = {}) {
+		this.#plugins = plugins;
+		this.#options = options;
+	}
+
+	get plugins(): readonly PortableHookPlugin[] {
+		return this.#plugins;
+	}
+
+	/** Whether any enabled plugin has a handler for `event`. */
+	handles(event: PortableHookEvent): boolean {
+		return this.#plugins.some(plugin => (plugin.handlers[event]?.length ?? 0) > 0);
+	}
+
+	/** Binds the root session whose live id every invocation reports as `session_id`. */
+	bindRootSession(sessionId: () => string): void {
+		this.#rootSessionId = sessionId;
+	}
+
+	/** Records that `sessionId` was created as a new root session in this process. */
+	markNewRootSession(sessionId: string): void {
+		this.#fresh.add(sessionId);
+	}
+
+	/**
+	 * Runs SessionStart once for a new root session before its first model request. `isNew` is
+	 * whether the session held no conversation when the request was prepared; a resumed session
+	 * with the same id does not qualify (spec §7.3.4).
+	 */
+	async sessionStart(scope: PortableHookScope, isNew: boolean): Promise<PortableHookContribution[]> {
+		const sessionId = this.#sessionId(scope);
+		if (this.#started.has(sessionId)) return [];
+		this.#started.add(sessionId);
+		if (!isNew && !this.#fresh.delete(sessionId)) return [];
+		if (!this.handles("SessionStart")) return [];
+		const results = await this.#invoke("SessionStart", {}, scope);
+		// The request was abandoned, so its context never reached the agent: the session is still new
+		// and its next request runs SessionStart again, even if the abandoned one left a message behind.
+		if (scope.signal?.aborted) {
+			this.#started.delete(sessionId);
+			this.#fresh.add(sessionId);
+			return [];
+		}
+		return results.map(({ plugin, value }) => ({
+			plugin: plugin.displayName,
+			text: String(value.additional_context),
+		}));
+	}
+
+	async userPromptSubmit(promptText: string, scope: PortableHookScope): Promise<UserPromptSubmitOutcome> {
+		const results = await this.#invoke("UserPromptSubmit", { prompt: promptText }, scope);
+		const denials: PortableHookContribution[] = [];
+		const contexts: PortableHookContribution[] = [];
+		for (const { plugin, value } of results) {
+			if (value.decision === "deny") denials.push({ plugin: plugin.displayName, text: String(value.reason) });
+			else contexts.push({ plugin: plugin.displayName, text: String(value.additional_context) });
+		}
+		// A denied request delivers none of its context (spec §7.3.5).
+		return denials.length > 0 ? { denials, contexts: [] } : { denials, contexts };
+	}
+
+	async preToolUse(call: PendingToolCall, scope: PortableHookScope): Promise<PreToolUseOutcome> {
+		this.#allowed.delete(call.toolUseId);
+		const profile = pendingToolProfile(call.tool, call.toolInput);
+		const results = await this.#invoke(
+			"PreToolUse",
+			{
+				tool_use_id: call.toolUseId,
+				tool_name: call.toolName,
+				tool_input: call.toolInput,
+				...(profile ? { tool_profile: profile } : {}),
+			},
+			scope,
+		);
+		const denials = results
+			.filter(({ value }) => value.decision === "deny")
+			.map(({ plugin, value }) => ({ plugin: plugin.displayName, text: String(value.reason) }));
+		const allow = denials.length === 0 && results.some(({ value }) => value.decision === "allow");
+		if (allow) this.#allowed.set(call.toolUseId, JSON.stringify(call.toolInput));
+		return { denials, allow };
+	}
+
+	/**
+	 * Whether a PreToolUse `allow` covers this call as it is about to run: the same call, with the
+	 * same input the hooks saw. An amended call loses the allow (spec §7.3.6). Consumes the allow.
+	 */
+	consumeAllow(toolUseId: string, inputs: readonly unknown[]): boolean {
+		const allowed = this.#allowed.get(toolUseId);
+		if (allowed === undefined) return false;
+		this.#allowed.delete(toolUseId);
+		// The call's raw and secret-masked forms describe the same input; the hooks saw one of them.
+		return inputs.some(input => JSON.stringify(input) === allowed);
+	}
+
+	async postToolUse(call: CompletedToolCall, scope: PortableHookScope): Promise<PortableHookContribution[]> {
+		this.#allowed.delete(call.toolUseId);
+		const profile = pendingToolProfile(call.tool, call.toolInput);
+		const result = profile ? completedProfileResult(profile, call) : undefined;
+		const results = await this.#invoke(
+			"PostToolUse",
+			{
+				tool_use_id: call.toolUseId,
+				tool_name: call.toolName,
+				tool_input: call.toolInput,
+				tool_result: { content: call.content, details: call.details ?? null, isError: call.isError },
+				...(profile && result ? { tool_profile: { ...profile, result } satisfies ProfileWithResult } : {}),
+			},
+			scope,
+		);
+		return results.map(({ plugin, value }) => ({
+			plugin: plugin.displayName,
+			text: String(value.additional_context),
+		}));
+	}
+
+	/** Runs Stop; a nonempty answer asks for one continuation carrying every reason (spec §7.3.8). */
+	async stop(continuationActive: boolean, scope: PortableHookScope): Promise<PortableHookContribution[]> {
+		const results = await this.#invoke("Stop", { continuation_active: continuationActive }, scope);
+		return results.map(({ plugin, value }) => ({ plugin: plugin.displayName, text: String(value.reason) }));
+	}
+
+	#sessionId(scope: PortableHookScope): string {
+		return this.#rootSessionId?.() ?? scope.sessionId;
+	}
+
+	/** Invokes every handler for `event` concurrently with one input; returns the valid results. */
+	async #invoke(
+		event: PortableHookEvent,
+		fields: Record<string, unknown>,
+		scope: PortableHookScope,
+	): Promise<HandlerResult[]> {
+		const jobs: Array<{ plugin: PortableHookPlugin; handler: PortableHookHandler }> = [];
+		for (const plugin of this.#plugins) {
+			for (const handler of plugin.handlers[event] ?? []) jobs.push({ plugin, handler });
+		}
+		if (jobs.length === 0) return [];
+		const input = { hook_event_name: event, session_id: this.#sessionId(scope), cwd: scope.cwd, ...fields };
+		const env = (this.#options.env ?? agentShellEnv)();
+		const outcomes = await Promise.all(
+			jobs.map(({ plugin, handler }) =>
+				invokePortableHookHandler(plugin, handler, input, {
+					env,
+					timeoutMs: this.#options.timeoutMs,
+					maxOutputBytes: this.#options.maxOutputBytes,
+					signal: scope.signal,
+				}).catch((error: unknown): HandlerOutcome => ({ kind: "failure", message: String(error) })),
+			),
+		);
+		const results: HandlerResult[] = [];
+		outcomes.forEach((outcome, index) => {
+			const { plugin, handler } = jobs[index];
+			if (outcome.kind === "none") return;
+			if (outcome.kind === "result" && validOutput(event, outcome.value)) {
+				results.push({ plugin, value: outcome.value });
+				return;
+			}
+			if (outcome.kind === "failure") this.#reportFailure(event, plugin, handler, outcome, scope);
+			else
+				this.#reportFailure(
+					event,
+					plugin,
+					handler,
+					{ message: "returned a result this event does not define" },
+					scope,
+				);
+		});
+		return results;
+	}
+
+	#reportFailure(
+		event: PortableHookEvent,
+		plugin: PortableHookPlugin,
+		handler: PortableHookHandler,
+		failure: { message: string; detail?: string },
+		scope: PortableHookScope,
+	): void {
+		const { message, detail } = failure;
+		logger.warn("Plugin hook failed", {
+			plugin: plugin.name,
+			event,
+			command: handler.command,
+			error: message,
+			detail,
+		});
+		if (scope.signal?.aborted) return;
+		const notice = `Plugin hook "${plugin.displayName}" (${event}) failed and was ignored: ${message}${detail ? `: ${detail}` : ""}`;
+		// Once per kind of failure: what the handler printed differs from run to run.
+		const key = `${plugin.name}\0${event}\0${handler.command}\0${message}`;
+		if (this.#reported.has(key)) return;
+		this.#reported.add(key);
+		scope.report?.(notice);
+	}
+}
+
+type ProfileWithResult = PortableToolProfile & { result: Record<string, unknown> };
