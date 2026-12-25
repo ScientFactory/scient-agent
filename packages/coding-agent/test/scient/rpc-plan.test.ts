@@ -61,7 +61,6 @@ describe("RPC plan mode (Scient host contract)", () => {
 			awaitUserBeforePlanDecision: () => {
 				awaitsUser = true;
 			},
-			setSessionSwitchReconciler: () => {},
 			sendPlanModeContext: async () => {},
 			getEnabledToolNames: () => tools,
 			getMountedToolCommandNames: () => [],

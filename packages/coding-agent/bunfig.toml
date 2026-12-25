@@ -1,3 +1,5 @@
-# Scient (SA-ROOT): tests never inherit a host-assigned agent root.
 [test]
-preload = ["../../scripts/scient/test-preload.ts"]
+# `bun test` run from this directory reads this file, not the root bunfig.toml.
+# scient(SA-ROOT): begin - tests never inherit a host-assigned agent root.
+preload = ["./test/preload.ts", "../../scripts/scient/test-preload.ts"]
+# scient(SA-ROOT): end

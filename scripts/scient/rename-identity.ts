@@ -213,12 +213,6 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 			`name == b"${COMMAND}" || (cfg!(windows) && name.eq_ignore_ascii_case(b"${COMMAND}.exe"))`,
 		],
 	],
-	"packages/coding-agent/src/tools/bash-host-urls.ts": [
-		['return name === "omp" || name === "omp.exe";', `return name === "${COMMAND}" || name === "${COMMAND}.exe";`],
-	],
-	"packages/coding-agent/test/tools/bash-host-urls.test.ts": [
-		['"sudo /usr/local/bin/omp read local://x.md"', `"sudo /usr/local/bin/${COMMAND} read local://x.md"`],
-	],
 	"packages/coding-agent/test/tools/bash-url-filesystem.test.ts": [
 		['path.join(tempDir, "omp")', `path.join(tempDir, "${COMMAND}")`],
 	],
@@ -429,10 +423,27 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 		["restored previous omp launcher", `restored previous ${COMMAND} launcher`],
 		['omp: "#!/bin/sh', `"${COMMAND}": "#!/bin/sh`],
 		["$PSScriptRoot\\\\omp.exe", `$PSScriptRoot\\\\${COMMAND}.exe`],
+		// A mise shim, a Homebrew link and an app's copy each carry the executable's name
+		// (19.8.8's shim forwarding). The formula and the mise tool keep Oh My Pi's.
+		['path.join(keg, "bin", "omp")', `path.join(keg, "bin", "${COMMAND}")`],
+		['path.join(shims, "omp")', `path.join(shims, "${COMMAND}")`],
+		['path.join(brewBin, "omp")', `path.join(brewBin, "${COMMAND}")`],
+		['path.join(root, "app", "bin", "omp")', `path.join(root, "app", "bin", "${COMMAND}")`],
+		['"oh-my-pi/1.0.0/bin/omp"', `"oh-my-pi/1.0.0/bin/${COMMAND}"`],
+		['"\\${0##*/}" = omp ]', `"\\\${0##*/}" = ${COMMAND} ]`],
+		['[ -x "$dir/omp" ] && exec "$dir/omp"', `[ -x "$dir/${COMMAND}" ] && exec "$dir/${COMMAND}"`],
+		['"which omp --plugin")', `"which ${COMMAND} --plugin")`],
 	],
 	"packages/coding-agent/test/cli/update-cli.test.ts": [
 		['path.join(await isolatePath(), "omp")', `path.join(await isolatePath(), "${COMMAND}")`],
 		["echo omp/", `echo ${COMMAND}/`],
+		// mise installs and shims carry the executable's name; its tools keep Oh My Pi's.
+		['path.join(bin, "omp")', `path.join(bin, "${COMMAND}")`],
+		['"which omp', `"which ${COMMAND}`],
+		['.toBe("omp/999.0.0")', `.toBe("${COMMAND}/999.0.0")`],
+		['/installs/node/lts/bin/omp"', `/installs/node/lts/bin/${COMMAND}"`],
+		['path.join(prefix, "bin/omp")', `path.join(prefix, "bin/${COMMAND}")`],
+		['path.join(root, "shims/omp")', `path.join(root, "shims/${COMMAND}")`],
 	],
 	"packages/coding-agent/test/cli/build-service.test.ts": [
 		['fileName: "omp-', `fileName: "${COMMAND}-`],
@@ -453,6 +464,9 @@ const NAMES: Record<string, [from: string, to: string][]> = {
 	],
 	"packages/coding-agent/test/cli/completions.test.ts": [
 		['"command omp __complete $kind"', `"command ${COMMAND} __complete $kind"`],
+		// What the live generator writes for the renamed executable.
+		["$(command omp __complete sessions", `$(command ${COMMAND} __complete sessions`],
+		['toContain("command omp __complete sessions")', `toContain("command ${COMMAND} __complete sessions")`],
 	],
 	"packages/coding-agent/test/run-status.test.ts": [["app=omp", `app=${COMMAND}`]],
 	"packages/coding-agent/test/modes/controllers/extension-ui-controller.test.ts": [["app=omp", `app=${COMMAND}`]],

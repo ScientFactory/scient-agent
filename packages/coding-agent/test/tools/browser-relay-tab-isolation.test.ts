@@ -147,9 +147,7 @@ async function launchRelayFixture(
 ): Promise<RelayFixture> {
 	const root = await fs.mkdtemp(path.join(os.tmpdir(), "omp-relay-isolation-"));
 	const hello = Promise.withResolvers<void>();
-	// scient(SA-RELAY-FIXTURE): begin - Share the registry with the fixture (OMP f7aba8549d).
 	const registryFile = path.join(root, "omp", "installs.json");
-	// scient(SA-RELAY-FIXTURE): end
 	const server = startRelayServer({
 		port: 0,
 		group: false,
@@ -157,9 +155,7 @@ async function launchRelayFixture(
 			if (message === "extension connected") hello.resolve();
 			log?.(message, data);
 		},
-		// scient(SA-RELAY-FIXTURE): begin - Use the fixture registry.
 		installRegistryFile: registryFile,
-		// scient(SA-RELAY-FIXTURE): end
 	});
 	let install: FixtureRelayExtension;
 	// Every fixture browser saves downloads here, as the user's Chrome would its own folder (real names, " (1)" on a clash).
@@ -262,9 +258,7 @@ async function launchRelayFixture(
 		return { browser, inExtension };
 	}
 	try {
-		// scient(SA-RELAY-FIXTURE): begin - Register the test extension.
 		install = await prepareRelayExtension(root, server.port, registryFile);
-		// scient(SA-RELAY-FIXTURE): end
 		const backgroundPath = path.join(install.dir, "background.js");
 		await Bun.write(backgroundPath, TEST_BACKGROUND + (await Bun.file(backgroundPath).text()));
 		const { browser, inExtension } = await launchBrowser();

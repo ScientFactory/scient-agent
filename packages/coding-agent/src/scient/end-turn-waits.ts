@@ -27,7 +27,7 @@ export function resultsStartTurns(session: Pick<ToolSession, "taskDepth">): bool
 }
 
 /** What Oh My Pi tells an external host's agent about its shell jobs: their results reach it only through `wait`. */
-const OBSERVED_ONLY = "These jobs do not keep your final answer open.";
+const OBSERVED_ONLY = "Won't hold your final answer open.";
 /** What an RPC host's agent is told instead: as in the terminal, each result starts its next turn. */
 const WAKES = "Each one's result starts your next turn: nothing else left? End your turn.";
 

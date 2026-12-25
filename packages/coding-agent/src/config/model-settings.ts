@@ -33,10 +33,11 @@ export interface ModelPreset {
 /**
  * The model preset a session is on, recorded in its session file: `modelPresets.<preset>` as it is
  * now, under the session's own edits not yet saved back with `/modelpreset save`: `roles` (`null`
- * unsets a role) and `defaultThinkingLevel`.
+ * unsets a role) and `defaultThinkingLevel`. Without `preset`, the edits apply over config
+ * `modelRoles` alone (role edits made on no preset with `modelRoleStorage: session`).
  */
 export interface SessionModelPreset {
-	preset: string;
+	preset?: string;
 	roles?: Record<string, string | null>;
 	defaultThinkingLevel?: SettingValueOf<typeof cfgDefaultThinkingLevel>;
 }
@@ -71,6 +72,20 @@ export const cfgAuthBrokerToken = register({
 	default: undefined,
 	env: "SCIENT_AGENT_AUTH_BROKER_TOKEN",
 	credential: true,
+});
+
+/** Allow `omp auth-broker` (`serve`, `login`, `list`) to discover and execute installed extensions. */
+export const cfgAuthBrokerExtensions = register({
+	id: "auth.broker.extensions",
+	type: "boolean",
+	default: false,
+});
+
+/** Allow `omp auth-gateway serve` to discover and execute installed extensions. */
+export const cfgAuthGatewayExtensions = register({
+	id: "auth.gateway.extensions",
+	type: "boolean",
+	default: false,
 });
 
 /**
@@ -175,24 +190,28 @@ export const cfgEnabledProviders = register({
 export const cfgModelRoleStorage = register({
 	id: "modelRoleStorage",
 	type: "enum",
-	values: ["global", "project"] as const,
+	values: ["global", "project", "session"] as const,
 	default: "global",
 	ui: {
 		tab: "model",
 		group: "Prompt",
 		label: "Model Role Storage",
-		description: "Where model selector role assignments are saved",
+		description: "Where model role edits apply and whether preset switches change the startup preset",
 		options: [
 			{
 				value: "global",
 				label: "Global",
-				description: "Save role models in the active profile config (current behavior)",
+				description: "Save role models and the startup preset in the active profile config",
 			},
 			{
 				value: "project",
 				label: "Per-project",
-				description:
-					"Save project role models in .scient-agent/config.yml; missing project roles use global defaults",
+				description: "Choose project or global roles; save the startup preset globally",
+			},
+			{
+				value: "session",
+				label: "Session only",
+				description: "Keep role edits and preset switches in this session without changing config",
 			},
 		],
 	},
@@ -220,7 +239,7 @@ export const cfgModelPresets = register({
 	default: EMPTY_MODEL_PRESETS_RECORD,
 });
 
-/** The preset new sessions start on: the last one `/modelpreset switch` applied. */
+/** The configured preset new sessions start on. */
 export const cfgModelPreset = register({ id: "modelPreset", type: "string", default: undefined });
 
 export const cfgModelTags = register({ id: "modelTags", type: "record", default: EMPTY_MODEL_TAGS_RECORD });

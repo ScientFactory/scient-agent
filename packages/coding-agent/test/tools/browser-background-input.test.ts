@@ -121,16 +121,12 @@ interface RelayFixture {
 /** Headless Chromium running the real relay extension against a relay on a free port, with the tabs of {@link openTabs}. */
 async function withRelay(run: (fixture: RelayFixture) => Promise<void>): Promise<void> {
 	const root = await fs.mkdtemp(path.join(os.tmpdir(), "omp-relay-background-"));
-	// scient(SA-RELAY-FIXTURE): begin - Share the registry with the fixture (OMP f7aba8549d).
 	const registryFile = path.join(root, "omp", "installs.json");
 	const server = startRelayServer({ port: 0, group: false, installRegistryFile: registryFile });
-	// scient(SA-RELAY-FIXTURE): end
 	let browser: Browser | undefined;
 	let install: FixtureRelayExtension | undefined;
 	try {
-		// scient(SA-RELAY-FIXTURE): begin - Register the test extension.
 		install = await prepareRelayExtension(root, server.port, registryFile);
-		// scient(SA-RELAY-FIXTURE): end
 		const userDataDir = path.join(root, "profile");
 		await install.configureProfile(userDataDir);
 		browser = await puppeteer.launch({
