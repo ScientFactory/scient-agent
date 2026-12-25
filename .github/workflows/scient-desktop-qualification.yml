@@ -1,0 +1,33 @@
+name: Qualify published Agent in Desktop
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+concurrency:
+  group: desktop-qualification-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+jobs:
+  notify-desktop:
+    if: github.repository == 'ScientFactory/scient-agent' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require a scoped Desktop dispatch credential
+        env:
+          DISPATCH_TOKEN: ${{ secrets.DESKTOP_QUALIFICATION_TOKEN }}
+        run: |
+          if [ -z "$DISPATCH_TOKEN" ]; then
+            echo '::error::Desktop qualification needs DESKTOP_QUALIFICATION_TOKEN scoped to ScientFactory/scient-desktop Contents:write (repository_dispatch). Published Agent artifacts are unchanged.'
+            exit 1
+          fi
+      - name: Resolve published tag and notify Desktop
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISPATCH_TOKEN: ${{ secrets.DESKTOP_QUALIFICATION_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)"
+          jq -n --arg tag "$RELEASE_TAG" --arg sha "$sha" --arg repository "$GITHUB_REPOSITORY" \
+            '{event_type:"scient-agent-release-published",client_payload:{tag:$tag,sha:$sha,repository:$repository}}' > "$RUNNER_TEMP/desktop-qualification.json"
+          GH_TOKEN="$DISPATCH_TOKEN" gh api --method POST repos/ScientFactory/scient-desktop/dispatches --input "$RUNNER_TEMP/desktop-qualification.json"

@@ -124,6 +124,9 @@ export interface ProviderAuthAvailability {
 	readonly keyless: boolean;
 	/** Without a stored OAuth credential no session has an OAuth account (`oauth.identity`, `usage.ingestHeaders`). */
 	readonly oauth: boolean;
+	// scient(SA-MODEL-FRESHNESS): begin - A worker names the same roster owner as main.
+	readonly discoveryIdentity?: string;
+	// scient(SA-MODEL-FRESHNESS): end
 }
 
 /** Provider → {@link ProviderAuthAvailability}, for every provider main reports at once. */

@@ -292,6 +292,9 @@ const thinkingLevel = `'inherit' | 'off' | ${effort}`;
 
 /** Model and thinking descriptors. */
 export const modelDefs = {
+	// scient(SA-MODEL-FRESHNESS): begin - Expose native discovery freshness to hosts.
+	ModelFreshness: { lastSuccessAt: "string | null", pending: "boolean", error: "string | null" },
+	// scient(SA-MODEL-FRESHNESS): end
 	Effort: effort,
 	ThinkingLevel: doc(thinkingLevel, "Thinking selector; `inherit` defers to a higher-level selector."),
 	ConfiguredThinkingLevel: doc(

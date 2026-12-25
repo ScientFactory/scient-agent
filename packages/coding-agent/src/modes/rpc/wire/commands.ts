@@ -268,9 +268,20 @@ export const rpcCommands: readonly RpcCommandSpec[] = [
 	{
 		name: "get_available_models",
 		doc: "List available models.",
-		result: { models: "ModelInfo[]" },
+		// scient(SA-MODEL-FRESHNESS): begin - Expose native discovery freshness to hosts.
+		result: { models: "ModelInfo[]", "freshness?": "ModelFreshness" },
+		// scient(SA-MODEL-FRESHNESS): end
 		unwrap: "models",
 	},
+	// scient(SA-MODEL-FRESHNESS): begin - Expose native discovery freshness to hosts.
+	{
+		name: "refresh_models",
+		doc: "Refresh native provider discovery. Explicit force defaults true; false revalidates stale catalogs without command credential refresh.",
+		params: { "force?": "boolean" },
+		result: { models: "ModelInfo[]", freshness: "ModelFreshness" },
+		timeoutMs: 120000,
+	},
+	// scient(SA-MODEL-FRESHNESS): end
 	{
 		name: "get_model_picker",
 		doc: "Model picker rows ordered and ranked as omp's session model picker shows them; a query starting with `@` lists quick roles.",

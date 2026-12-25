@@ -1,3 +1,6 @@
+// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+import { commandCredentialsDisabled } from "../scient/discovery-credentials";
+// scient(SA-MODEL-FRESHNESS): end
 import { executeShell } from "@oh-my-pi/pi-natives";
 import { $envExact, directoryIsEnterable, getProjectDir, logger, ptree, untilAborted } from "@oh-my-pi/pi-utils";
 
@@ -57,6 +60,9 @@ async function executeCommand(valueConfig: string): Promise<string | undefined> 
 
 	const cached = commandResultCache.get(command);
 	if (cached !== undefined) return cached;
+	// scient(SA-MODEL-FRESHNESS): begin - Preserve discovery scope and truthful freshness.
+	if (commandCredentialsDisabled()) return undefined;
+	// scient(SA-MODEL-FRESHNESS): end
 	const retryAt = commandFailureRetryAt.get(command);
 	if (retryAt !== undefined && Date.now() < retryAt) return undefined;
 

@@ -105,6 +105,22 @@ changing commands or events. Preserve optional fields for older hosts.
 
 ## Model catalog
 
+- `SA-MODEL-FRESHNESS` exposes `refresh_models {force?: boolean}` (default true).
+  Explicit refresh bypasses discovery caches and remints command credentials;
+  `force: false` revalidates only stale catalogs using the registry TTL.
+  `get_available_models` also returns optional `freshness`, with an ISO
+  `lastSuccessAt` or null, `pending`, and a safe aggregate `error` or null.
+  The runtime advertises `capabilities.modelDiscoveryRefresh`.
+  A models.yml provider's saved list records which key it belongs to, and another key
+  never sees it. Signing out keeps it. A key that changes during a refresh repeats the
+  refresh for that provider, so no result of the earlier key is published.
+  Opening a picker after a key switch refreshes at once. A `!command` key counts as one
+  key: a helper's new token and a new account look the same.
+  Picker hosts revalidate on open, then use `get_model_picker` for search.
+  Several stored keys of one provider count as one set with one list: each session picks its own
+  key from the set, so no single key owns the list. Adding or removing a key changes the set.
+
+
 - `SA-GEMINI-HELIUM` keeps Gemini Helium's lowest thinking level on the Antigravity CLI
   at `low` (instead of Oh My Pi's `minimal`), because agy 1.6.1 refuses `minimal`. Keep
   this override only while Oh My Pi still lists `minimal` for `antigravity-cli` and agy

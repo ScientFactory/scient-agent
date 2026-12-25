@@ -1,3 +1,6 @@
+// scient(SA-MODEL-FRESHNESS): begin - Find the native scoped namespace when seeding cached fallback fixtures.
+import { Database } from "bun:sqlite";
+// scient(SA-MODEL-FRESHNESS): end
 import * as path from "node:path";
 import * as AIError from "@oh-my-pi/pi-ai/error";
 import { describe, expect, it, vi } from "bun:test";
@@ -3776,24 +3779,58 @@ describe("AgentSession retry fallback", () => {
 			const baseCodex = bundled("openai-codex/gpt-6.1-sol");
 			const discovered = { ...baseCodex, id: "codex-cached-later-model" };
 			const cacheDbPath = path.join(dir.path(), "models.db");
-			const writeCodexCache = (models: Model<Api>[]) =>
-				writeModelCache(resolveModelCacheProviderId("openai-codex"), Date.now(), models, true, "", cacheDbPath);
+			// scient(SA-MODEL-FRESHNESS): begin - Seed the actual credential-scoped native cache, preserving every warning assertion.
+			const writeCodexCache = async (models: Model<Api>[]) => {
+				const seed = new ModelRegistry(auth, path.join(dir.path(), "seed-models.yml"), {
+					fetch: async () =>
+						Response.json({
+							models: (models.length ? models : [baseCodex]).map(model => ({
+								slug: model.id,
+								context_window: 500000,
+								supported_in_api: true,
+								input_modalities: ["text"],
+							})),
+						}),
+				});
+				await seed.refreshProvider("openai-codex", "online");
+				using db = new Database(cacheDbPath);
+				const row = db
+					.query<{ provider_id: string }, []>(
+						"SELECT provider_id FROM model_cache WHERE provider_id LIKE 'openai-codex:%'",
+					)
+					.get();
+				if (!row) throw new Error("Expected native Codex cache namespace");
+				writeModelCache(row.provider_id, Date.now(), models, true, "", cacheDbPath);
+			};
+			// scient(SA-MODEL-FRESHNESS): end
 			auth.keys.setRuntime("openai-codex", "codex-startup-token");
 			const selector = `openai-codex/${discovered.id}:xhigh`;
 
 			// A fresh authoritative row with zero models is settled, not pending.
-			writeCodexCache([]);
+			// scient(SA-MODEL-FRESHNESS): begin - Credential-scoped caches are explicitly hydrated before synchronous assertions.
+			await writeCodexCache([]);
+			// scient(SA-MODEL-FRESHNESS): end
 			const emptyCache = new ModelRegistry(auth, path.join(dir.path(), "empty-models.yml"));
+			// scient(SA-MODEL-FRESHNESS): begin - Preserve settled-empty semantics after scoped hydration.
+			await emptyCache.hydrateCredentialScopedModelCaches(new Set(["openai-codex"]));
+			// scient(SA-MODEL-FRESHNESS): end
 			expect(emptyCache.find("openai-codex", discovered.id)).toBeUndefined();
 			expect(emptyCache.getProviderDiscoveryState("openai-codex")?.status).toBe("unavailable");
 			expect(emptyCache.isProviderDiscoveryPending("openai-codex")).toBe(false);
 			expect(chainSession(h, emptyCache, [selector]).configWarnings).toContain(chainWarning(selector));
 
-			writeCodexCache([baseCodex]);
+			// scient(SA-MODEL-FRESHNESS): begin - Use the same scoped cache publication path.
+			await writeCodexCache([baseCodex]);
+			// scient(SA-MODEL-FRESHNESS): end
 			const registry = new ModelRegistry(auth, path.join(dir.path(), "models.yml"));
+			// scient(SA-MODEL-FRESHNESS): begin - Restore the scoped cache before checking cached warning deferral.
+			await registry.hydrateCredentialScopedModelCaches(new Set(["openai-codex"]));
+			// scient(SA-MODEL-FRESHNESS): end
 			expect(registry.find("openai-codex", discovered.id)).toBeUndefined();
 			expect(registry.getProviderDiscoveryState("openai-codex")?.status).toBe("cached");
-			writeCodexCache([baseCodex, discovered]);
+			// scient(SA-MODEL-FRESHNESS): begin - Publish the added row in the native scoped cache.
+			await writeCodexCache([baseCodex, discovered]);
+			// scient(SA-MODEL-FRESHNESS): end
 			const session = cliChainSession(h, registry, [selector]);
 			expect(session.configWarnings).not.toContain(chainWarning(selector));
 			await registry.awaitInitialBackgroundRefresh();

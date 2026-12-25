@@ -66,3 +66,18 @@ Release runs ignore quarantine rows.
    another run for that version can delete the draft. If a run fails, rerun the failed
    job or retry the same unpublished version from fixed `main`. Investigate a blocking
    tag before retrying. Never move a published tag.
+
+## Post-publication Desktop qualification
+
+Publishing a stable Agent release starts `scient-desktop-qualification.yml`. It sends
+`scient-agent-release-published` to `ScientFactory/scient-desktop` with
+`client_payload: {tag, sha, repository}`; `sha` is resolved from the published tag.
+Desktop validates the published release and mirror before qualifying and promoting it.
+
+This sender requires `DESKTOP_QUALIFICATION_TOKEN`, a scoped installation token or
+fine-grained token with Contents:write on `ScientFactory/scient-desktop` for
+`repository_dispatch`. Agent's `GITHUB_TOKEN` cannot dispatch across repositories.
+Only R2 credentials were present during implementation: automatic notification is
+blocked until this dependency is configured and a published-release run proves it.
+A missing credential fails notification clearly without modifying released artifacts.
+No secret or repository setting is created by this change.

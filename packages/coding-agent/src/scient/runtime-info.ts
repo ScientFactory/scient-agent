@@ -37,6 +37,7 @@ export interface RuntimeInfo {
 	hostEnvironment: string[];
 	/** Broker transports this executable accepts in SCIENT_AGENT_AUTH_BROKER_URL. */
 	authBrokerTransports: string[];
+	capabilities?: { modelDiscoveryRefresh?: boolean };
 }
 
 export function formatRuntimeInfo(): string {
@@ -46,6 +47,7 @@ export function formatRuntimeInfo(): string {
 		upstream: UPSTREAM,
 		rpcProtocolVersions: [1, 2],
 		buildId: BUILD_ID,
+		capabilities: { modelDiscoveryRefresh: true },
 		hostCommands: ["apps", "dictate", "mcp"],
 		enableSources: ["claude-plugins", "codex-plugins"],
 		hostEnvironment: ["SCIENT_AGENT_CODEX_REMOTE_PLUGINS"],
