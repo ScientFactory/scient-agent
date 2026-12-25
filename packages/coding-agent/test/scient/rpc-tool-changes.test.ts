@@ -184,14 +184,17 @@ describe("tool changes in a process serving an RPC host", () => {
 		hostDefault(true);
 		const { session, wireTools, renders, registry } = await warmSession(settings);
 		const rendersBefore = renders.length;
-		// As sdk.ts adds an extension's late tools: one queued mutation each, reading the live list.
+		// As sdk.ts adds an extension's late tools: each builds on the ones staged before it.
 		const names = Array.from({ length: 50 }, (_, index) => `late_${index}`);
 		await Promise.all(
 			names.map(name =>
-				session.runLateToolRegistration(async () => {
-					registry.set(name, { ...READ, name, label: name });
-					await session.setActiveToolPresentation([...session.getEnabledToolNames(), name], []);
-				}),
+				session.runLateToolRegistration(
+					stage => {
+						registry.set(name, { ...READ, name, label: name });
+						stage.present([...stage.enabled, name], stage.mounted);
+					},
+					{ name, signal: AbortSignal.timeout(30_000) },
+				),
 			),
 		);
 		expect(renders.length - rendersBefore).toBe(1);
