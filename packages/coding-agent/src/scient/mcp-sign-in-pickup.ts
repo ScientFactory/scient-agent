@@ -35,6 +35,22 @@ const PROMPT_BUDGET_MS = 1_500;
 const BROKER_REREAD_MS = 10_000;
 
 /**
+ * Runs the pickup before a loop sends its prompt again, as a host prompt does before it is sent.
+ *
+ * @param pickup the session's pickup, if it has MCP servers
+ * @param stale tells whether the loop left this repeat behind (off, abort, new prompt, session change)
+ * @returns true when the repeat went stale while the pickup ran, so it must not be sent
+ */
+export async function pickUpBeforeLoopRepeat(
+	pickup: Pick<McpSignInPickup, "beforePrompt"> | undefined,
+	stale: () => boolean,
+): Promise<boolean> {
+	if (!pickup) return false;
+	await pickup.beforePrompt();
+	return stale();
+}
+
+/**
  * Connects the MCP servers a sign-in made elsewhere (the host's Sign in, `scient-agent mcp login`)
  * now serves. A session reads sign-ins once, so a server that needed one stays disconnected until
  * something reconnects it; a host calls {@link beforePrompt} before each prompt.
