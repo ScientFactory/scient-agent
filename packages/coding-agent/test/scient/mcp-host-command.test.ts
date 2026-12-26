@@ -17,7 +17,7 @@ import {
 	selectedServer,
 	serverStatusLine,
 } from "@oh-my-pi/pi-coding-agent/scient/mcp-command";
-import { McpSignInPickup } from "@oh-my-pi/pi-coding-agent/scient/mcp-sign-in-pickup";
+import { McpSignInPickup, pickUpBeforeLoopRepeat } from "@oh-my-pi/pi-coding-agent/scient/mcp-sign-in-pickup";
 
 const URL_A = "https://mcp.example.test/mcp";
 const NAME = "tools@market:api";
@@ -197,6 +197,22 @@ describe("a conversation picking up a sign-in made elsewhere", () => {
 		await auth.credentials.set(mcpOAuthCredentialId(URL_A), token("second"));
 		await pickup.beforePrompt();
 		expect(reconnects).toEqual([NAME, NAME]);
+	});
+
+	it("connects a server signed in while a loop runs, before the loop sends its prompt again", async () => {
+		const auth = storage();
+		const { manager, reconnects } = fakeManager({ [NAME]: { config: httpServer() } });
+		const pickup = new McpSignInPickup(manager, auth, async () => {});
+		pickup.seed();
+
+		await auth.credentials.set(mcpOAuthCredentialId(URL_A), token("first"));
+		expect(await pickUpBeforeLoopRepeat(pickup, () => false)).toBe(false);
+		expect(reconnects).toEqual([NAME]);
+
+		// The loop was ended or paused while the pickup ran: the repeat is dropped.
+		expect(await pickUpBeforeLoopRepeat(pickup, () => true)).toBe(true);
+		// A session without MCP servers has nothing to pick up and sends at once.
+		expect(await pickUpBeforeLoopRepeat(undefined, () => true)).toBe(false);
 	});
 
 	it("revalidates a warm paginated catalog, releases the probe, and picks up an external sign-in on the next prompt", async () => {

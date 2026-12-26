@@ -3,6 +3,7 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
+import { RpcLoopController, type RpcLoopSession } from "@oh-my-pi/pi-coding-agent/modes/rpc/rpc-loop";
 import {
 	RPC_PLAN_APPROVE_OPTION,
 	RPC_PLAN_REFINE_OPTION,
@@ -12,7 +13,9 @@ import {
 import { resolvePlanFilePath } from "@oh-my-pi/pi-coding-agent/plan-mode/plan-files";
 import type { PlanModeState } from "@oh-my-pi/pi-coding-agent/plan-mode/state";
 import {
+	endLoopForUnapprovedPlan,
 	handleRpcPlanCommand,
+	PLAN_ENDED_LOOP,
 	type RpcPlanCommandSession,
 	rpcPlanHooks,
 	type RpcPlanProposedFrame,
@@ -37,6 +40,8 @@ describe("RPC plan mode (Scient host contract)", () => {
 	let frames: Array<RpcPlanProposedFrame | RpcPlanUpdatedFrame>;
 	let selectAnswers: Array<{ title: string; resolve: (value: string | undefined) => void; signal: AbortSignal }>;
 	let refineAnswers: Array<{ resolve: (value: string | undefined) => void; signal: AbortSignal }>;
+	let loop: RpcLoopController;
+	let loopFrames: unknown[];
 
 	async function setup(settingsOverrides: Record<string, unknown> = {}) {
 		const settings = Settings.isolated(settingsOverrides);
@@ -77,6 +82,28 @@ describe("RPC plan mode (Scient host contract)", () => {
 			planYoloConfigured,
 			restrictToolNames,
 		};
+		// Loop mode as RPC mode runs it beside plan mode; this session is idle, so no repeat is ever sent.
+		loop = new RpcLoopController(
+			{
+				settings,
+				sessionManager,
+				isDisposed: false,
+				isStreaming: false,
+				isRunActive: false,
+				isCompacting: false,
+				hasAdmittedSubmission: false,
+				queuedMessageCount: 0,
+				isSessionTransitioning: false,
+				waitForIdle: async () => {},
+				compact: async () => {},
+			} as unknown as RpcLoopSession,
+			{
+				onUpdate: state => loopFrames.push({ type: "loop_updated", loop: state }),
+				onNotice: () => {},
+				onIterationDropped: () => {},
+				prepare: async () => null,
+			},
+		);
 		const controller = new RpcPlanController(
 			session,
 			(request, signal) => {
@@ -93,6 +120,7 @@ describe("RPC plan mode (Scient host contract)", () => {
 					refineAnswers.push({ resolve: pending.resolve, signal });
 					return pending.promise;
 				},
+				() => endLoopForUnapprovedPlan(loop, frame => loopFrames.push(frame)),
 			),
 		);
 		return {
@@ -138,6 +166,7 @@ describe("RPC plan mode (Scient host contract)", () => {
 		frames = [];
 		selectAnswers = [];
 		refineAnswers = [];
+		loopFrames = [];
 	});
 
 	afterEach(async () => {
@@ -194,6 +223,38 @@ describe("RPC plan mode (Scient host contract)", () => {
 		expect(frames.filter(frame => frame.type === "plan_updated")).toEqual([
 			{ type: "plan_updated", enabled: true, planFilePath: "local://PLAN.md" },
 		]);
+	});
+
+	it("ends a loop when a plan is left unapproved, so the loop does not bring the proposal back", async () => {
+		const harness = await setup();
+		await draft(harness);
+		expect(loop.command("3")).toEqual({ message: "Loop mode enabled.", prompt: undefined });
+		loopFrames = [];
+
+		// Feedback keeps the agent planning in the same turn: the loop goes on.
+		const first = await propose();
+		selectAnswers.at(-1)!.resolve("Use a mixed model instead");
+		await first.result;
+		expect(loop.enabled).toBe(true);
+		expect(loopFrames).toEqual([]);
+
+		// A dismissed proposal leaves the agent waiting for the user: the loop ends and says why.
+		const second = await propose();
+		selectAnswers.at(-1)!.resolve(undefined);
+		await second.result;
+		expect(awaitsUser).toBe(true);
+		expect(loop.enabled).toBe(false);
+		expect(loopFrames).toEqual([
+			{ type: "loop_updated", loop: null },
+			{ type: "notice", level: "info", message: PLAN_ENDED_LOOP, source: "loop" },
+		]);
+
+		// Without a loop, a dismissed proposal says nothing about one.
+		loopFrames = [];
+		const third = await propose();
+		selectAnswers.at(-1)!.resolve(undefined);
+		await third.result;
+		expect(loopFrames).toEqual([]);
 	});
 
 	it("asks follow-up input on Refine and delivers feedback, or waits if cancelled", async () => {

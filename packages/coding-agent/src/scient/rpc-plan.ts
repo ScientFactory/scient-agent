@@ -52,6 +52,8 @@ export interface RpcPlanHooks {
 	onPlanProposed?: (proposed: Omit<RpcPlanProposedFrame, "type">) => void;
 	/** Called when the host picks Refine; returns the user's change text, or `undefined` if cancelled. */
 	requestRefineFeedback?: (signal: AbortSignal) => Promise<string | undefined>;
+	/** Called when a proposal was left unapproved and the agent now waits for the user. */
+	onAwaitingUser?: () => void;
 }
 
 /** Read the current RPC plan-mode summary from the session. */
@@ -64,12 +66,39 @@ export function rpcPlanState(session: Pick<AgentSession, "getPlanModeState">): R
 export function rpcPlanHooks(
 	output: (frame: RpcPlanProposedFrame | RpcPlanUpdatedFrame) => void,
 	requestRefineFeedback: (signal: AbortSignal) => Promise<string | undefined>,
+	onAwaitingUser?: () => void,
 ): RpcPlanHooks {
 	return {
 		onPlanUpdated: state => output({ type: "plan_updated", ...state }),
 		onPlanProposed: proposed => output({ type: "plan_proposed", ...proposed }),
 		requestRefineFeedback,
+		onAwaitingUser,
 	};
+}
+
+/** Why a loop ended under an unapproved plan, as hosts read it in the loop's notice. */
+export const PLAN_ENDED_LOOP = "Loop mode disabled: the plan was not approved.";
+
+/** The part of loop mode an unapproved plan needs: whether one is on, and its `/loop` command. */
+export interface RpcPlanLoop {
+	readonly enabled: boolean;
+	command(args: string): unknown;
+}
+
+/**
+ * Ends a loop once a plan is left unapproved. The agent then waits for the user, and a loop still on would
+ * send its prompt again and bring the same proposal back.
+ *
+ * @param loop the session's loop mode
+ * @param notify sends the loop's notice to the host
+ */
+export function endLoopForUnapprovedPlan(
+	loop: RpcPlanLoop,
+	notify: (frame: { type: "notice"; level: "info"; message: string; source: "loop" }) => void,
+): void {
+	if (!loop.enabled) return;
+	loop.command("off");
+	notify({ type: "notice", level: "info", message: PLAN_ENDED_LOOP, source: "loop" });
 }
 
 /** Prompt text handed back to the model when the user gave concrete feedback during plan review. */
