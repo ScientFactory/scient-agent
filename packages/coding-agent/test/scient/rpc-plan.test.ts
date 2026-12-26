@@ -142,10 +142,10 @@ describe("RPC plan mode (Scient host contract)", () => {
 		await Bun.write(resolvePlanFilePath("local://PLAN.md", { localProtocolOptions, cwd: tempDir.path() }), markdown);
 	}
 
-	async function propose(): Promise<{ result: Promise<unknown> }> {
+	async function propose(signal?: AbortSignal): Promise<{ result: Promise<unknown> }> {
 		if (!handler) throw new Error("plan mode installed no proposal handler");
 		const asked = selectAnswers.length;
-		const result = handler("PLAN");
+		const result = handler("PLAN", signal);
 		while (selectAnswers.length === asked) await Promise.race([result, Bun.sleep(1)]);
 		return { result };
 	}
@@ -255,6 +255,43 @@ describe("RPC plan mode (Scient host contract)", () => {
 		selectAnswers.at(-1)!.resolve(undefined);
 		await third.result;
 		expect(loopFrames).toEqual([]);
+	});
+
+	it("leaves a loop paused when Stop closes the approval or the Refine input", async () => {
+		const harness = await setup();
+		await draft(harness);
+		loop.command("3");
+
+		// Stop pauses the loop first, then aborts the proposing call, which closes the approval unanswered.
+		const stop = new AbortController();
+		const first = await propose(stop.signal);
+		loop.stopForHostAbort();
+		loopFrames = [];
+		stop.abort();
+		expect(resultText(await first.result)).toContain("wait for their feedback");
+		expect(loop.state?.state).toBe("paused");
+		expect(loopFrames).toEqual([]);
+
+		// The same while the Refine input is open.
+		const stopRefine = new AbortController();
+		const second = await propose(stopRefine.signal);
+		const refineBefore = refineAnswers.length;
+		selectAnswers.at(-1)!.resolve(RPC_PLAN_REFINE_OPTION);
+		while (refineAnswers.length === refineBefore) await Promise.race([second.result, Bun.sleep(1)]);
+		stopRefine.abort();
+		await second.result;
+		expect(loop.state?.state).toBe("paused");
+		expect(loopFrames).toEqual([]);
+
+		// A Refine the user cancels is a dismissal: the loop ends.
+		const third = await propose();
+		const refineBefore2 = refineAnswers.length;
+		selectAnswers.at(-1)!.resolve(RPC_PLAN_REFINE_OPTION);
+		while (refineAnswers.length === refineBefore2) await Promise.race([third.result, Bun.sleep(1)]);
+		refineAnswers.at(-1)!.resolve(undefined);
+		await third.result;
+		expect(loop.enabled).toBe(false);
+		expect(loopFrames.at(-1)).toEqual({ type: "notice", level: "info", message: PLAN_ENDED_LOOP, source: "loop" });
 	});
 
 	it("asks follow-up input on Refine and delivers feedback, or waits if cancelled", async () => {

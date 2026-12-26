@@ -52,7 +52,7 @@ export interface RpcPlanHooks {
 	onPlanProposed?: (proposed: Omit<RpcPlanProposedFrame, "type">) => void;
 	/** Called when the host picks Refine; returns the user's change text, or `undefined` if cancelled. */
 	requestRefineFeedback?: (signal: AbortSignal) => Promise<string | undefined>;
-	/** Called when a proposal was left unapproved and the agent now waits for the user. */
+	/** Called when the user left a proposal unapproved and the agent now waits for them; not when the call was stopped. */
 	onAwaitingUser?: () => void;
 }
 

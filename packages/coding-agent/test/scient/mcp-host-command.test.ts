@@ -210,7 +210,12 @@ describe("a conversation picking up a sign-in made elsewhere", () => {
 		expect(reconnects).toEqual([NAME]);
 
 		// The loop was ended or paused while the pickup ran: the repeat is dropped.
-		expect(await pickUpBeforeLoopRepeat(pickup, () => true)).toBe(true);
+		const held = Promise.withResolvers<void>();
+		let left = false;
+		const dropped = pickUpBeforeLoopRepeat({ beforePrompt: () => held.promise }, () => left);
+		left = true;
+		held.resolve();
+		expect(await dropped).toBe(true);
 		// A session without MCP servers has nothing to pick up and sends at once.
 		expect(await pickUpBeforeLoopRepeat(undefined, () => true)).toBe(false);
 	});
