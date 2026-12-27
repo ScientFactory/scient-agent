@@ -112,6 +112,43 @@ describe("Agent Plugins versions", () => {
 		expect(bad.status === "ok" ? bad.servers : []).toEqual([]);
 	});
 
+	test("rejects a field named like an inherited object member, and allows such an environment variable", async () => {
+		const stdio = { type: "stdio", command: "node" };
+		const remote = { type: "streamable-http", url: "https://x.test/mcp" };
+		const parsed = await parseAgentPluginMcp(
+			doc("1.1.0", "mcp", {
+				mcpServers: {
+					stdio: { ...stdio, constructor: 1 },
+					remote: { ...remote, toString: 1 },
+					fine: { ...stdio, env: { constructor: "x" } },
+				},
+			}),
+			{ pluginRoot: "/plugin", pluginData: "/data", specVersion: "1.1.0" },
+		);
+		if (parsed.status !== "ok") throw new Error(parsed.reason);
+		expect(parsed.servers.map(server => server.name)).toEqual(["fine"]);
+		expect(parsed.warnings).toEqual([
+			'Skipping MCP server "stdio": unknown field "constructor"',
+			'Skipping MCP server "remote": unknown field "toString"',
+		]);
+		const hooks = await parseAgentPluginHooks(
+			doc("1.1.0", "hooks", { hooks: { Stop: [{ command: "node", constructor: 1 }] } }),
+			{ pluginRoot: "/plugin", pluginData: "/data", specVersion: "1.1.0" },
+		);
+		if (hooks.status !== "ok") throw new Error(hooks.reason);
+		expect(hooks.handlers).toEqual({});
+		expect(hooks.warnings).toEqual(['Skipping Stop handler 0: unknown field "constructor"']);
+		const manifest = parseAgentPluginManifest(doc("1.1.0", "plugin", { name: "x", valueOf: 1 }));
+		expect(manifest.status === "valid" && manifest.warnings).toEqual([
+			'Ignoring unknown plugin.json field "valueOf"',
+		]);
+		const author = doc("1.1.0", "plugin", { name: "x", author: { name: "A", constructor: "x" } });
+		expect(parseAgentPluginManifest(author)).toEqual({
+			status: "invalid",
+			reason: 'unknown "author" field "constructor"',
+		});
+	});
+
 	test("requires each component's $schema to target the manifest's version", async () => {
 		const options = { pluginRoot: "/plugin", pluginData: "/data" };
 		const mismatch = await parseAgentPluginMcp(doc("1.0.0", "mcp", { mcpServers: {} }), {
@@ -332,6 +369,39 @@ describe("Codex plugin hooks", () => {
 		const codex = result.items.filter(item => item._source.provider === "codex-plugins");
 		expect(codex).toMatchObject([{ name: "guard", handlers: { PreToolUse: [{ command: "node" }] } }]);
 		expect((await fs.stat(codex[0].data)).isDirectory()).toBe(true);
+	});
+
+	test("a mapped package's hooks and MCP servers use the host's data directory", async () => {
+		const codexHome = path.join(ctx.home, "codex-home");
+		const root = path.join(codexHome, "plugins", "cache", "market", "guard", "1.0.0");
+		await writeFiles(root, {
+			"plugin.json": doc("1.1.0", "plugin", { name: "guard" }),
+			"hooks.json": doc("1.1.0", "hooks", { hooks: { PreToolUse: [{ command: "node", args: [PLUGIN_DATA_VAR] }] } }),
+			"mcp.json": doc("1.1.0", "mcp", {
+				mcpServers: { api: { type: "stdio", command: "node", args: [PLUGIN_DATA_VAR] } },
+			}),
+		});
+		await Bun.write(path.join(codexHome, "config.toml"), `[plugins."guard@market"]\nenabled = true\n`);
+		const data = path.join(ctx.home, "host-data");
+		restoreEnvValue(PLUGIN_DATA_DIRS_ENV, JSON.stringify({ [root]: data }));
+		clearFsCache();
+		try {
+			const hooks = await loadCapability<AgentPluginHooks>(agentPluginHooksCapability.id, { cwd: ctx.home });
+			const mcps = await loadCapability<MCPServer>("mcps", { cwd: ctx.home });
+			const codexHooks = hooks.all.find(item => item._source.provider === "codex-plugins");
+			expect(codexHooks).toMatchObject({ data, handlers: { PreToolUse: [{ args: [data] }] } });
+			expect(mcps.items).toMatchObject([{ args: [data], env: { PLUGIN_DATA: data } }]);
+
+			// A directory that cannot be created disables only this plugin's servers, with a reason.
+			await Bun.write(path.join(ctx.home, "a-file"), "");
+			const blocked = path.join(ctx.home, "a-file", "data");
+			restoreEnvValue(PLUGIN_DATA_DIRS_ENV, JSON.stringify({ [root]: blocked }));
+			const failed = await loadCapability<MCPServer>("mcps", { cwd: ctx.home });
+			expect(failed.items).toEqual([]);
+			expect((failed.warnings ?? []).join("\n")).toContain("guard@market: MCP disabled: cannot create");
+		} finally {
+			restoreEnvValue(PLUGIN_DATA_DIRS_ENV, undefined);
+		}
 	});
 });
 

@@ -144,7 +144,9 @@ function validateSkillName(raw: unknown, dirName: string): string | null {
  */
 export function validateAgentSkillFrontmatter(frontmatter: Record<string, unknown>, dirName: string): string | null {
 	for (const key in frontmatter) {
-		if (!SKILL_FIELDS[key]) return `unexpected frontmatter field "${key}"`;
+		// scient(SA-AGENT-PLUGINS): begin - an inherited name such as `constructor` is not a listed field.
+		if (!Object.hasOwn(SKILL_FIELDS, key)) return `unexpected frontmatter field "${key}"`;
+		// scient(SA-AGENT-PLUGINS): end
 	}
 
 	const nameViolation = validateSkillName(frontmatter.name, dirName);
@@ -213,7 +215,7 @@ export function parseAgentPluginManifest(raw: string): AgentPluginManifestResult
 	// reporting and ignoring them rather than rejecting the plugin.
 	for (const key in parsed) {
 		const presentation = (MANIFEST_PRESENTATION_FIELDS as readonly string[]).includes(key);
-		if (!MANIFEST_FIELDS[key] && !(presentation && features.manifestPresentation)) {
+		if (!Object.hasOwn(MANIFEST_FIELDS, key) && !(presentation && features.manifestPresentation)) {
 			warnings.push(`Ignoring unknown plugin.json field "${key}"`);
 		}
 	}
@@ -254,7 +256,11 @@ export function parseAgentPluginManifest(raw: string): AgentPluginManifestResult
 	if (author !== undefined) {
 		if (!isRecord(author)) return { status: "invalid", reason: `"author" must be an object` };
 		for (const key in author) {
-			if (!AUTHOR_FIELDS[key]) return { status: "invalid", reason: `unknown "author" field "${key}"` };
+			// scient(SA-AGENT-PLUGINS): begin - an inherited name such as `constructor` is not a listed field.
+			if (!Object.hasOwn(AUTHOR_FIELDS, key)) {
+				return { status: "invalid", reason: `unknown "author" field "${key}"` };
+			}
+			// scient(SA-AGENT-PLUGINS): end
 			if (typeof author[key] !== "string") return { status: "invalid", reason: `"author.${key}" must be a string` };
 		}
 		manifest.author = author as AgentPluginManifest["author"];
@@ -394,10 +400,10 @@ async function parseStdioServer(
 	{ pluginRoot, pluginData }: AgentPluginMcpOptions,
 ): Promise<ServerEntryResult> {
 	for (const key in cfg) {
-		// scient(SA-AGENT-PLUGINS): begin - `extensions` is validated by version below.
+		// scient(SA-AGENT-PLUGINS): begin - `extensions` is validated by version below; an inherited name such as `constructor` is not a listed field.
 		if (key === "extensions") continue;
+		if (!Object.hasOwn(STDIO_FIELDS, key)) return { error: `unknown field "${key}"` };
 		// scient(SA-AGENT-PLUGINS): end
-		if (!STDIO_FIELDS[key]) return { error: `unknown field "${key}"` };
 	}
 
 	// `command` is one executable token: a bare name resolved by platform search
@@ -431,7 +437,11 @@ async function parseStdioServer(
 		for (const key in env) {
 			const value = env[key];
 			if (typeof value !== "string") return { error: `"env.${key}" must be a string` };
-			if (RESERVED_ENV_NAMES[key]) return { error: `"env" must not set reserved variable ${key}` };
+			// scient(SA-AGENT-PLUGINS): begin - an inherited name such as `constructor` is not a listed field.
+			if (Object.hasOwn(RESERVED_ENV_NAMES, key)) {
+				return { error: `"env" must not set reserved variable ${key}` };
+			}
+			// scient(SA-AGENT-PLUGINS): end
 			expandedEnv[key] = expandAgentPluginPlaceholders(value, pluginRoot, pluginData);
 		}
 	}
@@ -473,10 +483,10 @@ async function parseStdioServer(
 
 function parseRemoteServer(name: string, cfg: Record<string, unknown>, transport: "http" | "sse"): ServerEntryResult {
 	for (const key in cfg) {
-		// scient(SA-AGENT-PLUGINS): begin - `extensions` is validated by version below.
+		// scient(SA-AGENT-PLUGINS): begin - `extensions` is validated by version below; an inherited name such as `constructor` is not a listed field.
 		if (key === "extensions") continue;
+		if (!Object.hasOwn(REMOTE_FIELDS, key)) return { error: `unknown field "${key}"` };
 		// scient(SA-AGENT-PLUGINS): end
-		if (!REMOTE_FIELDS[key]) return { error: `unknown field "${key}"` };
 	}
 	const url = cfg.url;
 	if (typeof url !== "string" || url.length === 0) return { error: `"url" must be a non-empty string` };
