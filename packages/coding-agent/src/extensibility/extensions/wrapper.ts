@@ -8,6 +8,9 @@ import {
 	type AgentToolUpdateCallback,
 	type ToolLoadMode,
 } from "@oh-my-pi/pi-agent-core";
+// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
+import { currentToolDispatch } from "@oh-my-pi/pi-agent-core/scient/tool-dispatch";
+// scient(SA-AGENT-PLUGINS): end
 import type { ComputerSafetyCheck, Static, TSchema, UserContentBlock } from "@oh-my-pi/pi-ai";
 import { prompt, sanitizeText, untilAborted, toError } from "@oh-my-pi/pi-utils";
 import type { Theme } from "@oh-my-pi/pi-tui/theme/contract";
@@ -332,14 +335,18 @@ export class ExtensionToolWrapper<TParameters extends TSchema = TSchema, TDetail
 		// the loop never saw — tool commands run inside bash and direct
 		// (non-loop) execution such as Cursor exec handlers.
 		const inheritedLoopDispatch = (context as LoopAwareToolContext | undefined)?.[LOOP_DISPATCH_CONTEXT] === true;
-		const loopDispatchedToolCall =
-			(this.runner.consumeLoopToolCall?.(toolCallId, this.tool.name) ?? false) || inheritedLoopDispatch;
+		// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
+		const dispatch = context?.toolCall?.dispatch ?? currentToolDispatch();
+		const loopDispatch = this.runner.takeLoopToolCall?.(dispatch, this.tool.name);
+		const loopDispatchedToolCall = loopDispatch !== undefined || inheritedLoopDispatch;
+		// scient(SA-AGENT-PLUGINS): end
 		if (loopDispatchedToolCall && context && !inheritedLoopDispatch) {
 			(context as LoopAwareToolContext)[LOOP_DISPATCH_CONTEXT] = true;
 		}
-		const loopEmittedToolCall = this.runner.consumeToolCallEmitted(toolCallId, this.tool.name);
 		// scient(SA-AGENT-PLUGINS): begin - one portable id for this dispatch's hooks and its allow.
-		const portableCallId = this.runner.takePortableCallId?.(toolCallId, this.tool.name, loopEmittedToolCall);
+		const loopEmittedToolCall = loopDispatch?.emitted === true;
+		// Unique in the root session and its subagents, which all report one `session_id` (spec §7.3.6).
+		const portableCallId = this.runner.portableHooks ? (loopDispatch?.callId ?? crypto.randomUUID()) : undefined;
 		// scient(SA-AGENT-PLUGINS): end
 		// Resolve approval settings up front. A `deny` on the original input short-circuits before the
 		// runner is touched — an already-denied tool never emits `tool_call` — while the full gate below

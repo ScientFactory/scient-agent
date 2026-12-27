@@ -2502,14 +2502,20 @@ describe("ExtensionRunner", () => {
 			const { runner } = await setup({ "marker.ts": revise("echo revised") });
 			const executed: unknown[] = [];
 			const wrapped = wrap(bashTool(executed), runner);
-			runner.markToolCallEmitted("loop-call-id", "bash");
+			// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
+			const dispatch = {};
+			runner.markToolCallEmitted(dispatch, "bash");
+			const context = { ...toolContext("yolo"), toolCall: { dispatch } } as unknown as AgentToolContext;
+			// scient(SA-AGENT-PLUGINS): end
 			for (let i = 0; i < 2; i++) {
 				await wrapped.execute(
 					"loop-call-id",
 					{ command: "echo original" },
 					undefined,
 					undefined,
-					toolContext("yolo"),
+					// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
+					context,
+					// scient(SA-AGENT-PLUGINS): end
 				);
 			}
 			expect(executed).toEqual([{ command: "echo original" }, { command: "echo revised" }]);

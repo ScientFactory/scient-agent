@@ -7433,10 +7433,15 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	 */
 	async #beforeToolCall(ctx: BeforeToolCallContext, signal?: AbortSignal): Promise<BeforeToolCallResult | undefined> {
 		const runner = this.#extensionRunner;
-		runner?.markLoopToolCall?.(ctx.toolCall.id, ctx.tool.name);
+		// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
+		const dispatch = ctx.dispatch ?? {};
+		runner?.markLoopToolCall?.(dispatch, ctx.tool.name);
+		// scient(SA-AGENT-PLUGINS): end
 		const ttsrResult = await this.#ttsr.beforeToolCall(ctx);
 		if (ttsrResult) {
-			runner?.clearLoopToolCall?.(ctx.toolCall.id, ctx.tool.name);
+			// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
+			runner?.clearLoopToolCall?.(dispatch);
+			// scient(SA-AGENT-PLUGINS): end
 			return ttsrResult;
 		}
 		if (!runner?.hasHandlers("tool_call")) return undefined;
@@ -7454,7 +7459,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		const eventArgs = computer
 			? { actions: computer.actions, pendingSafetyChecks: computer.pendingSafetyChecks }
 			: ctx.args;
-		runner.markToolCallEmitted(ctx.toolCall.id, ctx.tool.name);
+		// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
+		const callId = runner.markToolCallEmitted(dispatch, ctx.tool.name);
+		// scient(SA-AGENT-PLUGINS): end
 		let callResult: Awaited<ReturnType<ExtensionRunner["emitToolCall"]>>;
 		try {
 			callResult = await runner.emitToolCall(
@@ -7467,15 +7474,19 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				signal,
 				// scient(SA-AGENT-PLUGINS): begin - portable PreToolUse needs the tool and its input.
 				undefined,
-				{ tool: ctx.tool, args: eventArgs },
+				{ tool: ctx.tool, args: eventArgs, callId },
 				// scient(SA-AGENT-PLUGINS): end
 			);
 		} catch (error) {
-			runner.clearLoopToolCall?.(ctx.toolCall.id, ctx.tool.name);
+			// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
+			runner.clearLoopToolCall?.(dispatch);
+			// scient(SA-AGENT-PLUGINS): end
 			throw obfuscateProviderError(this.#obfuscator, error);
 		}
 		if (callResult?.block) {
-			runner.clearLoopToolCall?.(ctx.toolCall.id, ctx.tool.name);
+			// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
+			runner.clearLoopToolCall?.(dispatch);
+			// scient(SA-AGENT-PLUGINS): end
 			return {
 				block: true,
 				reason:

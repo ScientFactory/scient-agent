@@ -69,6 +69,9 @@ import { isExcludedFromContext } from "./message-context";
 import { LiveSteeringChannel } from "./live-steering";
 import { agentPauseGate } from "./pause";
 import { type AgentRunCoverage, type AgentRunSummary, ToolCallBlockedError } from "./run-collector";
+// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
+import { withToolDispatch } from "./scient/tool-dispatch";
+// scient(SA-AGENT-PLUGINS): end
 import { SpeculativeOperationCoordinator } from "./speculative-execution";
 import {
 	type AgentTelemetry,
@@ -3275,6 +3278,10 @@ function emitAbortedAssistantMessage(
 /** Per-call outcome of the pre-dispatch prepare phase (validation + `beforeToolCall`). */
 interface PreparedToolCall {
 	tool: AgentTool<any> | undefined;
+	// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
+	/** Identity of this dispatch, shared by `beforeToolCall` and the tool's execution context. */
+	readonly dispatch: object;
+	// scient(SA-AGENT-PLUGINS): end
 	/** Validated (possibly hook-revised) execution args; raw args when validation failed. */
 	args: Record<string, unknown>;
 	/**
@@ -3525,7 +3532,9 @@ async function prepareToolCallDispatch(
 		if (tool && toolCall.name !== tool.name && toolCall.name !== tool.customWireName) {
 			toolCall.name = tool.name;
 		}
-		const entry: PreparedToolCall = { tool, args: toolCall.arguments as Record<string, unknown> };
+		// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
+		const entry: PreparedToolCall = { tool, dispatch: {}, args: toolCall.arguments as Record<string, unknown> };
+		// scient(SA-AGENT-PLUGINS): end
 		prepared.set(toolCall.id, entry);
 		let argsForExecution = toolCall.arguments as Record<string, unknown>;
 		if (intentTracing) {
@@ -3565,7 +3574,16 @@ async function prepareToolCallDispatch(
 		let beforeResult: BeforeToolCallResult | undefined;
 		try {
 			beforeResult = await beforeToolCall(
-				{ assistantMessage, toolCall, tool, args: observableArgs, context },
+				// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
+				{
+					assistantMessage,
+					toolCall,
+					tool,
+					args: observableArgs,
+					context,
+					dispatch: entry.dispatch,
+				},
+				// scient(SA-AGENT-PLUGINS): end
 				signal,
 			);
 		} catch (e) {
@@ -3738,7 +3756,10 @@ async function executeToolCalls(
 	const speculationCoordinator = SpeculativeOperationCoordinator.take(assistantMessage);
 
 	const records = toolCalls.map(toolCall => {
-		const prepared = preparedDispatch.get(toolCall.id) ?? {
+		// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
+		const prepared: PreparedToolCall = preparedDispatch.get(toolCall.id) ?? {
+			dispatch: {},
+			// scient(SA-AGENT-PLUGINS): end
 			tool: resolveToolForCall(tools, toolCall, resolveFallbackTool),
 			args: toolCall.arguments as Record<string, unknown>,
 		};
@@ -3760,6 +3781,9 @@ async function executeToolCalls(
 		return {
 			toolCall,
 			tool,
+			// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
+			dispatch: prepared.dispatch,
+			// scient(SA-AGENT-PLUGINS): end
 			args,
 			interruptible,
 			handlesToolInterrupt: interruptible && tool?.handlesToolInterrupt === true,
@@ -4082,6 +4106,9 @@ async function executeToolCalls(
 					addAdditionalContext: context => {
 						if (isNonBlankContext(context)) record.reportedContext.push(context);
 					},
+					// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
+					dispatch: record.dispatch,
+					// scient(SA-AGENT-PLUGINS): end
 				});
 				// The tool adopts its stream session's work through its own
 				// bookkeeping; whatever it left uncommitted is discarded below.
@@ -4095,23 +4122,27 @@ async function executeToolCalls(
 						: observableArgs;
 					if (abortBeforeToolExecution()) return;
 					record.executionStarted = true;
-					rawResult = await tool.execute(
-						toolCall.id,
-						privateArgs,
-						record.signal,
-						partialResult => {
-							const event: Extract<AgentEvent, { type: "tool_execution_update" }> = {
-								type: "tool_execution_update",
-								toolCallId: toolCall.id,
-								toolName: toolCall.name,
-								args: observableArgs,
-								partialResult: transformResult(coerceToolResult(partialResult).result),
-							};
-							if (stream.done) config.onDetachedToolUpdate?.(event);
-							else stream.push(event);
-						},
-						toolContext,
-					);
+					// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
+					const execute = () =>
+						tool.execute(
+							toolCall.id,
+							privateArgs,
+							record.signal,
+							partialResult => {
+								const event: Extract<AgentEvent, { type: "tool_execution_update" }> = {
+									type: "tool_execution_update",
+									toolCallId: toolCall.id,
+									toolName: toolCall.name,
+									args: observableArgs,
+									partialResult: transformResult(coerceToolResult(partialResult).result),
+								};
+								if (stream.done) config.onDetachedToolUpdate?.(event);
+								else stream.push(event);
+							},
+							toolContext,
+						);
+					rawResult = await withToolDispatch(record.dispatch, execute);
+					// scient(SA-AGENT-PLUGINS): end
 				} finally {
 					await streamSession?.discard("outer tool completed without committing stream speculation");
 				}
