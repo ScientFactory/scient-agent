@@ -1373,6 +1373,9 @@ async function readPluginRoots(
 	ctx?: LoadContext,
 ): Promise<PluginRootsResult> {
 	// scient(SA-DISCOVERY): end
+	// scient(SA-AGENT-PLUGINS): begin - a load without the project reads only the user's registries.
+	if (ctx?.withoutProject) cwd = undefined;
+	// scient(SA-AGENT-PLUGINS): end
 	const { ompRegistryPath, resolvedProjectPath, files } = await resolvePluginRegistryFiles(home, cwd);
 	// scient(SA-DISCOVERY): begin - An opt-out must not reuse cached foreign roots or touch their files.
 	const foreign = await resolveClaudeRegistry(home, cwd, resolvedProjectPath, ctx);

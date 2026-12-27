@@ -221,8 +221,12 @@ async function readConfiguredExtensions(ctx: LoadContext): Promise<ConfiguredExt
 		readYamlExtensions(user, MAIN_CONFIG_FILENAMES),
 		readSettingsExtensions(path.join(user, "settings.json")),
 	]);
-	if (projectYaml.entries !== null) return { entries: projectYaml.entries, level: "project" };
-	if (projectSettings !== null) return { entries: projectSettings, level: "project" };
+	// scient(SA-AGENT-PLUGINS): begin - a load without the project reads the user's array the project's would replace.
+	if (!ctx.withoutProject) {
+		if (projectYaml.entries !== null) return { entries: projectYaml.entries, level: "project" };
+		if (projectSettings !== null) return { entries: projectSettings, level: "project" };
+	}
+	// scient(SA-AGENT-PLUGINS): end
 	if (userYaml.entries !== null) return { entries: userYaml.entries, level: "user" };
 	if (userYaml.exists) return null;
 	if (userSettings !== null) return { entries: userSettings, level: "user" };
@@ -357,7 +361,9 @@ async function realpathOrResolved(p: string): Promise<string> {
 async function listInstalledPluginRoots(ctx: LoadContext): Promise<InjectedRoot[]> {
 	try {
 		const [plugins, marketplaceRoots] = await Promise.all([
-			getEnabledPlugins(ctx.cwd, { home: ctx.home }),
+			// scient(SA-AGENT-PLUGINS): begin - a load without the project ignores its plugins and overrides.
+			getEnabledPlugins(ctx.cwd, { home: ctx.home, withoutProject: ctx.withoutProject }),
+			// scient(SA-AGENT-PLUGINS): end
 			// scient(SA-DISCOVERY): begin - Respect the capability load’s opt-in.
 			listClaudePluginRoots(ctx.home, ctx.cwd, ctx),
 			// scient(SA-DISCOVERY): end

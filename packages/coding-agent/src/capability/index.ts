@@ -112,8 +112,11 @@ export function boundSettings(): Settings | undefined {
 }
 
 /** Disabled provider IDs in effect: the bound settings' live value, else the unbound set. */
-function disabledProviders(): ReadonlySet<string> {
-	const settings = boundSettings();
+// scient(SA-AGENT-PLUGINS): begin - a load without the project ignores the switches the project's settings set.
+function disabledProviders(withoutProject = false): ReadonlySet<string> {
+	const bound = boundSettings();
+	const settings = withoutProject ? bound?.grantAuthority() : bound;
+	// scient(SA-AGENT-PLUGINS): end
 	return settings ? cfgDisabledProviderSet.get(settings) : unboundDisabledProviders;
 }
 
@@ -340,7 +343,9 @@ async function loadImpl<T>(
  * Filter providers based on options and disabled state.
  */
 function filterProviders<T>(capability: Capability<T>, options: LoadOptions<T>): Provider<T>[] {
-	const disabled = options.includeDisabledProviders ? null : disabledProviders();
+	// scient(SA-AGENT-PLUGINS): begin - a load without the project ignores the switches the project's settings set.
+	const disabled = options.includeDisabledProviders ? null : disabledProviders(options.withoutProject);
+	// scient(SA-AGENT-PLUGINS): end
 	let providers = capability.providers as Provider<T>[];
 	if (disabled) {
 		// Snapshot even when all are enabled: a provider may register another during load.
@@ -376,6 +381,9 @@ export async function loadCapability<T>(
 	const repoRoot = await findRepoRoot(cwd);
 	const ctx: LoadContext = { cwd, home, repoRoot };
 	if (options.agentDir !== undefined) ctx.agentDir = options.agentDir;
+	// scient(SA-AGENT-PLUGINS): begin - providers skip the project's files too.
+	if (options.withoutProject) ctx.withoutProject = true;
+	// scient(SA-AGENT-PLUGINS): end
 	// scient(SA-DISCOVERY): begin - A load that names a plugin source, or includes disabled items, sees it.
 	if (options.providers) ctx.explicitProviders = new Set(options.providers);
 	if (options.includeDisabled) ctx.includeOptOutUserSources = true;
@@ -428,9 +436,11 @@ export function enableProvider(providerId: string): void {
  * Check if a provider is enabled (the whole-provider switch backed by
  * `disabledProviders`).
  */
-export function isProviderEnabled(providerId: string): boolean {
-	return !disabledProviders().has(providerId);
+// scient(SA-AGENT-PLUGINS): begin - a load without the project ignores the switches the project's settings set.
+export function isProviderEnabled(providerId: string, withoutProject = false): boolean {
+	return !disabledProviders(withoutProject).has(providerId);
 }
+// scient(SA-AGENT-PLUGINS): end
 
 /**
  * Get list of all disabled provider IDs.

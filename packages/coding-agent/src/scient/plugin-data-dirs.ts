@@ -9,7 +9,7 @@
  * and MCP servers itself. A listed root that also reaches the agent another way (`--plugin-dir`, a
  * registry install) is the same package: it loads once, and its MCP servers use the same directory.
  * Any other root keeps the directory Scient Agent derives for it. A value from a project's `.env`
- * is ignored: only the host decides which hooks run.
+ * is ignored: only the host uses this map, and a package it lists wins over any other of its name.
  */
 import * as path from "node:path";
 import { getDotenvProjectDir } from "@oh-my-pi/pi-utils/dotenv-pin";

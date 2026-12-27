@@ -157,7 +157,7 @@ export class PluginHookPromptDeniedError extends Error {
 }
 
 export class PortableHooks {
-	readonly #plugins: readonly PortableHookPlugin[];
+	#plugins: readonly PortableHookPlugin[];
 	readonly #options: PortableHooksOptions;
 	#rootSessionId: (() => string) | undefined;
 	/** Root sessions whose SessionStart already ran. */
@@ -176,6 +176,11 @@ export class PortableHooks {
 
 	get plugins(): readonly PortableHookPlugin[] {
 		return this.#plugins;
+	}
+
+	/** Runs `plugins` from the next event on; an event already running keeps the handlers it started. */
+	replacePlugins(plugins: readonly PortableHookPlugin[]): void {
+		this.#plugins = plugins;
 	}
 
 	/** Whether any enabled plugin has a handler for `event`. */

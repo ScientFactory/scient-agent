@@ -39,6 +39,10 @@ export interface LoadContext {
 	explicitProviders?: ReadonlySet<string>;
 	includeOptOutUserSources?: boolean;
 	// scient(SA-DISCOVERY): end
+	// scient(SA-AGENT-PLUGINS): begin - tell what the user and host set up apart from what a project adds.
+	/** Discover as if the project had no files of its own: no project registry, plugins, overrides or settings. */
+	withoutProject?: boolean;
+	// scient(SA-AGENT-PLUGINS): end
 	/**
 	 * Native user config dir for this load. Unset means the process-global
 	 * `getAgentDir()`; an SDK session created with its own `agentDir` passes it
@@ -107,6 +111,10 @@ export interface LoadOptions<T = unknown> {
 	cwd?: string;
 	/** Native user config dir, forwarded to {@link LoadContext.agentDir}. Default: getAgentDir() */
 	agentDir?: string;
+	// scient(SA-AGENT-PLUGINS): begin - tell what the user and host set up apart from what a project adds.
+	/** Load as if the project had no files of its own, provider switches included. Default: false */
+	withoutProject?: boolean;
+	// scient(SA-AGENT-PLUGINS): end
 	/** Include items even if they fail validation. Default: false */
 	includeInvalid?: boolean;
 	/** Include item-disabled sources for inspection. Default: false. */

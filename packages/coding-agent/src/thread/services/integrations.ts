@@ -212,6 +212,9 @@ const localProtocolOptionsCodec: RpcCodec<LocalProtocolOptions> = {
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface WirePreparedExtension {
+	// scient(SA-AGENT-PLUGINS): begin - a worker-thread subagent runs its parent's plugin hooks.
+	readonly pluginHooks?: PreparedExtension["pluginHooks"];
+	// scient(SA-AGENT-PLUGINS): end
 	readonly path: string;
 	readonly resolvedPath: string;
 	readonly error: string | null;
@@ -281,7 +284,10 @@ const preparedExtensionCodec: RpcCodec<PreparedExtension> = {
 		// Only a module path can be re-imported by the receiver; an `<inline-N>` source id never can.
 		const loadable = prepared.factory !== null && isFilesystemSourcePath(prepared.resolvedPath);
 		if (prepared.factory !== null && !loadable) reportInlineTransfer(prepared);
-		return { path: prepared.path, resolvedPath: prepared.resolvedPath, error: prepared.error, loadable };
+		// scient(SA-AGENT-PLUGINS): begin - a worker-thread subagent runs its parent's plugin hooks.
+		const { path, resolvedPath, error, pluginHooks } = prepared;
+		return { path, resolvedPath, error, loadable, ...(pluginHooks ? { pluginHooks } : {}) };
+		// scient(SA-AGENT-PLUGINS): end
 	},
 	decode: data => {
 		if (!isWirePreparedExtension(data)) throw new Error("prepared-extension: malformed wire value");
@@ -290,6 +296,9 @@ const preparedExtensionCodec: RpcCodec<PreparedExtension> = {
 			resolvedPath: data.resolvedPath,
 			error: data.error,
 			factory: data.loadable ? threadLocalFactory(data.resolvedPath) : null,
+			// scient(SA-AGENT-PLUGINS): begin - a worker-thread subagent runs its parent's plugin hooks.
+			...(data.pluginHooks ? { pluginHooks: data.pluginHooks } : {}),
+			// scient(SA-AGENT-PLUGINS): end
 		};
 	},
 };

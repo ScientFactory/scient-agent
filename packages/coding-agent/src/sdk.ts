@@ -81,7 +81,7 @@ import { createChatGptAppsExtension, requestedChatGptApps } from "./scient/chatg
 // scient(SA-CHATGPT-APPS): end
 // scient(SA-AGENT-PLUGINS): begin - portable plugin hooks for the session and its subagents.
 import { isPortableProfiledTool } from "./extensibility/portable-hooks/tool-profiles";
-import { resolveSessionPluginHooks } from "./scient/plugin-hooks";
+import { reloadSessionPluginHooks, resolveSessionPluginHooks } from "./scient/plugin-hooks";
 // scient(SA-AGENT-PLUGINS): end
 import { loadCapability, reset as resetCapabilities } from "./capability";
 import {
@@ -1003,6 +1003,14 @@ export interface CreateAgentSessionOptions {
 	 * @internal
 	 */
 	preloadedPreparedExtensions?: readonly PreparedExtension[];
+	// scient(SA-AGENT-PLUGINS): begin - an isolated child rediscovers extensions but keeps its parent's plugin hooks.
+	/**
+	 * The spawning session's plugin hooks, `null` when it runs none, for a child session that
+	 * rediscovers its extensions instead of receiving {@link preloadedPreparedExtensions}.
+	 * @internal
+	 */
+	spawnerPluginHooks?: PreparedExtension | null;
+	// scient(SA-AGENT-PLUGINS): end
 	/**
 	 * Pre-discovered custom-tool source paths from `.scient-agent/tools/`, `.claude/tools/`,
 	 * plugins, etc. When provided, the filesystem-scan inside
@@ -3728,14 +3736,18 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			customToolGenerations.set(scopeKey, { extension, paths: customToolPaths });
 		}
 		// scient(SA-AGENT-PLUGINS): begin - a root session loads its plugins' hooks; subagents inherit them through the forwarded entry.
-		const pluginHooks = await logger.time("resolveSessionPluginHooks", () =>
-			resolveSessionPluginHooks({
-				cwd,
-				isSubagent: isSubagentSession,
-				discoveryDisabled: options.disableExtensionDiscovery === true || restrictToolNames,
-				inherited: options.preloadedPreparedExtensions,
-				rootSessionId: options.rootSessionId,
-			}),
+		const pluginHookOptions = (hookCwd: string, roots: EffectiveExtensionRoots) => ({
+			cwd: hookCwd,
+			settings,
+			extensionRoots: roots,
+			isSubagent: isSubagentSession,
+			discoveryDisabled: roots.mode === "explicit-only" || restrictToolNames,
+			inherited: options.preloadedPreparedExtensions,
+			spawnerHooks: options.spawnerPluginHooks,
+			rootSessionId: options.rootSessionId,
+		});
+		let pluginHooks = await logger.time("resolveSessionPluginHooks", () =>
+			resolveSessionPluginHooks(pluginHookOptions(cwd, extensionRoots)),
 		);
 		if (pluginHooks && !extensionsResult.preparedExtensions?.includes(pluginHooks.carrier)) {
 			extensionsResult.preparedExtensions ??= [];
@@ -6909,6 +6921,14 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 						}
 					}
 				}
+				// scient(SA-AGENT-PLUGINS): begin - plugin hooks follow the session's project and the `extensions` setting, as extensions do.
+				const hadPluginHooks = pluginHooks !== undefined;
+				pluginHooks = await reloadSessionPluginHooks(pluginHooks, pluginHookOptions(cwdNow, roots));
+				if (pluginHooks && !hadPluginHooks) {
+					forwardablePreparedExtensions.set(pluginHooks.carrier.resolvedPath, pluginHooks.carrier);
+					extensionRunner.setPortableHooks(pluginHooks.hooks);
+				}
+				// scient(SA-AGENT-PLUGINS): end
 				if (!restrictToolNames && !customToolGenerations.has(scopeKey)) {
 					const generation = await loadCustomToolGeneration(cwdNow, scopeKey, roots);
 					if (generation) added.push(generation);
