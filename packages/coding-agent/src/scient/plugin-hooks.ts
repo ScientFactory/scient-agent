@@ -13,16 +13,15 @@
  * was given. An isolated run rediscovers extensions in its worktree, but its hooks stay its parent's.
  */
 import { logger } from "@oh-my-pi/pi-utils";
+import { hostEnvValue } from "@oh-my-pi/pi-utils/scient/host-env";
 import { type AgentPluginHooks, agentPluginHooksCapability } from "../capability/agent-plugin-hooks";
 import { loadCapability } from "../capability/index";
 import type { EffectiveExtensionRoots } from "../capability/types";
 import type { Settings } from "../config/settings";
-import { realpathIfExists } from "../discovery/contained-path";
+import { loadHostMappedHooks } from "../discovery/agent-plugins";
 import type { PreparedExtension } from "../extensibility/extensions/types";
 import { PortableHooks } from "../extensibility/portable-hooks";
 import { cfgExtensions } from "../extensibility/settings";
-import { hostEnvValue } from "./host-env";
-import { hostPluginDataDirs } from "./plugin-data-dirs";
 
 /**
  * Host switch: `SCIENT_AGENT_DISABLE_PLUGIN_HOOKS=1` runs the session and its subagents without
@@ -41,7 +40,7 @@ const sharedHooks = new WeakMap<PreparedExtension, PortableHooks>();
  * the user's deny hooks through its `.env`.
  */
 function pluginHooksDisabledByHost(): boolean {
-	const value = hostEnvValue(DISABLE_PLUGIN_HOOKS_ENV)?.toLowerCase();
+	const value = hostEnvValue(DISABLE_PLUGIN_HOOKS_ENV)?.trim().toLowerCase();
 	return value !== undefined && value !== "" && value !== "0" && value !== "false";
 }
 
@@ -54,27 +53,37 @@ export interface PluginHookSources {
 }
 
 /**
- * The enabled plugins with hooks, one per name. Packages the host mapped come first, then what the
- * user set up, found as if the project had no files, then what the project adds.
+ * The enabled plugins with hooks, one per name. Packages the host mapped come first, loaded for being
+ * mapped alone. Then what the user set up, found with the user's own settings, directories and
+ * environment as if the project had no files and no `.env`; then what the project adds.
  */
 async function loadHookPlugins({ cwd, settings, extensionRoots }: PluginHookSources): Promise<AgentPluginHooks[]> {
-	const userRoots: EffectiveExtensionRoots | undefined = settings &&
+	const userSettings = await settings?.hostAuthority();
+	const userRoots: EffectiveExtensionRoots | undefined = userSettings &&
 		extensionRoots && {
 			...extensionRoots,
-			configured: cfgExtensions.get(settings.grantAuthority()),
+			configured: cfgExtensions.get(userSettings),
 			configuredLevel: "user",
 		};
 	const { id } = agentPluginHooksCapability;
-	const [own, merged] = await Promise.all([
-		loadCapability<AgentPluginHooks>(id, { cwd, withoutProject: true, extensionRoots: userRoots }),
-		loadCapability<AgentPluginHooks>(id, { cwd, extensionRoots }),
+	const [mapped, own, merged] = await Promise.all([
+		loadHostMappedHooks(),
+		loadCapability<AgentPluginHooks>(id, {
+			cwd,
+			withoutProject: true,
+			settings: userSettings,
+			extensionRoots: userRoots,
+		}),
+		loadCapability<AgentPluginHooks>(id, { cwd, settings, extensionRoots }),
 	]);
-	for (const warning of new Set([...own.warnings, ...merged.warnings])) logger.warn("Plugin hooks", { warning });
-	const host = hostPluginDataDirs();
-	const hostRoots = await Promise.all(host.roots.map(async root => (await realpathIfExists(root)) ?? root));
-	const mapped = own.all.filter(item => hostRoots.some(root => host.sameRoot(root, item.root)));
+	const warnings = new Set([...own.warnings, ...merged.warnings]);
+	for (const warning of mapped.warnings ?? []) {
+		// The provider reports a mapped root too, unless a switch turned it off.
+		if (![...warnings].some(known => known.endsWith(warning))) warnings.add(warning);
+	}
+	for (const warning of warnings) logger.warn("Plugin hooks", { warning });
 	const plugins = new Map<string, AgentPluginHooks>();
-	for (const item of [...mapped, ...own.items, ...merged.items]) {
+	for (const item of [...mapped.items, ...own.items, ...merged.items]) {
 		if (plugins.has(item.name)) continue;
 		if (Object.values(item.handlers).some(list => (list?.length ?? 0) > 0)) plugins.set(item.name, item);
 	}

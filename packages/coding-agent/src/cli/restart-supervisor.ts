@@ -1,6 +1,9 @@
 import type * as Postmortem from "@oh-my-pi/pi-utils/postmortem";
 import { unsetEnv } from "@oh-my-pi/pi-utils/unset-env";
 import { OSC_7577_TOKEN_ENV } from "../utils/program-resume-token";
+// scient(SA-AGENT-PLUGINS): begin - a relaunched agent still tells a project's `.env` values from the host's.
+import { relaunchEnv } from "@oh-my-pi/pi-utils/scient/host-env";
+// scient(SA-AGENT-PLUGINS): end
 
 // The child is started from the physical binary, but /restart must still follow
 // a launcher path that has since been repointed to a new build.
@@ -52,7 +55,9 @@ export function restartLauncherArgv0(): string {
 export function requestSupervisedRestart(cmd: string[], resumeToken: string | undefined): Promise<void> | undefined {
 	if (launcherArgv0 === undefined) return undefined;
 	if (!process.send || !process.connected) throw new Error("Restart launcher disconnected");
-	const env = { ...process.env };
+	// scient(SA-AGENT-PLUGINS): begin - a relaunched agent still tells a project's `.env` values from the host's.
+	const env = relaunchEnv();
+	// scient(SA-AGENT-PLUGINS): end
 	if (resumeToken) env[OSC_7577_TOKEN_ENV] = resumeToken;
 	const request: Restart = { type: "restart", cmd, cwd: process.cwd(), env };
 	const { promise, resolve, reject } = Promise.withResolvers<void>();
@@ -63,7 +68,9 @@ export function requestSupervisedRestart(cmd: string[], resumeToken: string | un
 /** Own the terminal command's lifetime without loading the interactive runtime. */
 export async function superviseRestarts(cmd: string[], resumeToken: string | undefined): Promise<number> {
 	const launcher = process.argv0;
-	const env = { ...process.env };
+	// scient(SA-AGENT-PLUGINS): begin - a relaunched agent still tells a project's `.env` values from the host's.
+	const env = relaunchEnv();
+	// scient(SA-AGENT-PLUGINS): end
 	if (resumeToken) env[OSC_7577_TOKEN_ENV] = resumeToken;
 	let launch: Launch = { cmd, env };
 	for (;;) {

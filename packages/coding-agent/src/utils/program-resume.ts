@@ -25,6 +25,9 @@
 import * as path from "node:path";
 import { writeTerminalSequence } from "@oh-my-pi/pi-tui/driver/session";
 import { getActiveProfile, isTerminalHeadless, logger } from "@oh-my-pi/pi-utils";
+// scient(SA-AGENT-PLUGINS): begin - a profile a project's `.env` names stays the project's choice.
+import { getHostProfile } from "@oh-my-pi/pi-utils/dirs";
+// scient(SA-AGENT-PLUGINS): end
 import { restartArgv } from "../cli/flag-tables";
 import { resolveRestartCmd } from "../subprocess/worker-client";
 
@@ -114,7 +117,9 @@ export function buildResumeArgv(
 	options?: { launchArgs?: string[]; baseCmd?: string[]; report?: boolean },
 ): string[] {
 	const launchArgs = options?.launchArgs ?? process.argv.slice(2);
-	const activeProfile = getActiveProfile();
+	// scient(SA-AGENT-PLUGINS): begin - a profile a project's `.env` names stays the project's choice.
+	const activeProfile = getHostProfile() === getActiveProfile() ? getActiveProfile() : undefined;
+	// scient(SA-AGENT-PLUGINS): end
 	const dropped = new Map<string, string>();
 	const flags = restartArgv(
 		launchArgs,

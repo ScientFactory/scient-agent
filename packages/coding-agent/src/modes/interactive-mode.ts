@@ -497,6 +497,9 @@ import {
 	type WorkingSpec,
 } from "../ui/dock";
 import { markdownFenceFor } from "@oh-my-pi/pi-utils/template";
+// scient(SA-AGENT-PLUGINS): begin - a relaunched agent still tells a project's `.env` values from the host's.
+import { relaunchEnv } from "@oh-my-pi/pi-utils/scient/host-env";
+// scient(SA-AGENT-PLUGINS): end
 import { CodexResetFireworks, FIREWORKS_SHEET } from "../ui/overlays/panels/codex-reset-fireworks";
 import { ErrorBanner, type ErrorBannerAction } from "../ui/overlays/panels/error-banner";
 import { PlanReview, planReviewSheet } from "../ui/overlays/panels/plan-review";
@@ -6957,8 +6960,9 @@ export class InteractiveMode implements InteractiveModeContext {
 		if (process.platform !== "win32") {
 			try {
 				const env: Record<string, string> = {};
-				for (const key in process.env) {
-					const value = process.env[key];
+				// scient(SA-AGENT-PLUGINS): begin - a relaunched agent still tells a project's `.env` values from the host's.
+				for (const [key, value] of Object.entries(relaunchEnv())) {
+					// scient(SA-AGENT-PLUGINS): end
 					if (value !== undefined) env[key] = value;
 				}
 				// Restore the captured OSC 7577 token only for the replacement omp on this PTY.
@@ -6973,7 +6977,9 @@ export class InteractiveMode implements InteractiveModeContext {
 				stdin: "inherit",
 				stdout: "inherit",
 				stderr: "inherit",
-				...(resumeToken ? { env: { ...process.env, [OSC_7577_TOKEN_ENV]: resumeToken } } : {}),
+				// scient(SA-AGENT-PLUGINS): begin - a relaunched agent still tells a project's `.env` values from the host's.
+				env: { ...relaunchEnv(), ...(resumeToken ? { [OSC_7577_TOKEN_ENV]: resumeToken } : {}) },
+				// scient(SA-AGENT-PLUGINS): end
 			});
 			await postmortem.quit(await child.exited);
 		} catch (err) {

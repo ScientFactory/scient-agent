@@ -8,11 +8,44 @@ import { isEnoent } from "@oh-my-pi/pi-utils/fs-error";
 import { expandTilde } from "@oh-my-pi/pi-utils/path";
 import { isRecord } from "@oh-my-pi/pi-utils/type-guards";
 import { YAML } from "bun";
+// scient(SA-AGENT-PLUGINS): begin - an overlay a project's `.env` names is not the user's.
+import { hostEnvValue } from "@oh-my-pi/pi-utils/scient/host-env";
+// scient(SA-AGENT-PLUGINS): end
+
+// scient(SA-AGENT-PLUGINS): begin - an overlay a project's `.env` names is not the user's.
+const envOverlays = (value: string | undefined): string[] => value?.split(path.delimiter).filter(Boolean) ?? [];
+
+/** Overlay files only a project's `.env` names, as resolved when settings located them. */
+const projectOverlays = new Set<string>();
+
+/**
+ * `paths` ({@link configOverlayPaths}) without the overlays only a project's `.env` names, led by the
+ * host's own list where that file replaced it.
+ */
+export function hostConfigOverlayPaths(cwd: string, paths: readonly string[]): string[] {
+	const kept = paths.filter(file => !projectOverlays.has(file));
+	if (kept.length === paths.length) return kept;
+	const host = envOverlays(hostEnvValue("SCIENT_AGENT_CONFIG_FILES")).map(file =>
+		path.resolve(cwd, expandTilde(file)),
+	);
+	return [...host, ...kept];
+}
+// scient(SA-AGENT-PLUGINS): end
 
 /** Overlay files in merge order: `SCIENT_AGENT_CONFIG_FILES` entries, then `files` (the `--config` values), resolved against `cwd`. */
 export function configOverlayPaths(cwd: string, files: readonly string[] = []): string[] {
-	const env = process.env.SCIENT_AGENT_CONFIG_FILES?.split(path.delimiter).filter(Boolean) ?? [];
-	return [...env, ...files].map(file => path.resolve(cwd, expandTilde(file)));
+	// scient(SA-AGENT-PLUGINS): begin - an overlay a project's `.env` names is not the user's.
+	const resolve = (file: string) => path.resolve(cwd, expandTilde(file));
+	const listed = process.env.SCIENT_AGENT_CONFIG_FILES;
+	const env = envOverlays(listed).map(resolve);
+	const own = files.map(resolve);
+	const host = hostEnvValue("SCIENT_AGENT_CONFIG_FILES");
+	if (host !== listed) {
+		const hosts = new Set([...envOverlays(host).map(resolve), ...own]);
+		for (const file of env) if (!hosts.has(file)) projectOverlays.add(file);
+	}
+	return [...env, ...own];
+	// scient(SA-AGENT-PLUGINS): end
 }
 
 /**

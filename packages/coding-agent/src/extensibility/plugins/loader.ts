@@ -8,6 +8,9 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import {
 	getPluginsDir,
+	// scient(SA-AGENT-PLUGINS): begin - a load without the project ignores what its `.env` chose.
+	getHostPluginsDir,
+	// scient(SA-AGENT-PLUGINS): end
 	getPluginsLockfile,
 	hasFsCode,
 	isEacces,
@@ -284,7 +287,7 @@ export async function getEnabledPlugins(
 
 	// scient(SA-AGENT-PLUGINS): begin - `withoutProject` skips the project's plugins and overrides.
 	const loadPromise = withoutProject
-		? collectPluginsAtRoot(getPluginsDir(home), {}, "user", skipInvalid)
+		? collectPluginsAtRoot(getHostPluginsDir(home), {}, "user", skipInvalid)
 		: loadEnabledPlugins(cwd, home, skipInvalid);
 	// scient(SA-AGENT-PLUGINS): end
 	enabledPluginsCache.set(cacheKey, loadPromise);

@@ -9,6 +9,9 @@
 import * as os from "node:os";
 import * as path from "node:path";
 import { getProjectDir, logger } from "@oh-my-pi/pi-utils";
+// scient(SA-AGENT-PLUGINS): begin - a load without the project ignores what its `.env` chose.
+import { getHostHomeDir } from "@oh-my-pi/pi-utils/dirs";
+// scient(SA-AGENT-PLUGINS): end
 
 import type { Settings } from "../config/settings";
 import { clearCache as clearFsCache, findRepoRoot, cacheStats as fsCacheStats, invalidate as invalidateFs } from "./fs";
@@ -113,9 +116,14 @@ export function boundSettings(): Settings | undefined {
 
 /** Disabled provider IDs in effect: the bound settings' live value, else the unbound set. */
 // scient(SA-AGENT-PLUGINS): begin - a load without the project ignores the switches the project's settings set.
-function disabledProviders(withoutProject = false): ReadonlySet<string> {
-	const bound = boundSettings();
-	const settings = withoutProject ? bound?.grantAuthority() : bound;
+/** The settings a load follows: its session's when it names them, else the bound ones. */
+export function loadSettings(scope: Pick<LoadContext, "settings" | "withoutProject"> = {}): Settings | undefined {
+	const settings = scope.settings ?? boundSettings();
+	return scope.withoutProject ? settings?.grantAuthority() : settings;
+}
+
+function disabledProviders(scope?: Pick<LoadContext, "settings" | "withoutProject">): ReadonlySet<string> {
+	const settings = loadSettings(scope);
 	// scient(SA-AGENT-PLUGINS): end
 	return settings ? cfgDisabledProviderSet.get(settings) : unboundDisabledProviders;
 }
@@ -187,7 +195,9 @@ async function loadImpl<T>(
 	const disabledItems = new Set<T & { _source: SourceMeta; _shadowed?: boolean }>();
 	const allWarnings: string[] = [];
 	const contributingProviders: string[] = [];
-	const settings = boundSettings();
+	// scient(SA-AGENT-PLUGINS): begin - a load follows the settings of the session it serves.
+	const settings = loadSettings(options);
+	// scient(SA-AGENT-PLUGINS): end
 	const disabledExtensionIds = new Set<string>(
 		options.disabledExtensions ?? (settings ? cfgDisabledExtensions.get(settings) : undefined) ?? [],
 	);
@@ -344,7 +354,7 @@ async function loadImpl<T>(
  */
 function filterProviders<T>(capability: Capability<T>, options: LoadOptions<T>): Provider<T>[] {
 	// scient(SA-AGENT-PLUGINS): begin - a load without the project ignores the switches the project's settings set.
-	const disabled = options.includeDisabledProviders ? null : disabledProviders(options.withoutProject);
+	const disabled = options.includeDisabledProviders ? null : disabledProviders(options);
 	// scient(SA-AGENT-PLUGINS): end
 	let providers = capability.providers as Provider<T>[];
 	if (disabled) {
@@ -377,12 +387,15 @@ export async function loadCapability<T>(
 	}
 
 	const cwd = options.cwd ?? getProjectDir();
-	const home = os.homedir();
+	// scient(SA-AGENT-PLUGINS): begin - a load without the project ignores what its `.env` chose.
+	const home = options.withoutProject ? getHostHomeDir() : os.homedir();
+	// scient(SA-AGENT-PLUGINS): end
 	const repoRoot = await findRepoRoot(cwd);
 	const ctx: LoadContext = { cwd, home, repoRoot };
 	if (options.agentDir !== undefined) ctx.agentDir = options.agentDir;
 	// scient(SA-AGENT-PLUGINS): begin - providers skip the project's files too.
 	if (options.withoutProject) ctx.withoutProject = true;
+	if (options.settings) ctx.settings = options.settings;
 	// scient(SA-AGENT-PLUGINS): end
 	// scient(SA-DISCOVERY): begin - A load that names a plugin source, or includes disabled items, sees it.
 	if (options.providers) ctx.explicitProviders = new Set(options.providers);
@@ -437,8 +450,11 @@ export function enableProvider(providerId: string): void {
  * `disabledProviders`).
  */
 // scient(SA-AGENT-PLUGINS): begin - a load without the project ignores the switches the project's settings set.
-export function isProviderEnabled(providerId: string, withoutProject = false): boolean {
-	return !disabledProviders(withoutProject).has(providerId);
+export function isProviderEnabled(
+	providerId: string,
+	scope?: Pick<LoadContext, "settings" | "withoutProject">,
+): boolean {
+	return !disabledProviders(scope).has(providerId);
 }
 // scient(SA-AGENT-PLUGINS): end
 
