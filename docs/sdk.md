@@ -287,7 +287,7 @@ A plugin's `UserPromptSubmit` hook judges text sent with `attribution: "user"`, 
 
 `session.judgeSubmission(text)` judges text ahead of sending it. Pass the result as `judged` to `prompt` or `sendUserMessage`, queued or not, and the same text is not judged again.
 
-Two callbacks of the agent core get more than in Oh My Pi, with or without plugins. A callback that ignores the additions works as before:
+Two callbacks of the agent core receive extra values, with or without plugins. A callback that ignores the additions works as before:
 
 - `agent.addBeforeModelCallHook(hook)` calls `hook(signal, context, addInput)`. `addInput(message)` adds a recorded message to the request about to be sent.
 - `beforeToolCall` finds `dispatch` in its context: an object created for this one dispatch, which stays unique where a provider reuses a call id.
