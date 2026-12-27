@@ -1353,6 +1353,137 @@ describe("portable hooks in the runner", () => {
 			expect(session.isJudgingPrompt).toBe(false);
 		});
 
+		for (const [how, send] of [
+			["a queued prompt", (target: AgentSession) => target.prompt("BRAVO", { streamingBehavior: "followUp" })],
+			["a follow-up", (target: AgentSession) => target.followUp("BRAVO")],
+		] as const) {
+			it(`keeps a batch together when ${how} arrives while hooks judge it`, async () => {
+				const plugin = promptPlugin("batch-order");
+				slowFor(plugin, "ALPHA");
+				const { session, mock } = sessionWith(plugin, 200);
+				const batch = session.prompt("ALPHA one", { followUps: ["ALPHA two", "ALPHA three"] });
+				while (!calls(plugin).length) await Bun.sleep(10);
+				await Promise.all([batch, send(session)]);
+				await session.waitForIdle();
+				const order = positions(mock, "ALPHA one", "ALPHA two", "ALPHA three", "BRAVO");
+				expect(order[0]).toBeGreaterThan(-1);
+				expect(order).toEqual(order.toSorted((a, b) => a - b));
+			});
+		}
+
+		it("starts no queued message while hooks judge a prompt, and runs it if they refuse that prompt", async () => {
+			const plugin = promptPlugin("judged-first");
+			for (const refused of [false, true]) {
+				const { session, runner, mock } = sessionWith(plugin, 200);
+				const { promise: judged, resolve: judge } = Promise.withResolvers<void>();
+				vi.spyOn(runner, "emitPortablePromptSubmit").mockImplementation(async text => {
+					if (text !== "ALPHA one") return undefined;
+					await judged;
+					return refused ? { denial: "no" } : undefined;
+				});
+				const batch = session.prompt("ALPHA one", { followUps: ["ALPHA two"] }).catch((error: unknown) => error);
+				await session.followUp("BRAVO");
+				// The follow-up is queued on an idle session: time enough for it to start a run.
+				await Bun.sleep(300);
+				expect(mock.calls).toHaveLength(0);
+				judge();
+				await batch;
+				await session.waitForIdle();
+				const order = refused ? positions(mock, "BRAVO") : positions(mock, "ALPHA one", "ALPHA two", "BRAVO");
+				expect(order[0]).toBeGreaterThan(-1);
+				expect(order).toEqual(order.toSorted((a, b) => a - b));
+			}
+		});
+
+		it("leaves a batch that was itself queued behind what was queued before it", async () => {
+			const plugin = promptPlugin("batch-queued");
+			slowFor(plugin, "ALPHA", 300);
+			const { session, mock } = sessionWith(plugin, 3000);
+			const run = session.prompt("start");
+			while (!session.agent.state.isStreaming) await Bun.sleep(10);
+			await session.followUp("BRAVO");
+			await session.prompt("ALPHA one", { streamingBehavior: "followUp", followUps: ["ALPHA two"] });
+			await run;
+			await session.waitForIdle();
+			const order = positions(mock, "BRAVO", "ALPHA one", "ALPHA two");
+			expect(order[0]).toBeGreaterThan(-1);
+			expect(order).toEqual(order.toSorted((a, b) => a - b));
+		});
+
+		const agentNote = { customType: "note", attribution: "agent" as const, display: false, content: "AGENT NOTE" };
+
+		it("sends an agent message with follow-ups when the prompt judged before it is refused", async () => {
+			const plugin = makePlugin(
+				"refuse-then-note",
+				{ UserPromptSubmit: { sleepMs: 500, output: { decision: "deny", reason: "no" } } },
+				{ events: ["UserPromptSubmit"] },
+			);
+			fs.writeFileSync(
+				path.join(plugin.root, "handler.ts"),
+				HANDLER_SOURCE.replace(
+					"const responses",
+					'if (input.prompt !== "REFUSED") process.exit(0);\nconst responses',
+				),
+			);
+			const { session, mock } = sessionWith(plugin);
+			const refused = session.prompt("REFUSED").catch((error: unknown) => error);
+			while (!calls(plugin).length) await Bun.sleep(10);
+			await session.promptCustomMessage(agentNote, { followUps: ["AFTER NOTE"] });
+			await session.waitForIdle();
+			expect(await refused).toBeInstanceOf(PluginHookPromptDeniedError);
+			const [note, after] = positions(mock, "AGENT NOTE", "AFTER NOTE");
+			expect(note).toBeGreaterThan(-1);
+			expect(after).toBeGreaterThan(note);
+		});
+
+		it("still refuses an agent message with follow-ups as busy once the prompt judged before it runs", async () => {
+			const plugin = promptPlugin("busy-note", 300);
+			const { session, mock } = sessionWith(plugin, 1500);
+			const first = session.prompt("first");
+			while (!calls(plugin).length) await Bun.sleep(10);
+			await expect(session.promptCustomMessage(agentNote, { followUps: ["never"] })).rejects.toBeInstanceOf(
+				AgentBusyError,
+			);
+			await first;
+			await session.waitForIdle();
+			expect(calls(plugin).map(call => call.input.prompt)).toEqual(["first"]);
+			expect(mock.calls).toHaveLength(1);
+		});
+
+		it("runs the text a command returned, with its follow-ups, after a prompt that came during the command", async () => {
+			const plugin = promptPlugin("command-text");
+			const { session, mock } = sessionWith(plugin, 500);
+			const { promise: running, resolve: entered } = Promise.withResolvers<void>();
+			const { promise: finish, resolve: release } = Promise.withResolvers<void>();
+			session.setMCPPromptCommands([
+				{
+					path: "expand",
+					resolvedPath: "expand",
+					source: "project",
+					command: {
+						name: "expand",
+						description: "expand",
+						execute: async () => {
+							entered();
+							await finish;
+							return "COMMAND TEXT";
+						},
+					},
+				},
+			]);
+			const batch = session.prompt("/expand", { followUps: ["COMMAND NEXT"] });
+			await running;
+			const other = session.prompt("MEANWHILE");
+			while (!mock.calls.length) await Bun.sleep(10);
+			release();
+			await Promise.all([batch, other]);
+			await session.waitForIdle();
+			const order = positions(mock, "MEANWHILE", "COMMAND TEXT", "COMMAND NEXT");
+			expect(order[0]).toBeGreaterThan(-1);
+			expect(order).toEqual(order.toSorted((a, b) => a - b));
+			expect(session.isJudgingPrompt).toBe(false);
+		});
+
 		it("judges batched follow-ups once and delivers their context", async () => {
 			const plugin = promptPlugin("batch");
 			const { session, mock } = sessionWith(plugin);
