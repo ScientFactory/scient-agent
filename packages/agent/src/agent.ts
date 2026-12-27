@@ -572,6 +572,10 @@ export class Agent {
 	 * Unset, batches are taken as they are.
 	 */
 	queuedMessageGate?: QueuedMessageGate;
+	// scient(SA-AGENT-PLUGINS): begin - a submission keeps its place while plugin hooks judge it.
+	/** Whether a follow-up, with everything queued behind it, must wait on the queue. Unset, none does. */
+	holdsFollowUp?: (message: AgentMessage) => boolean;
+	// scient(SA-AGENT-PLUGINS): end
 	/**
 	 * Hook invoked after tool arguments are validated and before execution.
 	 * Reassign at any time to swap the implementation (e.g. on extension reload).
@@ -1914,7 +1918,12 @@ export class Agent {
 	 */
 	#nextDeliveryBatch(queue: QueuedMessageQueue): AgentMessage[] {
 		const mode = queue === "steering" ? this.#steeringMode : this.#followUpMode;
-		let batch = this.#dequeueMessages(queue === "steering" ? this.#steeringQueue : this.#followUpQueue, mode);
+		// scient(SA-AGENT-PLUGINS): begin - a submission keeps its place while plugin hooks judge it.
+		let batch = this.#dequeueMessages(
+			queue === "steering" ? this.#steeringQueue : this.#deliverableFollowUps(this.#followUpQueue),
+			mode,
+		);
+		// scient(SA-AGENT-PLUGINS): end
 		const gate = this.queuedMessageGate;
 		if (!gate || batch.length === 0) return batch;
 		let claimedEarlier: AgentMessage[] | undefined;
@@ -1930,7 +1939,9 @@ export class Agent {
 			if (queue === "steering") this.#steeringQueue = kept;
 			else this.#followUpQueue = kept;
 			dropped = true;
-			batch = this.#dequeueMessages(kept, mode);
+			// scient(SA-AGENT-PLUGINS): begin - a submission keeps its place while plugin hooks judge it.
+			batch = this.#dequeueMessages(queue === "steering" ? kept : this.#deliverableFollowUps(kept), mode);
+			// scient(SA-AGENT-PLUGINS): end
 		}
 		if (claimedEarlier) {
 			const final = new Set(batch);
@@ -1941,6 +1952,14 @@ export class Agent {
 		return batch;
 	}
 
+	// scient(SA-AGENT-PLUGINS): begin - a submission keeps its place while plugin hooks judge it.
+	/** The follow-ups ahead of the first one held back. */
+	#deliverableFollowUps(pending: readonly AgentMessage[]): readonly AgentMessage[] {
+		const held = this.holdsFollowUp ? pending.findIndex(message => this.holdsFollowUp?.(message)) : -1;
+		return held === -1 ? pending : pending.slice(0, held);
+	}
+
+	// scient(SA-AGENT-PLUGINS): end
 	#dequeueSteeringMessages(): AgentMessage[] {
 		const messages = this.#nextDeliveryBatch("steering");
 		this.#steeringQueue = this.#steeringQueue.slice(messages.length);
