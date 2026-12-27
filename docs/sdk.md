@@ -348,6 +348,11 @@ const { session } = await createAgentSession({
 - `additionalExtensionPaths`: load extra extension files
 - `disableExtensionDiscovery`: disable ambient scanning; explicit paths and
   inline factories still load
+<!-- scient(SA-AGENT-PLUGINS): begin - An explicit opt-out covers plugin hooks. -->
+
+  With it set, Agent Plugins portable hooks do not run either, whatever `extensionRoots` says.
+
+<!-- scient(SA-AGENT-PLUGINS): end -->
 - `preloadedExtensions`: reuse an extension set loaded early by the same
   session-owning process. Never pass loaded extension instances from a parent
   to another session; use `preloadedPreparedExtensions` so each session gets its

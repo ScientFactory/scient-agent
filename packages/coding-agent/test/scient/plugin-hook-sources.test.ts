@@ -12,10 +12,17 @@ import { ModelRegistry } from "@oh-my-pi/pi-coding-agent/config/model-registry";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { agentPluginSchemaId } from "@oh-my-pi/pi-coding-agent/discovery/agent-plugin-versions";
 import { injectPluginDirRoots } from "@oh-my-pi/pi-coding-agent/discovery/helpers";
+import { loadExtensions } from "@oh-my-pi/pi-coding-agent/extensibility/extensions/loader";
+import { closeExtensionParseCacheForTests } from "@oh-my-pi/pi-coding-agent/extensibility/plugins/legacy-pi-compat";
 import type { PreparedExtension } from "@oh-my-pi/pi-coding-agent/extensibility/extensions/types";
 import { type CreateAgentSessionOptions, createAgentSession } from "@oh-my-pi/pi-coding-agent/sdk";
 import { PLUGIN_DATA_DIRS_ENV } from "@oh-my-pi/pi-coding-agent/scient/plugin-data-dirs";
-import { DISABLE_PLUGIN_HOOKS_ENV, resolveSessionPluginHooks } from "@oh-my-pi/pi-coding-agent/scient/plugin-hooks";
+import {
+	DISABLE_PLUGIN_HOOKS_ENV,
+	reloadSessionPluginHooks,
+	resolveSessionPluginHooks,
+	type SessionPluginHooks,
+} from "@oh-my-pi/pi-coding-agent/scient/plugin-hooks";
 import type { AgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session";
 import type { AuthStorage } from "@oh-my-pi/pi-coding-agent/session/auth-storage";
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
@@ -174,6 +181,16 @@ describe("a project's plugin hooks", () => {
 		expect(await projectHooks()).toEqual(all);
 	});
 
+	test("load from a mapped root whatever the provider switches say, the user's own included", async () => {
+		const mapped = await writePackage(path.join(ctx.home, "mapped"), "mapped", "host-hook");
+		restoreEnvValue(PLUGIN_DATA_DIRS_ENV, JSON.stringify({ [mapped]: path.join(ctx.home, "mapped-data") }));
+		await writeRegistry(ctx.home, {
+			"guard@market": await writePackage(path.join(ctx.home, "guard"), "guard", "user-hook"),
+		});
+		await userConfig("disabledProviders:\n  - agent-plugins\n");
+		expect(await projectHooks()).toEqual(["mapped:host-hook"]);
+	});
+
 	test("never win over a package the host mapped, also when the user has one of that name", async () => {
 		const mapped = await writePackage(path.join(ctx.home, "mapped"), "guard", "host-hook");
 		restoreEnvValue(PLUGIN_DATA_DIRS_ENV, JSON.stringify({ [mapped]: path.join(ctx.home, "mapped-data") }));
@@ -199,6 +216,8 @@ describe("plugin hooks of sessions and their children", () => {
 	});
 	afterEach(async () => {
 		for (const session of sessions.splice(0).reverse()) await session.dispose();
+		// The import cache is a file in the home the test removes.
+		closeExtensionParseCacheForTests();
 	});
 	afterAll(() => authStorage.close());
 
@@ -276,6 +295,19 @@ describe("plugin hooks of sessions and their children", () => {
 		return dir;
 	};
 
+	/** Another project, whose own registry holds one package with hooks. */
+	const projectWithHooks = async () => {
+		const other = path.join(ctx.home, "other");
+		const installPath = await writePackage(path.join(other, "vendor", "second"), "second", "second-hook");
+		await writeFiles(path.join(other, ".scient-agent", "plugins"), {
+			"installed_plugins.json": JSON.stringify({
+				version: 2,
+				plugins: { "second@project": [{ scope: "project", installPath, version: "1" }] },
+			}),
+		});
+		return other;
+	};
+
 	test("an isolated child runs no hooks when its parent runs without extensions", async () => {
 		await mapHostPackage();
 		const parent = await open({ disableExtensionDiscovery: true });
@@ -295,7 +327,7 @@ describe("plugin hooks of sessions and their children", () => {
 		expect(hooksOf(await open(options))?.plugins ?? []).toEqual([]);
 	});
 
-	test("an isolated child shares its parent's hooks and leaves out what only its worktree adds", async () => {
+	test("an isolated child runs its parent's hooks and leaves out what only its worktree adds", async () => {
 		await mapHostPackage();
 		const parent = await open({});
 		expect(hooksOf(parent)?.plugins.map(plugin => plugin.name)).toEqual(["mapped"]);
@@ -303,8 +335,39 @@ describe("plugin hooks of sessions and their children", () => {
 		await writePackage(path.join(worktree, "vendor", "extra"), "extra", "worktree-hook");
 		await writeFiles(path.join(worktree, ".scient-agent"), { "config.yml": "extensions:\n  - ./vendor/extra\n" });
 		const child = await open(await isolatedChildOptions(parent, worktree));
-		// One engine: the child's events report the parent's session id and share its state.
-		expect(hooksOf(child)).toBe(hooksOf(parent)!);
+		expect(hooksOf(child)?.plugins).toEqual(hooksOf(parent)!.plugins);
+	});
+
+	test("a move changes the hooks of the session that moved and of what it spawns next, nothing else", async () => {
+		await mapHostPackage();
+		await installInProject("first", "first-hook");
+		const other = await projectWithHooks();
+		const names = (session: AgentSession) => (hooksOf(session)?.plugins ?? []).map(plugin => plugin.name).sort();
+		const spawn = (parent: AgentSession) =>
+			open({
+				parentTaskPrefix: "child",
+				cwd: parent.sessionManager.getCwd(),
+				preloadedPreparedExtensions: parent.preparedExtensions,
+			});
+		const move = async (session: AgentSession) => {
+			await session.sessionManager.moveTo(other);
+			await session.refreshProjectScope();
+		};
+		const parent = await open({});
+		const child = await spawn(parent);
+		const worktree = await worktreeDir();
+		const isolated = await open(await isolatedChildOptions(parent, worktree));
+		// A child follows its spawner, not the folder it works in.
+		await move(child);
+		await isolated.refreshProjectScope();
+		expect([parent, child, isolated].map(names)).toEqual(Array(3).fill(["first", "mapped"]));
+
+		await move(parent);
+		expect(names(parent)).toEqual(["mapped", "second"]);
+		expect([child, isolated].map(names)).toEqual(Array(2).fill(["first", "mapped"]));
+		expect(names(await spawn(parent))).toEqual(["mapped", "second"]);
+		// What a child spawns gets the child's hooks, not those its own parent switched to since.
+		expect(names(await spawn(child))).toEqual(["first", "mapped"]);
 	});
 
 	test("a child without forwarded extensions follows its parent's --no-extensions", async () => {
@@ -321,24 +384,74 @@ describe("plugin hooks of sessions and their children", () => {
 	test("a session moved to another project keeps the user's hooks and switches to that project's", async () => {
 		await mapHostPackage();
 		await installInProject("first", "first-hook");
-		const other = path.join(ctx.home, "other");
-		await writePackage(path.join(other, "vendor", "second"), "second", "second-hook");
-		await writeFiles(path.join(other, ".scient-agent", "plugins"), {
-			"installed_plugins.json": JSON.stringify({
-				version: 2,
-				plugins: {
-					"second@project": [
-						{ scope: "project", installPath: path.join(other, "vendor", "second"), version: "1" },
-					],
-				},
-			}),
-		});
+		const other = await projectWithHooks();
 		const session = await open({});
 		const names = () => (hooksOf(session)?.plugins ?? []).map(plugin => plugin.name).sort();
 		expect(names()).toEqual(["first", "mapped"]);
 		await session.sessionManager.moveTo(other);
 		await session.refreshProjectScope();
 		expect(names()).toEqual(["mapped", "second"]);
+	});
+
+	test("a child gets the first hooks its parent met after moving, though the host gave the parent loaded extensions only", async () => {
+		const extension = path.join(import.meta.dir, "fixtures", "host-command-extension.ts");
+		const { extensions, errors, runtime } = await loadExtensions([extension], projectDir());
+		expect(errors).toEqual([]);
+		// The list every child is given is optional for an SDK host.
+		const parent = await open({ preloadedExtensions: { extensions, errors, runtime } });
+		expect(hooksOf(parent)).toBeUndefined();
+		await parent.sessionManager.moveTo(await projectWithHooks());
+		await parent.refreshProjectScope();
+		expect(hooksOf(parent)?.plugins.map(plugin => plugin.name)).toEqual(["second"]);
+		const child = await open(await isolatedChildOptions(parent, await worktreeDir()));
+		expect(hooksOf(child)?.plugins).toEqual(hooksOf(parent)!.plugins);
+		// A child in the parent's own folder keeps the parent's extensions beside the hooks.
+		const shared = await open({
+			parentTaskPrefix: "child",
+			cwd: parent.sessionManager.getCwd(),
+			preloadedPreparedExtensions: parent.preparedExtensions,
+		});
+		expect(hooksOf(shared)?.plugins).toEqual(hooksOf(parent)!.plugins);
+		expect(shared.extensionRunner?.getCommand("host-command")).toBeDefined();
+	});
+
+	test("an explicit opt-out wins over the roots an SDK host passes with it", async () => {
+		await mapHostPackage();
+		const roots = { explicit: [], configured: [], configuredLevel: "user", mode: "merge" } as const;
+		expect(hooksOf(await open({ extensionRoots: () => roots }))?.plugins).toHaveLength(1);
+		const closed = await open({ extensionRoots: () => roots, disableExtensionDiscovery: true });
+		expect(hooksOf(closed)).toBeUndefined();
+	});
+});
+
+describe("plugin hooks of sessions side by side", () => {
+	test("each session follows its own source switches, whichever session was opened last", async () => {
+		const codexHome = path.join(ctx.home, "codex-home");
+		restoreEnvValue("CODEX_HOME", codexHome);
+		await writePackage(path.join(codexHome, "plugins", "cache", "market", "codex", "1.0.0"), "codex", "codex-hook");
+		await Bun.write(path.join(codexHome, "config.toml"), '[plugins."codex@market"]\nenabled = true\n');
+		await writeRegistry(ctx.home, {
+			"guard@market": await writePackage(path.join(ctx.home, "guard"), "guard", "user-hook"),
+		});
+		const guarded = Settings.isolated({ enabledProviders: ["codex-plugins"] });
+		const bare = Settings.isolated({ disabledProviders: ["agent-plugins", "codex-plugins"] });
+		const releases = [guarded, bare].map(settings => initializeWithSettings(settings));
+		const names = async (settings: Settings, current?: SessionPluginHooks) => {
+			clearDiscoveryCaches();
+			const options = { cwd: projectDir(), settings, isSubagent: false, discoveryDisabled: false };
+			const resolved = await reloadSessionPluginHooks(current, options);
+			return { resolved, names: (resolved?.hooks.plugins ?? []).map(plugin => plugin.name).sort() };
+		};
+		try {
+			// `bare` holds the process-wide binding from here on.
+			const first = await names(guarded);
+			expect(first.names).toEqual(["codex", "guard"]);
+			expect((await names(bare)).names).toEqual([]);
+			// What `/move` and an extension change do to the session opened first.
+			expect((await names(guarded, first.resolved)).names).toEqual(["codex", "guard"]);
+		} finally {
+			for (const release of releases) release();
+		}
 	});
 });
 

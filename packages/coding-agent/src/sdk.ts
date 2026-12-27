@@ -174,6 +174,9 @@ import {
 	type ToolDefinition,
 	wrapRegisteredTools,
 } from "./extensibility/extensions";
+// scient(SA-AGENT-PLUGINS): begin - a session holding only source paths imports them to forward hooks beside them.
+import { importExtensionModule } from "./extensibility/extensions/loader";
+// scient(SA-AGENT-PLUGINS): end
 import type { UserWaitTracker } from "./extensibility/extensions/user-wait";
 import { formatExtensionLoadNotifications } from "./extensibility/extensions/load-errors";
 import {
@@ -3741,7 +3744,9 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			settings,
 			extensionRoots: roots,
 			isSubagent: isSubagentSession,
-			discoveryDisabled: roots.mode === "explicit-only" || restrictToolNames,
+			// The caller's explicit opt-out wins over whatever roots it passes along.
+			discoveryDisabled:
+				options.disableExtensionDiscovery === true || roots.mode === "explicit-only" || restrictToolNames,
 			inherited: options.preloadedPreparedExtensions,
 			spawnerHooks: options.spawnerPluginHooks,
 			rootSessionId: options.rootSessionId,
@@ -3749,10 +3754,22 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		let pluginHooks = await logger.time("resolveSessionPluginHooks", () =>
 			resolveSessionPluginHooks(pluginHookOptions(cwd, extensionRoots)),
 		);
-		if (pluginHooks && !extensionsResult.preparedExtensions?.includes(pluginHooks.carrier)) {
-			extensionsResult.preparedExtensions ??= [];
-			extensionsResult.preparedExtensions.push(pluginHooks.carrier);
-		}
+		/**
+		 * Adds the hooks to the prepared extensions every child is given. A session holding only source
+		 * paths has no such list; it imports them first, since children take the list in place of the paths.
+		 */
+		const forwardPluginHooks = async (carrier: PreparedExtension): Promise<readonly PreparedExtension[]> => {
+			const imported = extensionsResult.preparedExtensions
+				? undefined
+				: await Promise.all(extensionPaths.map(extensionPath => importExtensionModule(extensionPath, cwd)));
+			const forwarded = (extensionsResult.preparedExtensions ??= imported ?? []);
+			// A subagent holds its spawner's entry: what it spawns gets its own.
+			const held = forwarded.findIndex(prepared => prepared.resolvedPath === carrier.resolvedPath);
+			forwarded.splice(held < 0 ? forwarded.length : held, held < 0 ? 0 : 1, carrier);
+			toolSession.preparedExtensions = forwarded;
+			return forwarded;
+		};
+		if (pluginHooks) await forwardPluginHooks(pluginHooks.carrier);
 		// scient(SA-AGENT-PLUGINS): end
 		const deferredExtensionPaths = restrictToolNames ? [] : (options.deferredExtensionPaths ?? []);
 		// Deferred extensions append to the forwarded lists after the session
@@ -6925,7 +6942,9 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				const hadPluginHooks = pluginHooks !== undefined;
 				pluginHooks = await reloadSessionPluginHooks(pluginHooks, pluginHookOptions(cwdNow, roots));
 				if (pluginHooks && !hadPluginHooks) {
-					forwardablePreparedExtensions.set(pluginHooks.carrier.resolvedPath, pluginHooks.carrier);
+					const forwarded = await forwardPluginHooks(pluginHooks.carrier);
+					for (const prepared of forwarded) forwardablePreparedExtensions.set(prepared.resolvedPath, prepared);
+					session.setPreparedExtensions(forwarded);
 					extensionRunner.setPortableHooks(pluginHooks.hooks);
 				}
 				// scient(SA-AGENT-PLUGINS): end
