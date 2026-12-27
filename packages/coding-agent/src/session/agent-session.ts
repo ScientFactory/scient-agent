@@ -4003,6 +4003,15 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		this.addDisposer(this.agent.addBeforeModelCallHook(() => this.#tools.reconcileHead()));
 		// Model and thinking changes are committed by the call that sends them, not when they are picked.
 		this.addDisposer(this.agent.addBeforeModelCallHook(() => this.#commitRequestShape()));
+		// scient(SA-AGENT-PLUGINS): begin - SessionStart precedes the first request of a new root session, whatever started its run.
+		this.addDisposer(
+			this.agent.addBeforeModelCallHook(async (signal, _context, addInput) => {
+				if (!this.#extensionRunner?.portableHooks) return;
+				const message = await this.#extensionRunner.emitPortableSessionStart(signal);
+				if (message) addInput(message);
+			}),
+		);
+		// scient(SA-AGENT-PLUGINS): end
 		// A session that moves to another file gets a new id for the same list: no list write tells the todo backend.
 		this.addDisposer(this.sessionManager.onPersistenceNotice(() => this.#mirrorTodoPhases()));
 		// A request past the cap mid-run stops the run before it is sent: no turn opens, nothing is billed.
@@ -12412,15 +12421,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			const basePreparation = await this.#tools.buildSystemPromptForAgentStart(recallText, isCurrent, signal);
 			laps.lap("systemPromptMs");
 			if (!isCurrent()) return cancelled;
-			// scient(SA-AGENT-PLUGINS): begin - SessionStart handlers stop when this setup is cancelled.
-			const result = await this.#extensionRunner?.emitBeforeAgentStart(
-				prompt,
-				images,
-				basePreparation.systemPrompt,
-				undefined,
-				signal,
-			);
-			// scient(SA-AGENT-PLUGINS): end
+			const result = await this.#extensionRunner?.emitBeforeAgentStart(prompt, images, basePreparation.systemPrompt);
 			laps.lap("hooksMs");
 			if (!isCurrent()) return cancelled;
 			// Overrides are opaque replacements, not string patches. Re-run only policy preparation

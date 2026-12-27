@@ -888,6 +888,68 @@ describe("portable hooks in the runner", () => {
 			expect(JSON.stringify(mock.calls[0].context.messages)).toContain("Project rules.");
 		});
 
+		const startPlugin = () =>
+			makePlugin(
+				"boot",
+				{ SessionStart: { output: { additional_context: "Project rules." } } },
+				{ events: ["SessionStart"] },
+			);
+		const requestText = (mock: ReturnType<typeof sessionWith>["mock"], index: number) =>
+			JSON.stringify(mock.calls[index].context.messages);
+
+		it("runs SessionStart ahead of a first turn an extension starts", async () => {
+			const plugin = startPlugin();
+			const { session, mock } = sessionWith(plugin);
+			await session.sendCustomMessage(
+				{ customType: "extension-note", content: "look at this", display: true, attribution: "agent" },
+				{ triggerTurn: true },
+			);
+			await session.waitForIdle();
+			await session.prompt("typed afterwards");
+			await session.waitForIdle();
+			expect(calls(plugin)).toHaveLength(1);
+			expect(mock.calls).toHaveLength(2);
+			expect(requestText(mock, 0)).toContain("Project rules.");
+			// Recorded once: every later request still carries it, from the transcript.
+			expect(requestText(mock, 1).split("Project rules.")).toHaveLength(2);
+		});
+
+		it("keeps SessionStart context for the next request when the first is cancelled before it is prepared", async () => {
+			const plugin = startPlugin();
+			const { session, mock, runner } = sessionWith(plugin);
+			const prepare = runner.emitBeforeAgentStart.bind(runner);
+			const spy = vi.spyOn(runner, "emitBeforeAgentStart").mockImplementation(async (...args) => {
+				const result = await prepare(...args);
+				void session.abort();
+				return result;
+			});
+			await session.prompt("first").catch(() => undefined);
+			await session.waitForIdle();
+			spy.mockRestore();
+			expect(mock.calls).toHaveLength(0);
+			await session.prompt("second");
+			await session.waitForIdle();
+			expect(calls(plugin)).toHaveLength(1);
+			expect(requestText(mock, 0)).toContain("Project rules.");
+		});
+
+		it("keeps SessionStart context when the request is cancelled after its handlers finished", async () => {
+			const plugin = startPlugin();
+			const { session, mock } = sessionWith(plugin);
+			const remove = session.agent.addBeforeModelCallHook(() => {
+				void session.abort();
+			});
+			await session.prompt("first").catch(() => undefined);
+			await session.waitForIdle();
+			remove();
+			expect(calls(plugin)).toHaveLength(1);
+			expect(mock.calls).toHaveLength(0);
+			await session.prompt("second");
+			await session.waitForIdle();
+			expect(calls(plugin)).toHaveLength(1);
+			expect(requestText(mock, 0).split("Project rules.")).toHaveLength(2);
+		});
+
 		const alwaysContinue = () =>
 			makePlugin(
 				"keep-going",
@@ -1463,9 +1525,11 @@ describe("portable hooks in the runner", () => {
 	it("adds SessionStart context to the first request of a new session only", async () => {
 		const plugin = makePlugin("boot", { SessionStart: { output: { additional_context: "Project rules." } } });
 		const { runner } = makeRunner(engine([plugin]));
-		const first = await runner.emitBeforeAgentStart("hello", undefined, ["system"]);
-		expect(first?.messages?.[0]).toMatchObject({ customType: PORTABLE_HOOK_CONTEXT_MESSAGE_TYPE, display: false });
-		expect(await runner.emitBeforeAgentStart("again", undefined, ["system"])).toBeUndefined();
+		expect(await runner.emitPortableSessionStart()).toMatchObject({
+			customType: PORTABLE_HOOK_CONTEXT_MESSAGE_TYPE,
+			display: false,
+		});
+		expect(await runner.emitPortableSessionStart()).toBeUndefined();
 		expect(calls(plugin)).toHaveLength(1);
 	});
 });

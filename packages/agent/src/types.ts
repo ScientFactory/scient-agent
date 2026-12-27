@@ -535,15 +535,22 @@ export interface AgentLoopConfig extends SimpleStreamOptions, AgentToolCallingOp
 	 */
 	getToolContext?: (toolCall?: ToolCallContext) => AgentToolContext | undefined;
 
+	// scient(SA-AGENT-PLUGINS): begin - `addInput` adds a message to the request about to be sent.
 	/**
 	 * Refreshes prompt/tool context from live session state before each model call.
 	 * Use this when tool availability or the system prompt can change mid-turn.
 	 *
 	 * Runs after pending messages are folded in and before provider conversion.
 	 * Mutate the agent context here; use `beforeModelCall` to inspect the
-	 * provider-bound context.
+	 * provider-bound context. `addInput` adds a message to this request and records it with the
+	 * request's other new input, so the transcript keeps it even if the request is never sent.
 	 */
-	syncContextBeforeModelCall?: (context: AgentContext, signal?: AbortSignal) => void | Promise<void>;
+	syncContextBeforeModelCall?: (
+		context: AgentContext,
+		signal: AbortSignal | undefined,
+		addInput: (message: AgentMessage) => void,
+	) => void | Promise<void>;
+	// scient(SA-AGENT-PLUGINS): end
 
 	/**
 	 * Asked after the complete provider context has been built, including

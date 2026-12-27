@@ -198,6 +198,11 @@ export class PortableHooks {
 		this.#fresh.add(sessionId);
 	}
 
+	/** Whether the root session has yet to pass SessionStart, which its first model request does. */
+	sessionStartPending(scope: PortableHookScope): boolean {
+		return !this.#started.has(this.#sessionId(scope));
+	}
+
 	/**
 	 * Runs SessionStart once for a new root session before its first model request. `isNew` is
 	 * whether the session held no conversation when the request was prepared; a resumed session
