@@ -48,11 +48,12 @@ before replaying a fix. The ledger also records retired and upstreamed work.
   Use `scient-agent mcp list` and `scient-agent mcp login <name>` for browser sign-in.
 - `SA-AGENT-PLUGINS` loads Agent Plugins 1.0.0 and 1.1.0 packages, portable hooks
   included, from every standard package source. Hooks cover the main agent, its
-  subagents and side questions (`/btw`, `/omfg`). They judge every text a person or host
-  submits, goals, `/tan` work and compaction focus included, before a model holds it;
-  refused text reaches no model later. A denial names the plugin and its reason. A
-  project's plugins may add hooks wherever its extension modules load, but never turn
-  off, hide or replace the user's or the host's. Hosts turn hooks off for
+  subagents and side questions (`/btw`, `/omfg`). They judge the text a person or host
+  submits, goals, `/tan` work and compaction focus included, before a model holds it, and
+  withhold what they refuse from later requests. The ledger entry lists what they do not
+  judge. A denial names the plugin and its reason. A project's plugins may add hooks
+  wherever its extension modules load, but do not turn off, hide or replace the user's or
+  the host's. Hosts turn hooks off for
   background sessions with `SCIENT_AGENT_DISABLE_PLUGIN_HOOKS=1`, and read the
   supported versions and components from `agentPlugins` in `--runtime-info`.
   `SCIENT_AGENT_PLUGIN_DATA_DIRS` maps package roots to shared data directories and runs
