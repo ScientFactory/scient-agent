@@ -13168,7 +13168,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		try {
 			// scient(SA-AGENT-PLUGINS): begin - Return a steer cancelled during its hook to the editor.
 			if (!(await preparing) && this.#handlesPromptSubmit(options?.attribution)) {
-				this.#reportDroppedPrompt(text, { images, richText: options?.richText }, undefined);
+				this.#reportDroppedPrompt(text, { ...options, images }, undefined);
 			}
 			// scient(SA-AGENT-PLUGINS): end
 		} finally {
@@ -13235,7 +13235,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			});
 			// scient(SA-AGENT-PLUGINS): begin - Preserve the original draft, before expansion.
 			if (!queued && this.#handlesPromptSubmit(options?.attribution)) {
-				this.#reportDroppedPrompt(text, { images, richText: options?.richText }, undefined);
+				this.#reportDroppedPrompt(text, { ...options, images }, undefined);
 			}
 			// scient(SA-AGENT-PLUGINS): end
 			return;
@@ -13787,7 +13787,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	 */
 	#reportDroppedPrompt(
 		text: string,
-		options: Pick<PromptOptions, "images" | "richText" | "synthetic"> | undefined,
+		// scient(SA-AGENT-PLUGINS): begin - a dropped prompt comes back with every attachment.
+		options: Pick<PromptOptions, "images" | "audios" | "richText" | "synthetic"> | undefined,
+		// scient(SA-AGENT-PLUGINS): end
 		followUps: PromptFollowUps | undefined,
 		reason?: string,
 	): void {
@@ -13797,6 +13799,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			text: this.#providerBoundary.obfuscateText(text) ?? text,
 			...(options?.richText && { richText: options.richText }),
 			...(options?.images?.length && { images: options.images }),
+			// scient(SA-AGENT-PLUGINS): begin - a dropped prompt comes back with every attachment.
+			...(options?.audios?.length && { audios: options.audios }),
+			// scient(SA-AGENT-PLUGINS): end
 			...(reason !== undefined && { reason }),
 			...(unsent.length > 0 && { followUps: unsent }),
 		});

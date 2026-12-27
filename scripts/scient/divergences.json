@@ -691,6 +691,7 @@
 				"packages/coding-agent/src/extensibility/portable-hooks/stop-continuation.md",
 				"packages/coding-agent/src/extensibility/portable-hooks/tool-denied.md",
 				"packages/coding-agent/src/extensibility/portable-hooks/tool-profiles.ts",
+				"packages/coding-agent/src/scient/draft-attachments.ts",
 				"packages/coding-agent/src/scient/plugin-data-dirs.ts",
 				"packages/coding-agent/src/scient/plugin-hooks.ts",
 				"packages/coding-agent/src/scient/refused-submission.ts",
@@ -754,6 +755,7 @@
 				"packages/coding-agent/src/web/search/index.ts",
 				"packages/coding-agent/test/acp-agent.test.ts",
 				"packages/coding-agent/test/discovery/agent-plugins.test.ts",
+				"packages/coding-agent/src/slash-commands/helpers/draft.ts",
 				"packages/coding-agent/test/extensions-runner.test.ts"
 			],
 			"verification": [
