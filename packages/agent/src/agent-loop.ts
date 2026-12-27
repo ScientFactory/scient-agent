@@ -1621,9 +1621,15 @@ async function runLoopBody(
 					);
 				};
 				try {
+					// scient(SA-AGENT-PLUGINS): begin - a before-model-call hook may add input to this request.
 					if (config.syncContextBeforeModelCall) {
-						await config.syncContextBeforeModelCall(currentContext, signal);
+						await config.syncContextBeforeModelCall(currentContext, signal, message => {
+							currentContext.messages.push(message);
+							newMessages.push(message);
+							turnMessages.push(message);
+						});
 					}
+					// scient(SA-AGENT-PLUGINS): end
 					prep.laps.lap("syncContextMs");
 					if (signal?.aborted && (await endAbortedBeforeModel(turnMessages, turnOpen))) return;
 

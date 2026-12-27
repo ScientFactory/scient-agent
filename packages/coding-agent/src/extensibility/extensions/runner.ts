@@ -68,12 +68,12 @@ import {
 	formatPortableStopContinuation,
 	formatPortableToolDenial,
 	PORTABLE_HOOK_CONTEXT_MESSAGE_TYPE,
-	type PortableHookContribution,
 	type PortableHookEvent,
 	type PortableHooks,
 	type PortableHookScope,
 	type PortablePromptSubmitOutcome,
 } from "../portable-hooks";
+import type { CustomMessage } from "../../session/messages";
 // scient(SA-AGENT-PLUGINS): end
 import { createNoOpUIContext } from "./noop-ui-context";
 import {
@@ -1752,7 +1752,15 @@ export class ExtensionRunner {
 	/** Installs the Agent Plugins portable hooks this session runs; a root session binds its live id. */
 	setPortableHooks(hooks: PortableHooks | undefined): void {
 		this.#portableHooks = hooks;
-		if (hooks && this.agent.kind === "main") hooks.bindRootSession(() => this.sessionId);
+		if (hooks && this.agent.kind === "main") {
+			hooks.bindRootSession(() => this.sessionId);
+			// Seen before any request writes to it, so an entry recorded ahead of the first request does not age it.
+			if (this.#holdsNoConversation()) hooks.markNewRootSession(this.sessionId);
+		}
+	}
+
+	#holdsNoConversation(): boolean {
+		return !this.sessionManager.getEntries().some(entry => entry.type === "message");
 	}
 
 	get portableHooks(): PortableHooks | undefined {
@@ -1769,8 +1777,6 @@ export class ExtensionRunner {
 				return "PostToolUse";
 			case "session_stop":
 				return main ? "Stop" : undefined;
-			case "before_agent_start":
-				return main ? "SessionStart" : undefined;
 			default:
 				return undefined;
 		}
@@ -1785,15 +1791,24 @@ export class ExtensionRunner {
 		};
 	}
 
-	#portableContextMessage(
-		event: PortableHookEvent,
-		items: PortableHookContribution[],
-	): NonNullable<BeforeAgentStartEventResult["message"]> {
+	/**
+	 * Runs SessionStart ahead of a new root session's first model request, whatever started it
+	 * (spec §7.3.4): the message that must join that request, if a handler supplied context.
+	 */
+	async emitPortableSessionStart(signal?: AbortSignal): Promise<CustomMessage | undefined> {
+		const hooks = this.#portableHooks;
+		if (!hooks || this.agent.kind !== "main") return undefined;
+		const scope = this.#portableScope(signal);
+		if (!hooks.sessionStartPending(scope)) return undefined;
+		const items = await hooks.sessionStart(scope, this.#holdsNoConversation());
+		if (items.length === 0) return undefined;
 		return {
+			role: "custom",
 			customType: PORTABLE_HOOK_CONTEXT_MESSAGE_TYPE,
-			content: formatPortableHookContext(event, items),
+			content: formatPortableHookContext("SessionStart", items),
 			display: false,
 			attribution: "agent",
+			timestamp: Date.now(),
 		};
 	}
 
@@ -3352,9 +3367,6 @@ export class ExtensionRunner {
 		images: ImageContent[] | undefined,
 		systemPrompt: string[],
 		reason: BeforeAgentStartEvent["reason"] = "prompt",
-		// scient(SA-AGENT-PLUGINS): begin - SessionStart handlers stop when the request's setup is cancelled.
-		signal?: AbortSignal,
-		// scient(SA-AGENT-PLUGINS): end
 	): Promise<BeforeAgentStartCombinedResult | undefined> {
 		if (!this.hasHandlers("before_agent_start")) return undefined;
 		const ctx = this.createContext();
@@ -3396,14 +3408,6 @@ export class ExtensionRunner {
 			}
 		}
 
-		// scient(SA-AGENT-PLUGINS): begin - SessionStart context joins the first request of a new root session.
-		const hooks = this.#portableHooks;
-		if (hooks && this.#portableEvent("before_agent_start") && hooks.handles("SessionStart")) {
-			const isNew = !this.sessionManager.getEntries().some(entry => entry.type === "message");
-			const items = await hooks.sessionStart(this.#portableScope(signal), isNew);
-			if (items.length > 0) messages.unshift(this.#portableContextMessage("SessionStart", items));
-		}
-		// scient(SA-AGENT-PLUGINS): end
 		if (messages.length > 0 || systemPromptModified) {
 			return {
 				messages: messages.length > 0 ? messages : undefined,
