@@ -98,6 +98,7 @@ export class CleanseCommandController {
 				{
 					// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
 					request,
+					pluginHooks: this.ctx.session.pluginHooks ?? null,
 					// scient(SA-AGENT-PLUGINS): end
 					all: options.all,
 					includeTests: options.includeTests,

@@ -19,9 +19,11 @@ import { loadCapability } from "../capability/index";
 import type { EffectiveExtensionRoots } from "../capability/types";
 import type { Settings } from "../config/settings";
 import { loadHostMappedHooks } from "../discovery/agent-plugins";
-import { PortableHooks } from "../extensibility/portable-hooks";
+import { formatPortableHookContext, formatPortablePromptDenial, PortableHooks } from "../extensibility/portable-hooks";
+import { PluginHookPromptDeniedError } from "../extensibility/portable-hooks/prompt-denied";
 import { cfgExtensions } from "../extensibility/settings";
 import { hostPluginDataDirs } from "./plugin-data-dirs";
+import { withJudgmentContext } from "./submissions";
 
 /**
  * Host switch: `SCIENT_AGENT_DISABLE_PLUGIN_HOOKS=1` runs the session and its subagents without
@@ -139,4 +141,44 @@ export async function reloadSessionPluginHooks(
 	if (!current) return await resolveSessionPluginHooks(options);
 	if (!options.discoveryDisabled) current.replacePlugins(await loadHookPlugins(options));
 	return current;
+}
+
+/** The hooks of a subcommand that works without a session of its own (`cleanse`, `commit`), found as a session's are. */
+export function resolveCommandPluginHooks(options: {
+	cwd: string;
+	settings: Settings;
+	sessionId: string;
+}): Promise<PortableHooks | undefined> {
+	const { cwd, settings, sessionId } = options;
+	const extensionRoots: EffectiveExtensionRoots = {
+		explicit: [],
+		mode: "merge",
+		configured: cfgExtensions.get(settings),
+		configuredLevel: settings.extensionsSourceLevel(),
+	};
+	return resolveSessionPluginHooks({
+		cwd,
+		settings,
+		extensionRoots,
+		discoveryDisabled: false,
+		rootSessionId: sessionId,
+	});
+}
+
+/**
+ * Has `hooks` judge what the user typed for such a subcommand; returns it with the context they added.
+ * @throws {PluginHookPromptDeniedError} when a hook refuses it.
+ */
+export async function judgeCommandText(
+	hooks: PortableHooks | undefined,
+	text: string,
+	scope: { cwd: string; sessionId: string; signal?: AbortSignal },
+): Promise<string> {
+	if (!hooks?.handles("UserPromptSubmit")) return text;
+	const { denials, contexts } = await hooks.userPromptSubmit(text, scope);
+	// Cancelled hooks answer nothing, which is no approval.
+	scope.signal?.throwIfAborted();
+	if (denials.length > 0) throw new PluginHookPromptDeniedError(formatPortablePromptDenial(denials));
+	const context = contexts.length > 0 ? formatPortableHookContext("UserPromptSubmit", contexts) : undefined;
+	return withJudgmentContext(text, { text, context });
 }

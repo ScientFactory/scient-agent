@@ -272,6 +272,8 @@ describe("/cleanse", () => {
 		const judge = standInJudge();
 		const requests: (string | null | undefined)[] = [];
 		vi.spyOn(cleanse, "runCleanse").mockImplementation(async (options, ui) => {
+			// Given its session's hooks, or `null`, the run judges nothing itself.
+			expect(options.pluginHooks).toBeNull();
 			requests.push(options.request ?? (await ui.promptRequest?.()));
 			return { status: "clean" } as unknown as Awaited<ReturnType<typeof cleanse.runCleanse>>;
 		});
