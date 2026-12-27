@@ -27,6 +27,7 @@ import {
 } from "./tool-profiles";
 
 export type { PortableHookEvent, PortableHookPlugin } from "../../discovery/agent-plugin-hooks-format";
+export { PluginHookPromptDeniedError } from "./prompt-denied";
 export { isPortableProfiledTool, type PortableProfiledTool, type PortableToolProfile } from "./tool-profiles";
 
 /** Custom message type of hook-supplied context in the transcript. */
@@ -146,14 +147,6 @@ export interface PortablePromptSubmitOutcome {
 	denial?: string;
 	/** Hidden context for the agent, delivered with the request. */
 	context?: string;
-}
-
-/** A request a UserPromptSubmit hook refused; nothing of it reaches the agent (spec §7.3.5). */
-export class PluginHookPromptDeniedError extends Error {
-	constructor(message: string) {
-		super(message);
-		this.name = "PluginHookPromptDeniedError";
-	}
 }
 
 export class PortableHooks {

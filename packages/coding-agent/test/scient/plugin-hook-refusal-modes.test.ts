@@ -4,13 +4,16 @@
  * collab host answers the guest with the reason.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+import type { ImageContent } from "@oh-my-pi/pi-ai";
 import { PluginHookPromptDeniedError } from "@oh-my-pi/pi-coding-agent/extensibility/portable-hooks/index";
+import { submitInteractiveInput } from "@oh-my-pi/pi-coding-agent/main";
 import { InputController } from "@oh-my-pi/pi-coding-agent/modes/controllers/input-controller";
 import { runPrintMode } from "@oh-my-pi/pi-coding-agent/modes/print-mode";
 import { createInputContext, submitDraft } from "../helpers/tcodingagen16";
 import { installInMemoryRelay } from "../collab/helpers/in-memory-relay";
 import { waitFor } from "../collab/helpers/throttled-host";
 import { cleanupCollab, hostFixture, startHost } from "../helpers/ucodingagen12";
+import { useModeHarness } from "../helpers/tcodingagen19";
 import { type CapturedStdio, captureStdio, fakePrintSession } from "../helpers/ucodingagen17";
 
 const REASON = "Blocked by policy plugin: no secrets in prompts";
@@ -63,6 +66,52 @@ describe("a request a plugin hook refused", () => {
 			expect(t.session.prompt).toHaveBeenCalledTimes(1);
 			expect(t.ctx.showError).toHaveBeenCalledWith(REASON);
 			expect(t.editor.expandedText()).toBe("deploy with key sk-123");
+		});
+
+		describe("on Enter while idle", () => {
+			const harness = useModeHarness({ terminal: { columns: 120, rows: 32 } });
+			const image: ImageContent = { type: "image", mimeType: "image/png", data: "aW1hZ2U=" };
+			const draft = {
+				text: "deploy with key sk-123 [Image #1]",
+				richText: ["deploy with key sk-123 ", { type: "image" as const, n: 1 }],
+				images: [image],
+				imageLinks: ["C:/shots/key.png"],
+			};
+
+			it("shows the reason and gives the draft back once, attachments included", async () => {
+				const { mode, session } = harness;
+				vi.spyOn(session, "prompt").mockRejectedValue(new PluginHookPromptDeniedError(REASON));
+				const showError = vi.spyOn(mode, "showError").mockReturnValue(undefined);
+				const input = mode.startPendingSubmission(draft);
+				expect(mode.composer.text()).toBe("");
+				await submitInteractiveInput(mode, session, input);
+				expect(showError).toHaveBeenCalledTimes(1);
+				expect(showError).toHaveBeenCalledWith(REASON);
+				expect(mode.composer.richText()).toMatchObject(draft.richText);
+				expect(mode.composer.pendingImages).toEqual([image]);
+				expect(mode.composer.pendingImageLinks).toEqual(["C:/shots/key.png"]);
+				expect(mode.optimisticUserMessageSignature).toBeUndefined();
+			});
+
+			it("keeps what was typed while the hook decided", async () => {
+				const { mode, session } = harness;
+				vi.spyOn(mode, "showError").mockReturnValue(undefined);
+				vi.spyOn(session, "prompt").mockImplementation(async () => {
+					mode.composer.setDraft("typed meanwhile");
+					throw new PluginHookPromptDeniedError(REASON);
+				});
+				await submitInteractiveInput(mode, session, mode.startPendingSubmission({ text: "refused" }));
+				expect(mode.composer.text()).toBe("refused\n\ntyped meanwhile");
+			});
+
+			it("leaves a refused batch to the session, which hands it back whole", async () => {
+				const { mode, session } = harness;
+				vi.spyOn(mode, "showError").mockReturnValue(undefined);
+				vi.spyOn(session, "prompt").mockRejectedValue(new PluginHookPromptDeniedError(REASON));
+				const input = mode.startPendingSubmission({ text: "one", followUps: ["two"] });
+				await submitInteractiveInput(mode, session, input);
+				expect(mode.composer.text()).toBe("");
+			});
 		});
 
 		it("queues Ctrl+Enter behind a prompt a hook is judging instead of failing as busy", async () => {
