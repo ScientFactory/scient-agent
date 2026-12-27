@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout, vi } fr
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { COLLAB_PROMPT_MESSAGE_TYPE } from "@oh-my-pi/pi-coding-agent/collab/protocol";
+import type { EvalPreludeDefinition } from "@oh-my-pi/pi-coding-agent/eval/preludes";
 import { PluginHookPromptDeniedError } from "@oh-my-pi/pi-coding-agent/extensibility/portable-hooks/prompt-denied";
 import { RpcBtwController } from "@oh-my-pi/pi-coding-agent/modes/rpc/rpc-btw";
 import { RpcGoalController } from "@oh-my-pi/pi-coding-agent/modes/rpc/rpc-goal";
@@ -186,6 +187,51 @@ describe("a refused submission", () => {
 			PluginHookPromptDeniedError,
 		);
 		await expectWithheld(created);
+	});
+});
+
+describe("text a session hands back to be edited or sent again", () => {
+	it("is judged again when it is sent from the point a rewind or the tree returned to", async () => {
+		const created = await guarded(true);
+		const { session, hooks, mock } = created;
+		for (const text of ["NOTE-1", "NOTE-2"]) {
+			await session.prompt(text);
+			await session.waitForIdle();
+		}
+		const entry = (text: string) => session.getUserMessagesForBranching().find(found => found.text === text)!.entryId;
+		hooks.onPrompt = () => ({ deny: "No more notes." });
+		hooks.prompts.length = 0;
+		const { editorText } = await session.navigateTree(entry("NOTE-2"));
+		const { selectedText } = await session.branch(entry("NOTE-1"));
+		expect([editorText, selectedText]).toEqual(["NOTE-2", "NOTE-1"]);
+		for (const text of [editorText!, selectedText]) {
+			await expect(session.prompt(text)).rejects.toBeInstanceOf(PluginHookPromptDeniedError);
+		}
+		expect(hooks.prompts).toEqual(["NOTE-2", "NOTE-1"]);
+		expect(mock.calls).toHaveLength(2);
+	});
+
+	it("is not in the session file until a hook let it through, so no resume after a crash replays it", async () => {
+		const created = await guarded(true);
+		const { session, hooks } = created;
+		await session.prompt("an allowed request");
+		await session.waitForIdle();
+		const verdict = Promise.withResolvers<void>();
+		hooks.onPrompt = async () => {
+			await verdict.promise;
+			return { deny: "Keep plans out." };
+		};
+		const pending = session.prompt(REFUSED).catch((error: unknown) => error);
+		await until(() => hooks.prompts.includes(REFUSED), "the hook");
+		const stored = async () => {
+			await session.sessionManager.flush();
+			return await Bun.file(session.sessionManager.getSessionFile()!).text();
+		};
+		expect(await stored()).not.toContain(REFUSED);
+		verdict.resolve();
+		expect(await pending).toBeInstanceOf(PluginHookPromptDeniedError);
+		expect(await stored()).not.toContain(REFUSED);
+		expect(await stored()).toContain("an allowed request");
 	});
 });
 
@@ -389,18 +435,29 @@ describe("routes that turn text into something other than a prompt", () => {
 		await expectWithheld(created);
 	});
 
-	it("does not arm /ratchet or /guided-goal with refused text", async () => {
+	it("sends no /ratchet or /guided-goal kickoff made of refused text", async () => {
 		for (const command of ["ratchet", "guided-goal"]) {
 			const created = await guarded();
-			const output: string[] = [];
-			await executeAcpBuiltinSlashCommand(`/${command} ${REFUSED}`, runtime(created, output)).catch(
-				(error: unknown) => output.push(String(error)),
+			const { session } = created;
+			const goals = new RpcGoalController(session);
+			// What the two need of a session: the ratchet's tools and prelude, a host with a goal controller.
+			const tools = vi.spyOn(session, "getEnabledToolNames").mockReturnValue(["eval", "task"]);
+			const preludes = vi
+				.spyOn(session, "getEvalPreludes")
+				.mockReturnValue([{ name: "ratchet" } as EvalPreludeDefinition]);
+			const result = await executeAcpBuiltinSlashCommand(`/${command} ${REFUSED}`, {
+				...runtime(created),
+				startGuidedGoal: (initial: string) => goals.startGuided(initial),
+			});
+			for (const spy of [tools, preludes]) spy.mockRestore();
+			if (!result || !("prompt" in result)) throw new Error(`/${command} returned no kickoff`);
+			await expect(session.prompt(result.prompt, { judged: result.judged })).rejects.toBeInstanceOf(
+				PluginHookPromptDeniedError,
 			);
-			await settle();
+			expect(created.hooks.prompts).toHaveLength(1);
 			expect(created.mock.calls).toHaveLength(0);
-			expect(created.session.getGoalModeState()).toBeUndefined();
-			// `/ratchet` needs tools this session lacks and may refuse before anything is judged.
-			expect(created.reachedModel(REFUSED)).toBe(false);
+			expect(session.getGoalModeState()).toBeUndefined();
+			await expectWithheld(created);
 		}
 	});
 });
