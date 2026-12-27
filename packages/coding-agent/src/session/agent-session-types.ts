@@ -638,6 +638,10 @@ export interface DroppedPrompt {
 	reason?: string;
 	/** {@link PromptOptions.followUps} that were never sent, in order. */
 	followUps?: PromptFollowUp[];
+	// scient(SA-AGENT-PLUGINS): begin - what a hook refused or held comes back beside a newer draft.
+	/** Plugin hooks judge submissions here, so a newer draft may well exist by now: this one goes ahead of it. */
+	joinsDraft?: true;
+	// scient(SA-AGENT-PLUGINS): end
 }
 
 /** One queued list item: plain SDK input or a complete structured composer draft. */

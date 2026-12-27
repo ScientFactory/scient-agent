@@ -5431,6 +5431,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			this.#promptDropped?.({
 				text: scheduled.text,
 				reason: `Scheduled prompt #${scheduled.id} was not sent: ${toError(error).message}`,
+				// scient(SA-AGENT-PLUGINS): begin - what a hook refused or held comes back beside a newer draft.
+				...(this.#handlesPromptSubmit() && { joinsDraft: true as const }),
+				// scient(SA-AGENT-PLUGINS): end
 			});
 			return "done";
 		}
@@ -13944,6 +13947,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			// scient(SA-AGENT-PLUGINS): end
 			...(reason !== undefined && { reason }),
 			...(unsent.length > 0 && { followUps: unsent }),
+			// scient(SA-AGENT-PLUGINS): begin - what a hook refused or held comes back beside a newer draft.
+			...(this.#handlesPromptSubmit() && { joinsDraft: true as const }),
+			// scient(SA-AGENT-PLUGINS): end
 		});
 	}
 
