@@ -166,6 +166,8 @@ export interface PortableToolCallSite {
 	args?: Record<string, unknown>;
 	/** The call's abort signal: hooks stop with the call, and an aborted call has no result to report. */
 	signal?: AbortSignal;
+	/** This dispatch's `tool_use_id`, from {@link ExtensionRunner.takePortableCallId}. */
+	callId?: string;
 }
 // scient(SA-AGENT-PLUGINS): end
 /** Combined result from all before_agent_start handlers */
@@ -872,6 +874,37 @@ export class ExtensionRunner {
 		this.#loopToolCalls.add(`${toolCallId}:${toolName}`);
 	}
 
+	// scient(SA-AGENT-PLUGINS): begin - providers reuse call ids across turns and agents, so each dispatch gets an id of its own.
+	/** `tool_use_id`s given to calls whose `tool_call` ran ahead of the wrapper. Bounded like the markers above. */
+	#portableCallIds = new Map<string, string>();
+
+	/**
+	 * The `tool_use_id` of one dispatch, unique within the root session and its subagents, which all
+	 * report one `session_id` (spec §7.3.6): the one PreToolUse already reported if the loop
+	 * `emitted` that event, else a new one. Undefined without plugin hooks.
+	 */
+	takePortableCallId(toolCallId: string, toolName: string, emitted: boolean): string | undefined {
+		if (!this.#portableHooks) return undefined;
+		const key = `${toolCallId}:${toolName}`;
+		const known = emitted ? this.#portableCallIds.get(key) : undefined;
+		this.#portableCallIds.delete(key);
+		return known ?? crypto.randomUUID();
+	}
+
+	/** Gives a call the loop announces its `tool_use_id`, for {@link takePortableCallId} to hand on. */
+	#announcePortableCall(toolCallId: string, toolName: string): string {
+		if (this.#portableCallIds.size >= 512) {
+			const oldest = this.#portableCallIds.keys().next().value;
+			if (oldest !== undefined) this.#portableCallIds.delete(oldest);
+		}
+		const key = `${toolCallId}:${toolName}`;
+		const id = crypto.randomUUID();
+		this.#portableCallIds.delete(key);
+		this.#portableCallIds.set(key, id);
+		return id;
+	}
+
+	// scient(SA-AGENT-PLUGINS): end
 	/** Clears a loop marker when pre-dispatch blocked execution before the wrapper ran. */
 	clearLoopToolCall(toolCallId: string, toolName: string): void {
 		this.#loopToolCalls.delete(`${toolCallId}:${toolName}`);
@@ -2919,7 +2952,10 @@ export class ExtensionRunner {
 		if (hooks?.handles("PostToolUse") && !portable?.signal?.aborted) {
 			const items = await hooks.postToolUse(
 				{
-					toolUseId: event.toolCallId,
+					toolUseId:
+						portable?.callId ??
+						this.takePortableCallId(event.toolCallId, event.toolName, true) ??
+						event.toolCallId,
 					toolName: event.toolName,
 					toolInput: portable?.args ?? event.input,
 					tool: portable?.tool,
@@ -3012,7 +3048,7 @@ export class ExtensionRunner {
 		if (hooks?.handles("PreToolUse") && !signal?.aborted) {
 			const outcome = await hooks.preToolUse(
 				{
-					toolUseId: event.toolCallId,
+					toolUseId: portable?.callId ?? this.#announcePortableCall(event.toolCallId, event.toolName),
 					toolName: event.toolName,
 					toolInput: aggregated.input ?? portable?.args ?? (event.input as Record<string, unknown>),
 					tool: portable?.tool,
