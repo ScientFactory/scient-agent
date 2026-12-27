@@ -53,7 +53,8 @@ import { BTW_INJECT_MESSAGE_TYPE, convertToLlm } from "@oh-my-pi/pi-coding-agent
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
 import { TempDir, untilAborted } from "@oh-my-pi/pi-utils";
 import { restoreEnvValue } from "../helpers/settings-test-state";
-import { settle, until } from "./helpers/hook-session";
+import { InProcessHooks, settle, until } from "./helpers/hook-session";
+import { auditRequest, settleAudit } from "./helpers/judged-text";
 
 const IS_WINDOWS = process.platform === "win32";
 
@@ -118,6 +119,7 @@ beforeEach(() => {
 });
 afterEach(() => {
 	temp.removeSync();
+	settleAudit();
 });
 
 /**
@@ -957,7 +959,8 @@ describe("portable hooks in the runner", () => {
 		) {
 			authStorage.keys.setRuntime("anthropic", "test-key");
 			const mock = createMockModel({
-				handler: async (_context, options) => {
+				handler: async (context, options) => {
+					if (runner.portableHooks?.handles("UserPromptSubmit")) auditRequest(context.messages);
 					if (turn) await untilAborted(options?.signal, turn).catch(() => {});
 					// The mock reports an abort it meets while it delays.
 					if (options?.signal?.aborted) return { content: [], delayMs: 1 };
@@ -1547,15 +1550,16 @@ describe("portable hooks in the runner", () => {
 		}
 
 		it("starts no queued message while hooks judge a prompt, and runs it if they refuse that prompt", async () => {
-			const plugin = promptPlugin("judged-first");
 			for (const refused of [false, true]) {
-				const { session, runner, mock } = sessionWith(plugin);
+				const { session, runner, mock } = sessionWith();
 				const { promise: judged, resolve: judge } = Promise.withResolvers<void>();
-				vi.spyOn(runner, "emitPortablePromptSubmit").mockImplementation(async text => {
+				const hooks = new InProcessHooks();
+				hooks.onPrompt = async text => {
 					if (text !== "ALPHA one") return undefined;
 					await judged;
-					return refused ? { denial: "no" } : undefined;
-				});
+					return refused ? { deny: "no" } : undefined;
+				};
+				runner.setPortableHooks(hooks);
 				const batch = session.prompt("ALPHA one", { followUps: ["ALPHA two"] }).catch((error: unknown) => error);
 				await session.followUp("BRAVO");
 				// The follow-up is queued on an idle session: time enough for it to start a run.

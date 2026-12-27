@@ -25,6 +25,7 @@ import { Shell } from "@oh-my-pi/pi-coding-agent/ui/shell/index";
 import { removeWithRetries, TempDir } from "@oh-my-pi/pi-utils";
 import { useModeHarness } from "../helpers/tcodingagen19";
 import { assistantMessage } from "../helpers/tcodingagen17";
+import { auditRequest, settleAudit } from "./helpers/judged-text";
 import { hookRunner, InProcessHooks, settle, standInJudge, until } from "./helpers/hook-session";
 
 setDefaultTimeout(60_000);
@@ -34,11 +35,20 @@ const REASON = "Keep plans out.";
 
 afterEach(() => {
 	vi.restoreAllMocks();
+	settleAudit();
 });
+
+const auditedModel = () =>
+	createMockModel({
+		handler: context => {
+			auditRequest(context.messages);
+			return { content: ["done"] };
+		},
+	});
 
 describe("in interactive mode", () => {
 	let hooks: InProcessHooks;
-	const mock = createMockModel({ handler: () => ({ content: ["done"] }) });
+	const mock = auditedModel();
 	const harness = useModeHarness({
 		terminal: { columns: 120, rows: 32 },
 		agent: { streamFn: mock.stream },
@@ -86,7 +96,7 @@ describe("in interactive mode", () => {
 
 describe("text the interface would send again by itself", () => {
 	let hooks: InProcessHooks;
-	const mock = createMockModel({ handler: () => ({ content: ["done"] }) });
+	const mock = auditedModel();
 	const harness = useModeHarness({
 		terminal: { columns: 120, rows: 32 },
 		agent: { streamFn: mock.stream },
@@ -144,7 +154,7 @@ describe("text the interface would send again by itself", () => {
 
 describe("a command typed with refused text", () => {
 	let hooks: InProcessHooks;
-	const mock = createMockModel({ handler: () => ({ content: ["done"] }) });
+	const mock = auditedModel();
 	const harness = useModeHarness({
 		terminal: { columns: 120, rows: 32 },
 		agent: { streamFn: mock.stream },
@@ -374,6 +384,7 @@ describe("over RPC", () => {
 					.map(route => `${route} ${REFUSED}`)
 					.sort(),
 			);
+			expect(await Bun.file(path.join(dir, "unjudged.jsonl")).exists()).toBe(false);
 			for (const route of ["compact", "handoff", "navigate_tree", "goal"]) expect(outcomes[route]).toContain(REASON);
 		} finally {
 			await client.stop();
