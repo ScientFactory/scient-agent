@@ -50,7 +50,8 @@ before replaying a fix. The ledger also records retired and upstreamed work.
   included, from every standard package source. Hooks cover the main agent, its
   subagents and side questions (`/btw`, `/omfg`). They judge the text a person or host
   submits, goals, `/tan` work and compaction focus included, before a model holds it, and
-  withhold what they refuse from later requests. The ledger entry lists what they do not
+  withhold what they refuse from later requests, also what is typed for `cleanse` and
+  `commit --context`. The ledger entry lists what they do not
   judge. A denial names the plugin and its reason. A project's plugins may add hooks
   wherever its extension modules load, but do not turn off, hide or replace the user's or
   the host's. Hosts turn hooks off for
