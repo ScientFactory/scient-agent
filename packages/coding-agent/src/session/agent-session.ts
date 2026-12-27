@@ -13475,6 +13475,8 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			// scient(SA-AGENT-PLUGINS): begin - A submission keeps its place while hooks judge it.
 			/** The prompt this message comes from; without one it takes a place of its own. */
 			owner?: PromptDispatchOutcome;
+			/** See {@link SendUserMessageOptions.judged}. */
+			judged?: SubmissionJudgment;
 			// scient(SA-AGENT-PLUGINS): end
 		},
 	): Promise<boolean> {
@@ -13508,7 +13510,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			}));
 		// scient(SA-AGENT-PLUGINS): begin - Direct prompts already ran the hook on their prepared input.
 		let pluginContext: CustomMessage | undefined;
-		if (!options?.preparedInput && this.#handlesPromptSubmit(attribution)) {
+		const judged = options?.judged;
+		if (judged && judged.text === text) {
+			if (judged.context) pluginContext = this.#hookContextMessage(judged.context);
+		} else if (!options?.preparedInput && this.#handlesPromptSubmit(attribution)) {
 			if (this.#promptGeneration !== generation) return false;
 			pluginContext = await this.#pluginPromptSubmit(input.model, attribution);
 			if (this.#promptGeneration !== generation) return false;
@@ -14755,6 +14760,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				!(await this.#queueUserMessage(text, images, queueMode, {
 					attribution: options?.attribution,
 					rawText: text,
+					// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+					...(options?.judged && { judged: options.judged }),
+					// scient(SA-AGENT-PLUGINS): end
 				}))
 			) {
 				throw new PromptDroppedError();
