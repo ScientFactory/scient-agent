@@ -76,6 +76,20 @@ const idleRoutes: Record<string, (session: AgentSession) => Promise<unknown>> = 
 		session.sendCustomMessage(custom("host-note"), { triggerTurn: true }),
 	"a custom message kept for the user's next turn": session =>
 		session.sendCustomMessage({ ...custom("host-note"), display: false }, { deliverAs: "nextTurn" }),
+	"the structured arguments of a skill an SDK host sends": async session => {
+		const skill = { name: "plan", filePath: "/skills/plan/SKILL.md", baseDir: "/skills/plan" };
+		const built = await session.renderUserSkillPrompt(
+			skill,
+			{ args: REFUSED, argsRichText: [`please ${REFUSED} with `, { type: "skill", name: "other" }] },
+			"Plan the work.",
+		);
+		// Kept beside the message's text, which a model gets with it.
+		expect(built.message).not.toContain(REFUSED);
+		await session.sendCustomMessage(
+			{ ...custom(SKILL_PROMPT_MESSAGE_TYPE), content: built.message, details: built.details },
+			{ triggerTurn: true },
+		);
+	},
 	"side question": session => session.runEphemeralTurn({ promptText: `<q>${REFUSED}</q>`, submission: REFUSED }),
 };
 
