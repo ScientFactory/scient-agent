@@ -693,6 +693,7 @@
 				"packages/coding-agent/src/extensibility/portable-hooks/tool-profiles.ts",
 				"packages/coding-agent/src/scient/draft-attachments.ts",
 				"packages/coding-agent/src/scient/plugin-data-dirs.ts",
+				"packages/coding-agent/src/scient/plugin-hooks-codec.ts",
 				"packages/coding-agent/src/scient/plugin-hooks.ts",
 				"packages/coding-agent/src/scient/refused-submission.ts",
 				"packages/coding-agent/src/scient/submission-order.ts",
@@ -786,14 +787,17 @@
 				"packages/coding-agent/test/modes/controllers/tan-command-controller.test.ts",
 				"packages/coding-agent/test/rpc-wire/conformance.types.ts",
 				"packages/coding-agent/src/session/agent-session-handle.ts",
+				"packages/coding-agent/src/task/persisted-revive.ts",
+				"packages/coding-agent/src/task/structured-subagent.ts",
 				"packages/coding-agent/src/thread/remote-agent-session.ts",
 				"packages/coding-agent/src/thread/services/agents.ts",
 				"packages/coding-agent/src/thread/session-mirror.ts",
 				"packages/coding-agent/src/thread/session-publisher.ts",
+				"packages/coding-agent/src/tools/registry.ts",
+				"packages/coding-agent/src/vibe/runtime.ts",
 				"packages/coding-agent/test/fixtures/agents-bridge-worker.ts",
 				"packages/coding-agent/test/thread/agents-bridge.test.ts",
-				"packages/coding-agent/test/selector-controller-tree-summary.test.ts",
-				"packages/coding-agent/src/task/isolation-runner.ts"
+				"packages/coding-agent/test/selector-controller-tree-summary.test.ts"
 			],
 			"verification": [
 				"bun --cwd=packages/coding-agent test test/scient/agent-plugins-1-1.test.ts test/scient/portable-hooks.test.ts test/scient/portable-hook-profiles.test.ts test/scient/plugin-hook-refusal-modes.test.ts test/scient/plugin-hook-sources.test.ts test/scient/plugin-hooks-project-env.test.ts test/scient/submission-order.test.ts test/scient/submission-route-modes.test.ts test/scient/submission-routes.test.ts test/scient/tool-dispatch-hooks.test.ts test/discovery/agent-plugins.test.ts test/scient/runtime-info.test.ts test/acp-agent.test.ts"

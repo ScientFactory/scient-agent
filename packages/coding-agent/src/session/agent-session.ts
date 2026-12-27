@@ -843,6 +843,7 @@ import { setSubmissionJudge, type SubmissionJudgment } from "../scient/submissio
 import {
 	PluginHookPromptDeniedError,
 	PORTABLE_HOOK_CONTEXT_MESSAGE_TYPE,
+	type PortableHooks,
 	type PortablePromptSubmitOutcome,
 } from "../extensibility/portable-hooks";
 // scient(SA-AGENT-PLUGINS): end
@@ -1379,9 +1380,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	}
 
 	/** Parent-imported extension factories, forwarded to session forks (`/tan`) to rebind runtime providers. */
-	// scient(SA-AGENT-PLUGINS): begin - a project can bring the first plugin hooks after the session started.
-	#preparedExtensions: readonly PreparedExtension[] | undefined;
-	// scient(SA-AGENT-PLUGINS): end
+	readonly #preparedExtensions: readonly PreparedExtension[] | undefined;
 
 	/**
 	 * Session-independent imported extension factories safe to rebind in child
@@ -1392,10 +1391,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		return this.#preparedExtensions;
 	}
 
-	// scient(SA-AGENT-PLUGINS): begin - children spawned from now on inherit the hooks the session gained.
-	/** Replaces the prepared extensions forwarded to children, once the session has such a list to share. */
-	setPreparedExtensions(prepared: readonly PreparedExtension[]): void {
-		this.#preparedExtensions = prepared;
+	// scient(SA-AGENT-PLUGINS): begin - a child is told which plugin hooks its parent runs.
+	/** The plugin hooks this session runs, for the sessions it spawns; `null` when it runs none. */
+	get pluginHooks(): PortableHooks | null {
+		return this.#extensionRunner?.portableHooks ?? null;
 	}
 
 	// scient(SA-AGENT-PLUGINS): end

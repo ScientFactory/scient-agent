@@ -14,14 +14,13 @@ import { agentPluginSchemaId } from "@oh-my-pi/pi-coding-agent/discovery/agent-p
 import { injectPluginDirRoots } from "@oh-my-pi/pi-coding-agent/discovery/helpers";
 import { loadExtensions } from "@oh-my-pi/pi-coding-agent/extensibility/extensions/loader";
 import { closeExtensionParseCacheForTests } from "@oh-my-pi/pi-coding-agent/extensibility/plugins/legacy-pi-compat";
-import type { PreparedExtension } from "@oh-my-pi/pi-coding-agent/extensibility/extensions/types";
+import { PortableHooks } from "@oh-my-pi/pi-coding-agent/extensibility/portable-hooks/index";
 import { type CreateAgentSessionOptions, createAgentSession } from "@oh-my-pi/pi-coding-agent/sdk";
 import { PLUGIN_DATA_DIRS_ENV } from "@oh-my-pi/pi-coding-agent/scient/plugin-data-dirs";
 import {
 	DISABLE_PLUGIN_HOOKS_ENV,
 	reloadSessionPluginHooks,
 	resolveSessionPluginHooks,
-	type SessionPluginHooks,
 } from "@oh-my-pi/pi-coding-agent/scient/plugin-hooks";
 import type { AgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session";
 import type { AuthStorage } from "@oh-my-pi/pi-coding-agent/session/auth-storage";
@@ -41,6 +40,7 @@ import {
 	writeRegistry,
 } from "../helpers/tcodingagen30-discovery-plugins";
 import { executorOptions, mockCreateAgentSession, yieldingSession } from "../helpers/ucodingagen9";
+import { until } from "./helpers/hook-session";
 
 const ctx = useTempHome("plugin-hook-sources-");
 const projectDir = () => path.join(ctx.home, "project");
@@ -107,10 +107,9 @@ async function projectHooks(options: { discoveryDisabled?: boolean } = {}): Prom
 		const resolved = await resolveSessionPluginHooks({
 			cwd: projectDir(),
 			settings,
-			isSubagent: false,
 			discoveryDisabled: options.discoveryDisabled ?? false,
 		} as Parameters<typeof resolveSessionPluginHooks>[0]);
-		return (resolved?.hooks.plugins ?? [])
+		return (resolved?.plugins ?? [])
 			.map(plugin => `${plugin.name}:${plugin.handlers.UserPromptSubmit?.[0]?.command}`)
 			.sort();
 	} finally {
@@ -261,6 +260,7 @@ describe("plugin hooks of sessions and their children", () => {
 				keepAlive: false,
 				extensionRoots: () => parent.effectiveExtensionRoots,
 				preloadedPreparedExtensions: parent.preparedExtensions,
+				pluginHooks: parent.pluginHooks,
 				preloadedExtensionPaths: [],
 			}),
 			context: { repoRoot: projectDir() },
@@ -283,6 +283,28 @@ describe("plugin hooks of sessions and their children", () => {
 		if (!forwarded) throw new Error("the isolated run created no session");
 		const { sessionManager: _manager, settings: _settings, modelRegistry: _models, ...rest } = forwarded;
 		return { ...rest, cwd: worktree, systemPrompt: undefined, expectedAgentRef: undefined };
+	};
+
+	/** What `parent`'s own `task` tool hands `createAgentSession` for the child it spawns. */
+	const taskChildOptions = async (parent: AgentSession): Promise<CreateAgentSessionOptions> => {
+		const spy = mockCreateAgentSession(yieldingSession().session);
+		try {
+			const name = `Child${sessions.length}`;
+			await parent.getToolByName("task")!.execute("spawn", { agent: "task", name, task: "Report." });
+			await until(() => spy.mock.calls.length > 0, "the task tool to create its child");
+			const forwarded = spy.mock.calls[0]![0]!;
+			const { sessionManager: _manager, settings: _settings, modelRegistry: _models, ...rest } = forwarded;
+			return { ...rest, systemPrompt: undefined, expectedAgentRef: undefined };
+		} finally {
+			spy.mockRestore();
+		}
+	};
+
+	/** A parent whose host gave it loaded extensions and their paths, but no prepared factories. */
+	const parentOfLoadedExtensions = async (options: CreateAgentSessionOptions) => {
+		const extension = path.join(import.meta.dir, "fixtures", "host-command-extension.ts");
+		const { extensions, runtime } = await loadExtensions([extension], projectDir());
+		return await open({ preloadedExtensions: { extensions, errors: [], runtime }, ...options });
 	};
 
 	const mapHostPackage = async () => {
@@ -348,6 +370,7 @@ describe("plugin hooks of sessions and their children", () => {
 				parentTaskPrefix: "child",
 				cwd: parent.sessionManager.getCwd(),
 				preloadedPreparedExtensions: parent.preparedExtensions,
+				pluginHooks: parent.pluginHooks,
 			});
 		const move = async (session: AgentSession) => {
 			await session.sessionManager.moveTo(other);
@@ -368,6 +391,22 @@ describe("plugin hooks of sessions and their children", () => {
 		expect(names(await spawn(parent))).toEqual(["mapped", "second"]);
 		// What a child spawns gets the child's hooks, not those its own parent switched to since.
 		expect(names(await spawn(child))).toEqual(["first", "mapped"]);
+	});
+
+	test("a task child runs its parent's hooks, and none when the host turned the parent's off", async () => {
+		await mapHostPackage();
+		// Discovery is on for whoever reads the roots alone: only the parent knows it was switched off.
+		const roots = { explicit: [], configured: [], configuredLevel: "user", mode: "merge" } as const;
+		const extensionRoots = () => roots;
+		const bare = await parentOfLoadedExtensions({ extensionRoots, disableExtensionDiscovery: true });
+		expect(hooksOf(bare)).toBeUndefined();
+		const child = await open(await taskChildOptions(bare));
+		expect(hooksOf(child)?.plugins ?? []).toEqual([]);
+		expect(child.extensionRunner?.getCommand("host-command")).toBeDefined();
+
+		const guarded = await parentOfLoadedExtensions({ extensionRoots });
+		const names = hooksOf(await open(await taskChildOptions(guarded)))?.plugins.map(plugin => plugin.name);
+		expect(names).toEqual(["mapped"]);
 	});
 
 	test("a child without forwarded extensions follows its parent's --no-extensions", async () => {
@@ -394,11 +433,7 @@ describe("plugin hooks of sessions and their children", () => {
 	});
 
 	test("a child gets the first hooks its parent met after moving, though the host gave the parent loaded extensions only", async () => {
-		const extension = path.join(import.meta.dir, "fixtures", "host-command-extension.ts");
-		const { extensions, errors, runtime } = await loadExtensions([extension], projectDir());
-		expect(errors).toEqual([]);
-		// The list every child is given is optional for an SDK host.
-		const parent = await open({ preloadedExtensions: { extensions, errors, runtime } });
+		const parent = await parentOfLoadedExtensions({});
 		expect(hooksOf(parent)).toBeUndefined();
 		await parent.sessionManager.moveTo(await projectWithHooks());
 		await parent.refreshProjectScope();
@@ -410,6 +445,8 @@ describe("plugin hooks of sessions and their children", () => {
 			parentTaskPrefix: "child",
 			cwd: parent.sessionManager.getCwd(),
 			preloadedPreparedExtensions: parent.preparedExtensions,
+			preloadedExtensionPaths: [...(parent.extensionPaths ?? [])],
+			pluginHooks: parent.pluginHooks,
 		});
 		expect(hooksOf(shared)?.plugins).toEqual(hooksOf(parent)!.plugins);
 		expect(shared.extensionRunner?.getCommand("host-command")).toBeDefined();
@@ -436,11 +473,11 @@ describe("plugin hooks of sessions side by side", () => {
 		const guarded = Settings.isolated({ enabledProviders: ["codex-plugins"] });
 		const bare = Settings.isolated({ disabledProviders: ["agent-plugins", "codex-plugins"] });
 		const releases = [guarded, bare].map(settings => initializeWithSettings(settings));
-		const names = async (settings: Settings, current?: SessionPluginHooks) => {
+		const names = async (settings: Settings, current?: PortableHooks) => {
 			clearDiscoveryCaches();
-			const options = { cwd: projectDir(), settings, isSubagent: false, discoveryDisabled: false };
+			const options = { cwd: projectDir(), settings, discoveryDisabled: false };
 			const resolved = await reloadSessionPluginHooks(current, options);
-			return { resolved, names: (resolved?.hooks.plugins ?? []).map(plugin => plugin.name).sort() };
+			return { resolved, names: (resolved?.plugins ?? []).map(plugin => plugin.name).sort() };
 		};
 		try {
 			// `bare` holds the process-wide binding from here on.
@@ -462,25 +499,24 @@ describe("plugin hooks in worker threads", () => {
 		clearDiscoveryCaches();
 		const parent = await resolveSessionPluginHooks({
 			cwd: projectDir(),
-			isSubagent: false,
 			discoveryDisabled: false,
 		});
 		if (!parent) throw new Error("the parent has no hooks");
+		parent.bindRootSession(() => "root");
 		// The codecs a worker's link registers: how an executor option crosses the thread boundary.
 		const codecs: RpcCodec<unknown>[] = [];
 		integrationsThreadService.installMain?.({
 			link: { codec: (codec: RpcCodec<unknown>) => void codecs.push(codec), exportClass: () => {} },
 		} as unknown as WorkerPeer);
-		const codec = codecs.find(candidate => candidate.is(parent.carrier));
-		if (!codec) throw new Error("no codec takes a prepared extension");
-		const received = codec.decode(structuredClone(codec.encode(parent.carrier))) as PreparedExtension;
+		const codec = codecs.find(candidate => candidate.is(parent));
+		if (!codec) throw new Error("no codec takes plugin hooks");
+		const received = codec.decode(structuredClone(codec.encode(parent))) as PortableHooks;
 		const worker = await resolveSessionPluginHooks({
 			cwd: projectDir(),
-			isSubagent: true,
 			discoveryDisabled: false,
-			inherited: [received],
-			rootSessionId: "root",
+			inherited: received,
 		});
-		expect(worker?.hooks.plugins).toEqual(parent.hooks.plugins);
+		expect(worker?.plugins).toEqual(parent.plugins);
+		expect(worker?.rootSessionId).toBe("root");
 	});
 });

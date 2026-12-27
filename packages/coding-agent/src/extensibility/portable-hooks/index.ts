@@ -205,6 +205,11 @@ export class PortableHooks {
 		return this.#plugins.some(plugin => (plugin.handlers[event]?.length ?? 0) > 0);
 	}
 
+	/** The root session's id now, once one is bound. */
+	get rootSessionId(): string | undefined {
+		return this.#rootSessionId?.();
+	}
+
 	/** Binds the root session whose live id every invocation reports as `session_id`. */
 	bindRootSession(sessionId: () => string): void {
 		this.#rootSessionId = sessionId;
