@@ -1375,7 +1375,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	}
 
 	/** Parent-imported extension factories, forwarded to session forks (`/tan`) to rebind runtime providers. */
-	readonly #preparedExtensions: readonly PreparedExtension[] | undefined;
+	// scient(SA-AGENT-PLUGINS): begin - a project can bring the first plugin hooks after the session started.
+	#preparedExtensions: readonly PreparedExtension[] | undefined;
+	// scient(SA-AGENT-PLUGINS): end
 
 	/**
 	 * Session-independent imported extension factories safe to rebind in child
@@ -1386,6 +1388,13 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		return this.#preparedExtensions;
 	}
 
+	// scient(SA-AGENT-PLUGINS): begin - children spawned from now on inherit the hooks the session gained.
+	/** Replaces the prepared extensions forwarded to children, once the session has such a list to share. */
+	setPreparedExtensions(prepared: readonly PreparedExtension[]): void {
+		this.#preparedExtensions = prepared;
+	}
+
+	// scient(SA-AGENT-PLUGINS): end
 	/** Source paths of the parent's loaded extensions; forwarded to `/tan` forks as the prepared-extension fallback. */
 	readonly #extensionPaths: readonly string[] | undefined;
 

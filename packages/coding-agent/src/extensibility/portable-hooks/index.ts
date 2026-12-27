@@ -155,19 +155,30 @@ export interface PortablePromptSubmitOutcome {
 export class PortableHooks {
 	#plugins: readonly PortableHookPlugin[];
 	readonly #options: PortableHooksOptions;
-	#rootSessionId: (() => string) | undefined;
-	/** Root sessions whose SessionStart already ran. */
+	#rootSessionId: (() => string | undefined) | undefined;
+	/** Root sessions past SessionStart: its context, if any, joined their first main request. */
 	readonly #started = new Set<string>();
 	/** Root sessions known to be new: a SessionStart still applies though they hold messages (a fork). */
 	readonly #fresh = new Set<string>();
 	/** Allows still valid for one pending call, keyed by `tool_use_id`, with the input they were given for. */
 	readonly #allowed = new Map<string, string>();
 	/** Failure diagnostics already shown, so a broken handler does not flood the user. */
-	readonly #reported = new Set<string>();
+	readonly #reported: Set<string>;
 
-	constructor(plugins: readonly PortableHookPlugin[], options: PortableHooksOptions = {}) {
+	/** `spawner`: the hooks of the session that spawned this one, which reports the same root session. */
+	constructor(plugins: readonly PortableHookPlugin[], options: PortableHooksOptions = {}, spawner?: PortableHooks) {
 		this.#plugins = plugins;
 		this.#options = options;
+		this.#reported = spawner ? spawner.#reported : new Set();
+		if (spawner) this.#rootSessionId = () => spawner.#rootSessionId?.();
+	}
+
+	/**
+	 * The hooks for a session spawned now: those this one runs, whatever either of them switches to
+	 * later, reporting the same root session.
+	 */
+	forSpawned(): PortableHooks {
+		return new PortableHooks(this.#plugins, this.#options, this);
 	}
 
 	get plugins(): readonly PortableHookPlugin[] {
