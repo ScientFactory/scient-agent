@@ -37,11 +37,7 @@ import {
 } from "@oh-my-pi/pi-coding-agent/extensibility/portable-hooks/execute";
 import type { PortableToolProfile } from "@oh-my-pi/pi-coding-agent/extensibility/portable-hooks/tool-profiles";
 import { hostPluginDataDirs, PLUGIN_DATA_DIRS_ENV } from "@oh-my-pi/pi-coding-agent/scient/plugin-data-dirs";
-import {
-	DISABLE_PLUGIN_HOOKS_ENV,
-	PLUGIN_HOOKS_SOURCE_ID,
-	resolveSessionPluginHooks,
-} from "@oh-my-pi/pi-coding-agent/scient/plugin-hooks";
+import { DISABLE_PLUGIN_HOOKS_ENV, resolveSessionPluginHooks } from "@oh-my-pi/pi-coding-agent/scient/plugin-hooks";
 import { COLLAB_PROMPT_MESSAGE_TYPE } from "@oh-my-pi/pi-coding-agent/collab/protocol";
 import { submitInteractiveInput } from "@oh-my-pi/pi-coding-agent/main";
 import { invokeSkillCommandFromText } from "@oh-my-pi/pi-coding-agent/modes/skill-command";
@@ -1955,39 +1951,18 @@ describe("plugin hook host switch", () => {
 		restoreEnvValue(DISABLE_PLUGIN_HOOKS_ENV, saved);
 	});
 
-	it("runs a session and its subagents without hooks when the host sets it", async () => {
+	it("runs a session without hooks when the host sets it", async () => {
 		restoreEnvValue(DISABLE_PLUGIN_HOOKS_ENV, "1");
-		const carrier = {
-			path: PLUGIN_HOOKS_SOURCE_ID,
-			resolvedPath: PLUGIN_HOOKS_SOURCE_ID,
-			factory: null,
-			error: null,
-		};
-		expect(
-			await resolveSessionPluginHooks({ cwd: temp.path(), isSubagent: false, discoveryDisabled: false }),
-		).toBeUndefined();
-		expect(
-			await resolveSessionPluginHooks({
-				cwd: temp.path(),
-				isSubagent: true,
-				discoveryDisabled: false,
-				inherited: [carrier],
-			}),
-		).toBeUndefined();
+		expect(await resolveSessionPluginHooks({ cwd: temp.path(), discoveryDisabled: false })).toBeUndefined();
 	});
 
-	it("gives a subagent hooks only when its spawning session forwarded them", async () => {
+	it("gives a subagent what its spawning session runs, whatever is switched on where it starts", async () => {
+		const spawner = engine([makePlugin("guard", { UserPromptSubmit: {} })]);
+		const inherit = async (inherited: PortableHooks | null) =>
+			(await resolveSessionPluginHooks({ cwd: temp.path(), discoveryDisabled: false, inherited }))?.plugins;
 		restoreEnvValue(DISABLE_PLUGIN_HOOKS_ENV, undefined);
-		expect(
-			await resolveSessionPluginHooks({
-				cwd: temp.path(),
-				isSubagent: true,
-				discoveryDisabled: false,
-				inherited: [],
-			}),
-		).toBeUndefined();
-		expect(
-			await resolveSessionPluginHooks({ cwd: temp.path(), isSubagent: false, discoveryDisabled: true }),
-		).toBeUndefined();
+		expect(await inherit(null)).toBeUndefined();
+		restoreEnvValue(DISABLE_PLUGIN_HOOKS_ENV, "1");
+		expect(await inherit(spawner)).toEqual(spawner.plugins);
 	});
 });

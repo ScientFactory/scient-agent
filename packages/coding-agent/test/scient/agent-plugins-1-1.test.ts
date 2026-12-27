@@ -21,6 +21,7 @@ import {
 	agentPluginSchemaId,
 } from "@oh-my-pi/pi-coding-agent/discovery/agent-plugin-versions";
 import { resolveSessionPluginHooks } from "@oh-my-pi/pi-coding-agent/scient/plugin-hooks";
+import { portableHooksCodec } from "@oh-my-pi/pi-coding-agent/scient/plugin-hooks-codec";
 import { injectPluginDirRoots } from "@oh-my-pi/pi-coding-agent/discovery/helpers";
 import { hostPluginDataDirs, PLUGIN_DATA_DIRS_ENV } from "@oh-my-pi/pi-coding-agent/scient/plugin-data-dirs";
 import { clearCache as clearFsCache } from "@oh-my-pi/pi-coding-agent/capability/fs";
@@ -294,16 +295,13 @@ describe("plugin hook discovery", () => {
 		await writeFiles(root, { "plugin.json": doc("1.1.0", "plugin", { name: "guard" }), "hooks.json": hooksFile() });
 		const options = { cwd: ctx.home, discoveryDisabled: false };
 		await injectPluginDirRoots(ctx.home, [root], ctx.home);
-		const parent = await resolveSessionPluginHooks({ ...options, isSubagent: false });
+		const parent = await resolveSessionPluginHooks(options);
 		await injectPluginDirRoots(ctx.home, []);
-		expect(parent?.hooks.plugins.map(p => p.name)).toEqual(["guard"]);
-		const worker = await resolveSessionPluginHooks({
-			...options,
-			isSubagent: true,
-			inherited: [structuredClone(parent!.carrier)],
-			rootSessionId: "root",
-		});
-		expect(worker?.hooks.plugins).toEqual(parent!.hooks.plugins);
+		expect(parent?.plugins.map(p => p.name)).toEqual(["guard"]);
+		const inherited = portableHooksCodec.decode(structuredClone(portableHooksCodec.encode(parent!)));
+		if (!portableHooksCodec.is(inherited)) throw new Error("the hooks did not cross as hooks");
+		const worker = await resolveSessionPluginHooks({ ...options, inherited });
+		expect(worker?.plugins).toEqual(parent!.plugins);
 	});
 
 	test("keeps a 1.1 plugin's MCP servers when only its hooks are disabled", async () => {

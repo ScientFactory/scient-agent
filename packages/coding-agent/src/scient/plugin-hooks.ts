@@ -8,10 +8,9 @@
  * project adds never replaces, hides or switches off a hook the user or the host set up.
  *
  * Its subagents run the hooks it runs when it spawns them and report its session id; what either
- * switches to later is its own. The hooks travel with the prepared extensions every spawn path already
- * forwards. A worker thread receives only plain data, so it runs the forwarded plugin definitions and
- * reports the root id it was given. An isolated run rediscovers extensions in its worktree, but its
- * hooks stay those of its parent.
+ * switches to later is its own. Every spawn path hands them on as `pluginHooks`: the hooks, or `null`
+ * for a session that runs none, so a switch decided for the parent is never decided again for the child.
+ * Absent, nobody decided (an SDK host spawned the child itself) and the child looks for its own.
  */
 import { logger } from "@oh-my-pi/pi-utils";
 import { hostEnvValue } from "@oh-my-pi/pi-utils/scient/host-env";
@@ -20,9 +19,9 @@ import { loadCapability } from "../capability/index";
 import type { EffectiveExtensionRoots } from "../capability/types";
 import type { Settings } from "../config/settings";
 import { loadHostMappedHooks } from "../discovery/agent-plugins";
-import type { PreparedExtension } from "../extensibility/extensions/types";
 import { PortableHooks } from "../extensibility/portable-hooks";
 import { cfgExtensions } from "../extensibility/settings";
+import { hostPluginDataDirs } from "./plugin-data-dirs";
 
 /**
  * Host switch: `SCIENT_AGENT_DISABLE_PLUGIN_HOOKS=1` runs the session and its subagents without
@@ -30,25 +29,6 @@ import { cfgExtensions } from "../extensibility/settings";
  * helper sessions; it is never on by default. `--no-extensions` turns hooks off as well.
  */
 export const DISABLE_PLUGIN_HOOKS_ENV = "SCIENT_AGENT_DISABLE_PLUGIN_HOOKS";
-
-/** Source id of the prepared-extension entry that carries a tree's hooks to its subagents. */
-export const PLUGIN_HOOKS_SOURCE_ID = "<agent-plugin-hooks>";
-
-/** The hooks a carrier stands for in this thread. */
-const carriedHooks = new WeakMap<PreparedExtension, PortableHooks>();
-
-/** The entry that hands `hooks` to the session's subagents. */
-function carry(hooks: PortableHooks): SessionPluginHooks {
-	const carrier: PreparedExtension = {
-		path: PLUGIN_HOOKS_SOURCE_ID,
-		resolvedPath: PLUGIN_HOOKS_SOURCE_ID,
-		factory: null,
-		error: null,
-		pluginHooks: hooks.plugins,
-	};
-	carriedHooks.set(carrier, hooks);
-	return { hooks, carrier };
-}
 
 /**
  * Whether the host turned portable plugin hooks off for this process. A project must not switch off
@@ -106,59 +86,26 @@ async function loadHookPlugins({ cwd, settings, extensionRoots }: PluginHookSour
 }
 
 export interface SessionPluginHooksOptions extends PluginHookSources {
-	/** A subagent reports its tree's root session; one given its parent's extensions also runs its hooks. */
-	isSubagent: boolean;
 	/** The session was started without extension discovery (`--no-extensions`) or restricted by its host. */
 	discoveryDisabled: boolean;
-	/** Prepared extensions the spawning session forwarded; absent when the session discovers its own. */
-	inherited?: readonly PreparedExtension[];
-	/** The spawning session's hooks ({@link spawnerPluginHooks}), for a subagent that rediscovers its extensions. */
-	spawnerHooks?: PreparedExtension | null;
-	/** The main session a subagent's tree belongs to. */
+	/** The hooks of the session that spawned this one, `null` when that runs none; absent when nobody said. */
+	inherited?: PortableHooks | null;
+	/** The main session a subagent's tree belongs to; a root session binds its own id. */
 	rootSessionId?: string;
 }
-
-export interface SessionPluginHooks {
-	hooks: PortableHooks;
-	/** Entry to forward to this session's subagents. */
-	carrier: PreparedExtension;
-}
-
-/** The hooks entry among the extensions a session forwards; `null` when that session runs no hooks. */
-export function spawnerPluginHooks(prepared: readonly PreparedExtension[] | undefined): PreparedExtension | null {
-	return prepared?.find(entry => entry.resolvedPath === PLUGIN_HOOKS_SOURCE_ID) ?? null;
-}
-
-/** Whether the spawning session said which hooks this subagent runs, if any. */
-const spawnedWithHooks = ({ isSubagent, spawnerHooks, inherited }: SessionPluginHooksOptions) =>
-	isSubagent && (spawnerHooks !== undefined || inherited !== undefined);
 
 /** The hooks a new session runs, or `undefined` when it runs none. */
 export async function resolveSessionPluginHooks(
 	options: SessionPluginHooksOptions,
-): Promise<SessionPluginHooks | undefined> {
-	// A subagent runs the hooks its spawning session runs, and none when that session runs none: every
-	// switch was decided there, and a worker thread may resolve the project's `.env` differently.
-	if (spawnedWithHooks(options)) {
-		const carrier = options.spawnerHooks ?? spawnerPluginHooks(options.inherited);
-		if (!carrier) return undefined;
-		const spawner = carriedHooks.get(carrier);
-		if (spawner) return carry(spawner.forSpawned());
-		// A worker receives a structured clone. Its own discovery cache lacks the parent's injected roots.
-		if (!carrier.pluginHooks) return undefined;
-		const hooks = new PortableHooks(carrier.pluginHooks);
-		const { rootSessionId } = options;
-		if (rootSessionId !== undefined) hooks.bindRootSession(() => rootSessionId);
-		return carry(hooks);
-	}
-	// A root session, or a subagent an SDK host created without saying what its spawning session runs.
+): Promise<PortableHooks | undefined> {
+	if (options.inherited !== undefined) return options.inherited?.forSpawned();
 	if (options.discoveryDisabled || pluginHooksDisabledByHost()) return undefined;
 	const plugins = await loadHookPlugins(options);
 	if (plugins.length === 0) return undefined;
 	const hooks = new PortableHooks(plugins);
 	const { rootSessionId } = options;
-	if (options.isSubagent && rootSessionId !== undefined) hooks.bindRootSession(() => rootSessionId);
-	return carry(hooks);
+	if (rootSessionId !== undefined) hooks.bindRootSession(() => rootSessionId);
+	return hooks;
 }
 
 /**
@@ -167,14 +114,11 @@ export async function resolveSessionPluginHooks(
  * Returns the hooks the session runs from now on.
  */
 export async function reloadSessionPluginHooks(
-	current: SessionPluginHooks | undefined,
+	current: PortableHooks | undefined,
 	options: SessionPluginHooksOptions,
-): Promise<SessionPluginHooks | undefined> {
-	if (spawnedWithHooks(options)) return current;
+): Promise<PortableHooks | undefined> {
+	if (options.inherited !== undefined) return current;
 	if (!current) return await resolveSessionPluginHooks(options);
-	if (options.discoveryDisabled) return current;
-	const plugins = await loadHookPlugins(options);
-	current.hooks.replacePlugins(plugins);
-	current.carrier.pluginHooks = plugins;
+	if (!options.discoveryDisabled) current.replacePlugins(await loadHookPlugins(options));
 	return current;
 }

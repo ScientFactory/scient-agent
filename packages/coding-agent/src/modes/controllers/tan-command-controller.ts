@@ -199,6 +199,9 @@ export class TanCommandController {
 		// syncExtensionSources prune runs — without this the child builds an empty
 		// extension set and unregisters the parent's provider auth (no-key error).
 		const parentPreparedExtensions = session.preparedExtensions;
+		// scient(SA-AGENT-PLUGINS): begin - a child is told which plugin hooks its parent runs.
+		const parentPluginHooks = session.pluginHooks;
+		// scient(SA-AGENT-PLUGINS): end
 		// Path-list fallback for the (rare) parent build path that produced no
 		// prepared factories; the child rebinds from paths so it still re-registers
 		// providers rather than pruning the shared registry from an empty set.
@@ -340,6 +343,9 @@ export class TanCommandController {
 									? parentPreparedExtensions
 									: undefined,
 								preloadedExtensionPaths: parentExtensionPaths?.length ? [...parentExtensionPaths] : undefined,
+								// scient(SA-AGENT-PLUGINS): begin - a child is told which plugin hooks its parent runs.
+								pluginHooks: parentPluginHooks,
+								// scient(SA-AGENT-PLUGINS): end
 								extensionRoots: () => parentExtensionRoots,
 								localProtocolOptions,
 								parentMnemopiSessionState,

@@ -73,6 +73,9 @@ import { type OverlayLayers, Settings } from "../config/settings";
 import type { ToolPathWithSource } from "../extensibility/custom-tools";
 import type { CustomTool } from "../extensibility/custom-tools/types";
 import type { PreparedExtension } from "../extensibility/extensions/types";
+// scient(SA-AGENT-PLUGINS): begin - a child is told which plugin hooks its parent runs.
+import type { PortableHooks } from "../extensibility/portable-hooks";
+// scient(SA-AGENT-PLUGINS): end
 import { buildSkillPromptMessage, filterSkillsByAllowlist, type Skill } from "../extensibility/skills";
 import type { HindsightSessionStateApi } from "../hindsight/state";
 import type { LocalProtocolOptions } from "../internal-urls";
@@ -683,9 +686,9 @@ export interface ExecutorOptions {
 	preloadedExtensionPaths?: string[];
 	/** Parent-imported extension factories rebound to the child runtime. */
 	preloadedPreparedExtensions?: readonly PreparedExtension[];
-	// scient(SA-AGENT-PLUGINS): begin - an isolated child rediscovers extensions but keeps its parent's plugin hooks.
-	/** The spawning session's plugin hooks, `null` for none, when {@link preloadedPreparedExtensions} is not forwarded. */
-	spawnerPluginHooks?: PreparedExtension | null;
+	// scient(SA-AGENT-PLUGINS): begin - a child is told which plugin hooks its parent runs.
+	/** The spawning session's plugin hooks, `null` for none; without it the child looks for its own. */
+	pluginHooks?: PortableHooks | null;
 	// scient(SA-AGENT-PLUGINS): end
 	/**
 	 * Parent's discovered custom-tool source paths. Forwarded to skip the
@@ -6208,8 +6211,8 @@ async function runSubprocessOnThisThread(options: ExecutorOptions): Promise<Sing
 					extensionRoots: options.extensionRoots,
 					preloadedExtensionPaths: restrictToolNames ? [] : options.preloadedExtensionPaths,
 					preloadedPreparedExtensions: options.preloadedPreparedExtensions,
-					// scient(SA-AGENT-PLUGINS): begin - an isolated child rediscovers extensions but keeps its parent's plugin hooks.
-					spawnerPluginHooks: options.spawnerPluginHooks,
+					// scient(SA-AGENT-PLUGINS): begin - a child is told which plugin hooks its parent runs.
+					pluginHooks: options.pluginHooks,
 					// scient(SA-AGENT-PLUGINS): end
 					preloadedCustomToolPaths: restrictToolNames ? [] : options.preloadedCustomToolPaths,
 					hasUI: false,

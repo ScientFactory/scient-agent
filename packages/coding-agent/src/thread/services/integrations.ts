@@ -30,6 +30,9 @@ import { logger } from "@oh-my-pi/pi-utils";
 import type { CustomTool } from "../../extensibility/custom-tools/types";
 import { importExtensionModule } from "../../extensibility/extensions/loader";
 import type { ExtensionFactory, PreparedExtension } from "../../extensibility/extensions/types";
+// scient(SA-AGENT-PLUGINS): begin - a worker-thread subagent runs its parent's plugin hooks.
+import { portableHooksCodec } from "../../scient/plugin-hooks-codec";
+// scient(SA-AGENT-PLUGINS): end
 import type { LocalProtocolOptions } from "../../internal-urls/local-protocol";
 import {
 	MCPManager,
@@ -212,9 +215,6 @@ const localProtocolOptionsCodec: RpcCodec<LocalProtocolOptions> = {
 // ─────────────────────────────────────────────────────────────────────────────
 
 interface WirePreparedExtension {
-	// scient(SA-AGENT-PLUGINS): begin - a worker-thread subagent runs its parent's plugin hooks.
-	readonly pluginHooks?: PreparedExtension["pluginHooks"];
-	// scient(SA-AGENT-PLUGINS): end
 	readonly path: string;
 	readonly resolvedPath: string;
 	readonly error: string | null;
@@ -284,10 +284,7 @@ const preparedExtensionCodec: RpcCodec<PreparedExtension> = {
 		// Only a module path can be re-imported by the receiver; an `<inline-N>` source id never can.
 		const loadable = prepared.factory !== null && isFilesystemSourcePath(prepared.resolvedPath);
 		if (prepared.factory !== null && !loadable) reportInlineTransfer(prepared);
-		// scient(SA-AGENT-PLUGINS): begin - a worker-thread subagent runs its parent's plugin hooks.
-		const { path, resolvedPath, error, pluginHooks } = prepared;
-		return { path, resolvedPath, error, loadable, ...(pluginHooks ? { pluginHooks } : {}) };
-		// scient(SA-AGENT-PLUGINS): end
+		return { path: prepared.path, resolvedPath: prepared.resolvedPath, error: prepared.error, loadable };
 	},
 	decode: data => {
 		if (!isWirePreparedExtension(data)) throw new Error("prepared-extension: malformed wire value");
@@ -296,9 +293,6 @@ const preparedExtensionCodec: RpcCodec<PreparedExtension> = {
 			resolvedPath: data.resolvedPath,
 			error: data.error,
 			factory: data.loadable ? threadLocalFactory(data.resolvedPath) : null,
-			// scient(SA-AGENT-PLUGINS): begin - a worker-thread subagent runs its parent's plugin hooks.
-			...(data.pluginHooks ? { pluginHooks: data.pluginHooks } : {}),
-			// scient(SA-AGENT-PLUGINS): end
 		};
 	},
 };
@@ -468,6 +462,9 @@ function registerCodecs(link: MainThreadLink | WorkerThreadLink): void {
 	link.codec(toolContextCodec);
 	link.codec(localProtocolOptionsCodec);
 	link.codec(preparedExtensionCodec);
+	// scient(SA-AGENT-PLUGINS): begin - a worker-thread subagent runs its parent's plugin hooks.
+	link.codec(portableHooksCodec);
+	// scient(SA-AGENT-PLUGINS): end
 }
 
 /** MCP, tool-context, local-protocol and prepared-extension bridging for subagent workers. */
