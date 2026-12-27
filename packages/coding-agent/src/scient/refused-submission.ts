@@ -1,7 +1,6 @@
-/** Gives an Enter submission a plugin hook refused back to the composer. */
-import { shiftAudioAtoms } from "../atoms";
+/** What happens to a submission a plugin hook refused: the person gets it back, and nothing sends it again. */
 import { PluginHookPromptDeniedError } from "../extensibility/portable-hooks/prompt-denied";
-import type { SubmittedUserInput } from "../modes/types";
+import type { InteractiveModeContext, SubmittedUserInput } from "../modes/types";
 import { restoreDetachedDraft } from "../slash-commands/helpers/draft";
 import type { Composer } from "../ui/composer/composer";
 
@@ -16,9 +15,14 @@ export function restoreRefusedSubmission(
 	error: unknown,
 ): void {
 	if (!composer || !(error instanceof PluginHookPromptDeniedError) || input.followUps?.length) return;
-	const audios = input.audios ?? [];
-	const richText = shiftAudioAtoms(input.richText ?? input.text, composer.pendingAudios.length, audios.length);
-	composer.pendingAudios.push(...audios);
-	composer.pendingAudioLinks.push(...audios.map(() => undefined));
-	restoreDetachedDraft(composer, richText, input.images, input.imageLinks);
+	restoreDetachedDraft(composer, input.richText ?? input.text, input.images, input.imageLinks, input.audios);
+}
+
+/** Pauses `/loop` when a hook refused its prompt, which every iteration would otherwise submit again. */
+export function pauseRefusedLoop(
+	loop: Partial<Pick<InteractiveModeContext, "loopPrompt" | "pauseLoop">>,
+	text: string,
+	error: unknown,
+): void {
+	if (error instanceof PluginHookPromptDeniedError && loop.loopPrompt === text) loop.pauseLoop?.();
 }

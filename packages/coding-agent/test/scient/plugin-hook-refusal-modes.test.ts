@@ -4,11 +4,12 @@
  * collab host answers the guest with the reason.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
-import type { ImageContent } from "@oh-my-pi/pi-ai";
+import type { AudioContent, ImageContent } from "@oh-my-pi/pi-ai";
 import { PluginHookPromptDeniedError } from "@oh-my-pi/pi-coding-agent/extensibility/portable-hooks/index";
 import { submitInteractiveInput } from "@oh-my-pi/pi-coding-agent/main";
 import { InputController } from "@oh-my-pi/pi-coding-agent/modes/controllers/input-controller";
 import { runPrintMode } from "@oh-my-pi/pi-coding-agent/modes/print-mode";
+import { replaceDraft } from "@oh-my-pi/pi-coding-agent/scient/draft-attachments";
 import { createInputContext, submitDraft } from "../helpers/tcodingagen16";
 import { installInMemoryRelay } from "../collab/helpers/in-memory-relay";
 import { waitFor } from "../collab/helpers/throttled-host";
@@ -102,6 +103,43 @@ describe("a request a plugin hook refused", () => {
 				});
 				await submitInteractiveInput(mode, session, mode.startPendingSubmission({ text: "refused" }));
 				expect(mode.composer.text()).toBe("refused\n\ntyped meanwhile");
+			});
+
+			it("gives audio back with its marker, after a newer draft's own", async () => {
+				const { mode, session } = harness;
+				vi.spyOn(mode, "showError").mockReturnValue(undefined);
+				const audio = (data: string): AudioContent => ({ type: "audio", mimeType: "audio/wav", data });
+				const spoken = {
+					text: "transcribe",
+					richText: [
+						"transcribe ",
+						{ type: "audio" as const, n: 1 },
+						" beside ",
+						{ type: "image" as const, n: 1 },
+					],
+					images: [image],
+					audios: [audio("Zmlyc3Q=")],
+				};
+				vi.spyOn(session, "prompt").mockRejectedValueOnce(new PluginHookPromptDeniedError(REASON));
+				await submitInteractiveInput(mode, session, mode.startPendingSubmission(spoken));
+				expect(mode.composer.richText()).toMatchObject(spoken.richText);
+				expect(mode.composer.pendingAudios).toEqual(spoken.audios);
+				expect(mode.composer.pendingImages).toEqual([image]);
+
+				mode.composer.setDraft("");
+				vi.spyOn(session, "prompt").mockImplementationOnce(async () => {
+					replaceDraft(mode.composer, ["newer ", { type: "audio", n: 1 }], { audios: [audio("bmV3ZXI=")] });
+					throw new PluginHookPromptDeniedError(REASON);
+				});
+				await submitInteractiveInput(mode, session, mode.startPendingSubmission(spoken));
+				// Slots follow the newer draft's; the restored text comes first, each marker on its own slot.
+				expect(mode.composer.pendingAudios).toEqual([audio("bmV3ZXI="), audio("Zmlyc3Q=")]);
+				const markers = mode.composer.richText().filter(part => typeof part !== "string" && "type" in part);
+				expect(markers).toMatchObject([
+					{ type: "audio", n: 2 },
+					{ type: "image", n: 1 },
+					{ type: "audio", n: 1 },
+				]);
 			});
 
 			it("leaves a refused batch to the session, which hands it back whole", async () => {

@@ -1,6 +1,9 @@
-import type { ImageContent } from "@oh-my-pi/pi-ai";
+// scient(SA-AGENT-PLUGINS): begin - a draft comes back with every attachment.
+import type { AudioContent, ImageContent } from "@oh-my-pi/pi-ai";
 import type { RichText } from "@oh-my-pi/pi-wire";
-import { shiftImageAtoms } from "../../atoms";
+import { shiftAudioAtoms, shiftImageAtoms } from "../../atoms";
+import { replaceDraft } from "../../scient/draft-attachments";
+// scient(SA-AGENT-PLUGINS): end
 import type { Composer } from "../../ui/composer/composer";
 import type { ParsedSlashCommand, TuiSlashCommandRuntime } from "../types";
 
@@ -19,15 +22,23 @@ export function restoreDetachedDraft(
 	rich: RichText,
 	images: readonly ImageContent[] = [],
 	imageLinks?: readonly (string | undefined)[],
+	// scient(SA-AGENT-PLUGINS): begin - a draft comes back with every attachment.
+	audios: readonly AudioContent[] = [],
 ): void {
 	const current = composer.richText();
-	const restored = shiftImageAtoms(rich, composer.pendingImages.length, images.length);
-	const combined: RichText = [restored, restored.length && current.length ? "\n\n" : "", current];
-	composer.setRichText(
-		combined,
-		[...composer.pendingImages, ...images],
-		[...composer.pendingImageLinks, ...images.map((_, i) => imageLinks?.[i])],
+	const restored = shiftAudioAtoms(
+		shiftImageAtoms(rich, composer.pendingImages.length, images.length),
+		composer.pendingAudios.length,
+		audios.length,
 	);
+	const combined: RichText = [restored, restored.length && current.length ? "\n\n" : "", current];
+	replaceDraft(composer, combined, {
+		images: [...composer.pendingImages, ...images],
+		imageLinks: [...composer.pendingImageLinks, ...images.map((_, i) => imageLinks?.[i])],
+		audios: [...composer.pendingAudios, ...audios],
+		audioLinks: composer.pendingAudioLinks,
+	});
+	// scient(SA-AGENT-PLUGINS): end
 }
 
 /** A text-only command gives a draft with images back instead of running without them; returns whether it refused. */

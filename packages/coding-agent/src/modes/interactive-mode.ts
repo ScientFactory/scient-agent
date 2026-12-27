@@ -2,6 +2,9 @@
  * Interactive mode for the coding agent.
  * Handles TUI rendering and user interaction, delegating business logic to AgentSession.
  */
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
+import { replaceDraft } from "../scient/draft-attachments";
+// scient(SA-AGENT-PLUGINS): end
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { type Agent, AgentBusyError, type AgentMessage, agentPauseGate, ThinkingLevel } from "@oh-my-pi/pi-agent-core";
@@ -3791,7 +3794,10 @@ export class InteractiveMode implements InteractiveModeContext {
 		// The drop arrives asynchronously: never clobber a draft typed meanwhile.
 		if (!this.composer.text().trim()) {
 			const restored = recoveredPrompt(prompt);
-			this.composer.setRichText(restored.richText, restored.images, restored.links);
+			// scient(SA-AGENT-PLUGINS): begin - a dropped prompt comes back with every attachment.
+			const { images, links: imageLinks } = restored;
+			replaceDraft(this.composer, restored.richText, { images, imageLinks, audios: prompt.audios });
+			// scient(SA-AGENT-PLUGINS): end
 		}
 	}
 
