@@ -9,6 +9,10 @@ import { cfgLspShared } from "../lsp/settings";
 import { MAIN_AGENT_ID } from "../registry/agent-registry";
 import { discoverAuthStorage } from "../sdk";
 import { SessionManager } from "../session/session-manager";
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user typed for `cleanse`; its agents run the same hooks.
+import type { PortableHooks } from "../extensibility/portable-hooks";
+import { judgeCommandText, resolveCommandPluginHooks } from "../scient/plugin-hooks";
+// scient(SA-AGENT-PLUGINS): end
 import { reserveStructuredSubagentId, runStructuredSubagent } from "../task/structured-subagent";
 import type { AgentProgress } from "../task/task-details";
 import type { ToolSession } from "../tools";
@@ -68,6 +72,10 @@ export async function createCleanseAgentRuntime(options: {
 	cwd?: string;
 	model: string;
 	hooks?: CleanseAgentHooks;
+	// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user typed for `cleanse`; its agents run the same hooks.
+	/** See `CleanseCommandOptions.pluginHooks`. */
+	pluginHooks?: PortableHooks | null;
+	// scient(SA-AGENT-PLUGINS): end
 }): Promise<CleanseAgentRuntime> {
 	const cwd = options.cwd ?? getProjectDir();
 	const settings = await Settings.init({ cwd });
@@ -90,6 +98,11 @@ export async function createCleanseAgentRuntime(options: {
 	await sessionManager.ensureOnDisk();
 	const sessionFile = sessionManager.getSessionFile();
 	if (!sessionFile) throw new Error("Cleanse session could not be persisted");
+	// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user typed for `cleanse`; its agents run the same hooks.
+	const sessionId = sessionManager.getSessionId();
+	const ownHooks =
+		options.pluginHooks === undefined ? await resolveCommandPluginHooks({ cwd, settings, sessionId }) : undefined;
+	// scient(SA-AGENT-PLUGINS): end
 	const eventBus = new EventBus();
 	const toolSession: ToolSession = {
 		cwd,
@@ -112,6 +125,9 @@ export async function createCleanseAgentRuntime(options: {
 		settings,
 		authStorage,
 		modelRegistry,
+		// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user typed for `cleanse`; its agents run the same hooks.
+		pluginHooks: options.pluginHooks ?? ownHooks ?? null,
+		// scient(SA-AGENT-PLUGINS): end
 	};
 	let closed = false;
 	/** Live worker number → reserved registry agent id, for follow-up steering. */
@@ -124,6 +140,9 @@ export async function createCleanseAgentRuntime(options: {
 		model: modelDisplay,
 		sessionFile,
 		async discoverCheckers(request: string, signal?: AbortSignal): Promise<CustomCleanseCheckerSpec[]> {
+			// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user typed for `cleanse`; its agents run the same hooks.
+			request = await judgeCommandText(ownHooks, request, { cwd, sessionId, signal });
+			// scient(SA-AGENT-PLUGINS): end
 			sessionManager.appendCustomEntry("cleanse_discovery", { request });
 			const result = await runStructuredSubagent({
 				session: toolSession,
