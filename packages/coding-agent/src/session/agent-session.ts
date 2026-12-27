@@ -12161,10 +12161,11 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		const textContent = projectSkillPromptText(message.content, skillDetails, this.#obfuscator);
 		let keywordNotices: CustomMessage[] = [];
 		// scient(SA-AGENT-PLUGINS): begin - Judge what the user submitted: the expanded skill text the provider receives
-		// (skill metadata is optional), a collab guest's prompt, a `/btw` text sent to this agent (spec §7.3.5:
-		// whoever wrote its content). Messages of agents and extensions are not submissions.
+		// (skill metadata is optional), a collab guest's prompt, a `/btw` text sent to this agent, what an SDK host
+		// submits for the user without showing it (spec §7.3.5: whoever wrote its content). Messages of agents and
+		// extensions are not submissions.
 		const isSkill = message.customType === SKILL_PROMPT_MESSAGE_TYPE;
-		const judged = message.attribution === "user" && (isSkill || message.display) && this.#handlesPromptSubmit();
+		const judged = message.attribution === "user" && this.#handlesPromptSubmit();
 		if (judged) {
 			this.#reserveJudgedTurn(outcome, options?.streamingBehavior, options?.queueOnly);
 			const generation = this.#promptGeneration;
@@ -14547,6 +14548,23 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			}
 		}
 		const normalizedPayload = normalizeCustomMessagePayload<T>(message);
+		// scient(SA-AGENT-PLUGINS): begin - What an SDK host or an extension sends as the user's text is judged as
+		// `sendUserMessage` is. By default these messages are the agent's or the extension's own, and are not.
+		const { attribution, excludeFromContext } = normalizedPayload;
+		if (attribution === "user" && !excludeFromContext && this.#handlesPromptSubmit()) {
+			const promptGeneration = this.#promptGeneration;
+			const context = await this.#pluginPromptSubmit(this.#getCustomMessageTextContent(normalizedPayload), "user");
+			if (this.#isDisposed || (await this.#sessionGenerationChanged(sessionGeneration))) return false;
+			// As above: an abort supersedes only the turn.
+			if (this.#promptGeneration !== promptGeneration) {
+				options = { ...options, triggerTurn: false, deliverAs: undefined };
+			}
+			if (context) {
+				const deliverAs = this.isStreaming ? options?.deliverAs : undefined;
+				await this.#dispatchCustomMessage(context, { deliverAs }, { sessionClaimed: false });
+			}
+		}
+		// scient(SA-AGENT-PLUGINS): end
 		const suppressQueueChip = options?.deliverAs === "nextTurn" || options?.deliverAs === "aside";
 		const details =
 			options?.queueChipText && !suppressQueueChip

@@ -69,6 +69,12 @@ const idleRoutes: Record<string, (session: AgentSession) => Promise<unknown>> = 
 	skill: session => session.promptCustomMessage(custom(SKILL_PROMPT_MESSAGE_TYPE)),
 	"collab guest": session => session.promptCustomMessage(custom(COLLAB_PROMPT_MESSAGE_TYPE)),
 	"steer with this": session => session.promptCustomMessage(inject),
+	"a hidden message an SDK host sends for the user": session =>
+		session.promptCustomMessage({ ...custom("host-note"), display: false }),
+	"a custom message sent for the user": session =>
+		session.sendCustomMessage(custom("host-note"), { triggerTurn: true }),
+	"a custom message kept for the user's next turn": session =>
+		session.sendCustomMessage({ ...custom("host-note"), display: false }, { deliverAs: "nextTurn" }),
 	"side question": session => session.runEphemeralTurn({ promptText: `<q>${REFUSED}</q>`, submission: REFUSED }),
 };
 
@@ -109,6 +115,17 @@ describe("a refused submission", () => {
 			await expectWithheld(created);
 		});
 	}
+
+	it("goes with its hook's context, ahead of it, as a custom message sent for the user", async () => {
+		const created = await guarded();
+		created.hooks.onPrompt = () => ({ context: "Mind the budget." });
+		await created.session.sendCustomMessage({ ...custom("host-note"), content: "NOTE-9" }, { triggerTurn: true });
+		await created.session.waitForIdle();
+		expect(created.mock.calls).toHaveLength(1);
+		const [context, note] = created.positions("Mind the budget.", "NOTE-9");
+		expect(context).toBeGreaterThan(-1);
+		expect(note).toBeGreaterThan(context);
+	});
 
 	it("is judged as the model would get it, after a template or a command rewrote it", async () => {
 		const created = await guarded();

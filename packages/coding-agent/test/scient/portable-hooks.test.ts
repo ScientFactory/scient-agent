@@ -1476,7 +1476,6 @@ describe("portable hooks in the runner", () => {
 		it.each([
 			["an agent's", { attribution: "agent" as const, display: true }],
 			["an unattributed", { display: true }],
-			["a hidden", { attribution: "user" as const, display: false }],
 		])("does not judge %s custom message", async (_name, fields) => {
 			const plugin = promptPlugin("not-a-submission");
 			const { session, mock } = sessionWith(plugin);
