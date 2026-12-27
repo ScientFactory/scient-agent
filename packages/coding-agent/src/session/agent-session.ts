@@ -12160,7 +12160,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			message.customType === SKILL_PROMPT_MESSAGE_TYPE && message.attribution === "user"
 				? readSkillPromptDetails(message.details)
 				: undefined;
-		const textContent = projectSkillPromptText(message.content, skillDetails, this.#obfuscator);
+		// scient(SA-AGENT-PLUGINS): begin - One projection for every route that judges a custom message.
+		const textContent = this.#modelTextOf(message);
+		// scient(SA-AGENT-PLUGINS): end
 		let keywordNotices: CustomMessage[] = [];
 		// scient(SA-AGENT-PLUGINS): begin - Judge what the user submitted: the expanded skill text the provider receives
 		// (skill metadata is optional), a collab guest's prompt, a `/btw` text sent to this agent, what an SDK host
@@ -13769,6 +13771,13 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		return attribution !== "agent" && this.#extensionRunner?.portableHooks?.handles("UserPromptSubmit") === true;
 	}
 
+	/** The text a model gets of a custom message: with a skill the user invoked, its structured arguments too. */
+	#modelTextOf(message: Pick<CustomMessage, "customType" | "content" | "details" | "attribution">): string {
+		const isUserSkill = message.customType === SKILL_PROMPT_MESSAGE_TYPE && message.attribution === "user";
+		const details = isUserSkill ? readSkillPromptDetails(message.details) : undefined;
+		return projectSkillPromptText(message.content, details, this.#obfuscator);
+	}
+
 	/** Settles once the last submission's hooks did. */
 	#promptSubmitTail: Promise<void> = Promise.resolve();
 
@@ -14563,7 +14572,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		const { attribution, excludeFromContext } = normalizedPayload;
 		if (attribution === "user" && !excludeFromContext && this.#handlesPromptSubmit()) {
 			const promptGeneration = this.#promptGeneration;
-			const context = await this.#pluginPromptSubmit(this.#getCustomMessageTextContent(normalizedPayload), "user");
+			const context = await this.#pluginPromptSubmit(this.#modelTextOf(normalizedPayload), "user");
 			if (this.#isDisposed || (await this.#sessionGenerationChanged(sessionGeneration))) return false;
 			// As above: an abort supersedes only the turn.
 			if (this.#promptGeneration !== promptGeneration) {
