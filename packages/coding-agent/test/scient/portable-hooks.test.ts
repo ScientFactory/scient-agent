@@ -36,7 +36,6 @@ import {
 	windowsExecutableCandidates,
 } from "@oh-my-pi/pi-coding-agent/extensibility/portable-hooks/execute";
 import type { PortableToolProfile } from "@oh-my-pi/pi-coding-agent/extensibility/portable-hooks/tool-profiles";
-import { hostPluginDataDirs, PLUGIN_DATA_DIRS_ENV } from "@oh-my-pi/pi-coding-agent/scient/plugin-data-dirs";
 import { DISABLE_PLUGIN_HOOKS_ENV, resolveSessionPluginHooks } from "@oh-my-pi/pi-coding-agent/scient/plugin-hooks";
 import { COLLAB_PROMPT_MESSAGE_TYPE } from "@oh-my-pi/pi-coding-agent/collab/protocol";
 import { submitInteractiveInput } from "@oh-my-pi/pi-coding-agent/main";

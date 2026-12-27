@@ -19,7 +19,7 @@ import { BTW_INJECT_MESSAGE_TYPE, SKILL_PROMPT_MESSAGE_TYPE } from "@oh-my-pi/pi
 import { packSession, unpackSession } from "@oh-my-pi/pi-coding-agent/session/session-transfer";
 import { executeAcpBuiltinSlashCommand } from "@oh-my-pi/pi-coding-agent/slash-commands/acp-builtins";
 import type { SlashCommandRuntime } from "@oh-my-pi/pi-coding-agent/slash-commands/types";
-import { type HookSession, HookSessions, settle, until } from "./helpers/hook-session";
+import { type HookSession, HookSessions, until } from "./helpers/hook-session";
 
 setDefaultTimeout(60_000);
 
