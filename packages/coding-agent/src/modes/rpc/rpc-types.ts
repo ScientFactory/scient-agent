@@ -43,7 +43,9 @@ import type { RpcLoopState } from "./rpc-loop";
 // scient(SA-PLAN-MODE): begin - A host plans with the agent before it acts, and approves the plan.
 import type { RpcPlanOp, RpcPlanResult } from "../../scient/rpc-plan";
 // scient(SA-PLAN-MODE): end
-import type { BtwHistoryRecord } from "../../session/btw-history";
+// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+import type { BtwHistoryRecord, BtwHistoryTurn } from "../../session/btw-history";
+// scient(SA-AGENT-PLUGINS): end
 // scient(SA-AUTH): begin - A host sees and signs out stored sign-ins.
 import type { RpcLoginProvider } from "../../scient/sign-in-providers";
 // scient(SA-AUTH): end
@@ -841,11 +843,15 @@ export type RpcResponse =
 // Side question (/btw) frames (stdout)
 // ============================================================================
 
+// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
 /**
  * A BTW topic as sent to RPC hosts. The TUI-only `title` heading is never on the wire,
  * which keeps the released record shape: hosts show the topic's opening question.
  */
-export type RpcBtwHistoryRecord = Omit<BtwHistoryRecord, "title">;
+export type RpcBtwHistoryRecord = Omit<BtwHistoryRecord, "title" | "withheld" | "followUps"> & {
+	followUps?: readonly Omit<BtwHistoryTurn, "withheld">[];
+};
+// scient(SA-AGENT-PLUGINS): end
 
 /** Text appended to the running side question's latest answer. */
 export interface RpcBtwDeltaFrame {

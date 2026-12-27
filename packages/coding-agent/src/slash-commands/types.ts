@@ -1,3 +1,6 @@
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
+import type { SubmissionJudgment } from "../scient/submissions";
+// scient(SA-AGENT-PLUGINS): end
 import type { AutocompleteItem } from "../autocomplete/autocomplete";
 import type { Settings } from "../config/settings";
 import type { SlashCommandIconName } from "../modes/view-model/theme/symbols";
@@ -59,7 +62,9 @@ export interface ParsedSlashCommand {
 export type SlashCommandResult =
 	| undefined
 	| { consumed: true; agentInvoked?: boolean; failed?: boolean }
-	| { prompt: string };
+	// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+	| { prompt: string; judged?: SubmissionJudgment };
+// scient(SA-AGENT-PLUGINS): end
 
 /** Runtime for text/ACP-mode handlers; implementations MUST NOT depend on TUI-only state. */
 export interface SlashCommandRuntime {
@@ -120,7 +125,9 @@ export interface SlashCommandRuntime {
 /** Outcome of `/loop` in a host that runs loops: a refusal, or a status line and/or the prompt that starts the loop. */
 export type LoopCommandResult = { error: string } | { message?: string; prompt?: string };
 /** Outcome of `/goal` in a host with a goal controller: a status line and/or the prompt that starts the goal's first turn. */
-export type GoalCommandResult = { message?: string; prompt?: string };
+// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+export type GoalCommandResult = { message?: string; prompt?: string; judged?: SubmissionJudgment };
+// scient(SA-AGENT-PLUGINS): end
 
 /**
  * Runtime for TUI-only handlers (`handleTui`). The TUI dispatcher synthesizes a
@@ -172,4 +179,6 @@ export type SlashCommandHostFeature = "plan" | "loop" | "goal";
 export type AcpBuiltinSlashCommandResult =
 	| false
 	| { consumed: true; agentInvoked?: boolean; failed?: boolean }
-	| { prompt: string };
+	// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+	| { prompt: string; judged?: SubmissionJudgment };
+// scient(SA-AGENT-PLUGINS): end

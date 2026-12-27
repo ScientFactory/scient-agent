@@ -25,6 +25,9 @@ import type { AdvisorConfig } from "../advisor/advisor-config-types";
 import type { AsyncJob, AsyncJobDeliveryState, AsyncJobManager, AsyncJobManagerApi } from "../async";
 import type { EffectiveExtensionRoots } from "../capability/types";
 import type { AgentDefinition } from "../task/types";
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
+import type { SubmissionJudgment } from "../scient/submissions";
+// scient(SA-AGENT-PLUGINS): end
 import type { AgentRegistryApi } from "../registry/agent-registry";
 import type { SessionAccountPoolScope } from "../config/account-pools";
 import type { ModelRegistry } from "../config/model-registry";
@@ -611,6 +614,10 @@ export interface PromptOptions {
 	 * prompt before anything is sent.
 	 */
 	followUps?: readonly PromptFollowUp[];
+	// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+	/** The judgment of what the user submitted, when their text was judged before this prompt was built from it. */
+	judged?: SubmissionJudgment;
+	// scient(SA-AGENT-PLUGINS): end
 }
 
 /** Payload for {@link AgentSession.setPromptDropped}: a user prompt cancelled
@@ -652,6 +659,10 @@ export interface FollowUpOptions {
 	attribution?: MessageAttribution;
 	/** Called synchronously with the messages pushed onto the follow-up queue. See {@link PromptOptions.onPromptQueued}. */
 	onPromptQueued?: PromptOptions["onPromptQueued"];
+	// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+	/** For a `synthetic` follow-up built from what the user submitted: the judgment of their text. */
+	judged?: SubmissionJudgment;
+	// scient(SA-AGENT-PLUGINS): end
 }
 
 /** Options for AgentSession.steer(). */
@@ -672,6 +683,10 @@ export interface SendUserMessageOptions {
 	deliverAs?: "steer" | "followUp" | "aside";
 	/** Explicit billing/initiator attribution. */
 	attribution?: MessageAttribution;
+	// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+	/** See {@link PromptOptions.judged}; a message queued with `deliverAs` is judged on its own. */
+	judged?: SubmissionJudgment;
+	// scient(SA-AGENT-PLUGINS): end
 }
 
 /** Result from cycleModel(). */
@@ -795,6 +810,11 @@ export interface EphemeralTurnOptions {
 	 * rejects the turn, and their context joins the prompt.
 	 */
 	submission?: string;
+	/**
+	 * Called when hooks start to judge `submission` (without argument), and again with the judgment once they let
+	 * it through. A submission never let through must not be replayed to a model. Not called without such hooks.
+	 */
+	onSubmissionJudged?: (judged?: SubmissionJudgment) => void;
 	// scient(SA-AGENT-PLUGINS): end
 	/** Images sent with `promptText`, normalized for the model like a prompt's attachments. */
 	promptImages?: ImageContent[];

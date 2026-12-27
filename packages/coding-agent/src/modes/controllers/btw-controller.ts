@@ -1,3 +1,6 @@
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
+import type { SubmissionJudgment } from "../../scient/submissions";
+// scient(SA-AGENT-PLUGINS): end
 import type { AgentMessage } from "@oh-my-pi/pi-agent-core";
 import type { AssistantMessage, ImageContent, Message } from "@oh-my-pi/pi-ai";
 import { jsx, type JSXNode, type KeyEvent, type PasteEvent, type Signal, signal, untrack } from "@oh-my-pi/pi-tui";
@@ -84,6 +87,9 @@ export interface BtwSpanMessage {
 	draft: { text: string; richText?: readonly RichTextPart[]; imageLinks?: readonly (string | undefined)[] };
 	/** Its card in the transcript, once the span took it. */
 	aside?: BtwAsideView;
+	// scient(SA-AGENT-PLUGINS): begin - A message its side turn already had judged is not judged again on its way to main.
+	judged?: SubmissionJudgment;
+	// scient(SA-AGENT-PLUGINS): end
 }
 
 /** Completed main turns after an aside settles before it counts as stale in a long run. */
@@ -862,7 +868,13 @@ export class BtwController {
 			getBtwLatestTurn(request.record).status === "error" &&
 			!this.#injects.has(getBtwTurnKey(request.record))
 		) {
-			void this.#sendVerbatim(request.spanMessage);
+			// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+			// Refused: sending it on is the user's to decide (spec §7.3.5).
+			if (getBtwLatestTurn(request.record).withheld) {
+				this.#restoreDraft(request.spanMessage);
+				this.#error(getBtwLatestTurn(request.record).error ?? "A plugin hook refused the message");
+			} else void this.#sendVerbatim(request.spanMessage);
+			// scient(SA-AGENT-PLUGINS): end
 		}
 		void this.#pumpSpan(span);
 	}
@@ -906,7 +918,9 @@ export class BtwController {
 				if (!sent) this.#hint(`Message not sent${reason ? `: ${reason}` : ""} · back in the editor`);
 			},
 			() => finish(false),
-			{ images: message.images, richText: message.draft.richText },
+			// scient(SA-AGENT-PLUGINS): begin - A message its side turn already had judged is not judged again on its way to main.
+			{ images: message.images, richText: message.draft.richText, judged: message.judged },
+			// scient(SA-AGENT-PLUGINS): end
 		);
 		await settled.promise;
 	}
@@ -1047,7 +1061,9 @@ export class BtwController {
 		settle: (sent: boolean, reason?: string) => void,
 		cancel: () => void,
 		/** The user's own submission (a verbatim send): its images and rich text go with it. */
-		submission?: { images?: ImageContent[]; richText?: readonly RichTextPart[] },
+		// scient(SA-AGENT-PLUGINS): begin - A message its side turn already had judged is not judged again on its way to main.
+		submission?: { images?: ImageContent[]; richText?: readonly RichTextPart[]; judged?: SubmissionJudgment },
+		// scient(SA-AGENT-PLUGINS): end
 		/**
 		 * A `btw → main` request's images (its question's), and the aside card already showing it: while that card
 		 * is on screen, main's transcript draws no `btw → main` block for it (one after a rebuild drops the card).
@@ -1116,6 +1132,9 @@ export class BtwController {
 					expandPromptTemplates: false,
 					images: submission.images,
 					richText: submission.richText,
+					// scient(SA-AGENT-PLUGINS): begin - A message its side turn already had judged is not judged again on its way to main.
+					...(submission.judged && { judged: submission.judged }),
+					// scient(SA-AGENT-PLUGINS): end
 				});
 			} else {
 				const images = inject?.images;
@@ -1563,9 +1582,11 @@ export class BtwController {
 		if (aside) {
 			const { answer, status, error } = getBtwLatestTurn(request.record);
 			if (status !== "running" && aside.settledAt === undefined) aside.settledAt = this.now();
-			// The failed turn's message is about to go to main as sent (`#spanTurnSettled`).
+			// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+			// The failed turn's message is about to go to main as sent, or back to the composer (`#spanTurnSettled`).
 			if (status === "error" && !this.#injects.has(getBtwTurnKey(request.record)))
-				this.#markHandedBack(aside, "agent");
+				this.#markHandedBack(aside, getBtwLatestTurn(request.record).withheld ? "editor" : "agent");
+			// scient(SA-AGENT-PLUGINS): end
 			aside.turn.set({ question: aside.turn.peek().question, answer, status, ...(error ? { error } : {}) });
 			this.#settleAsideOnceFinal(aside);
 		}
@@ -1613,6 +1634,14 @@ export class BtwController {
 					this.#publish(request);
 				},
 				signal: request.abortController.signal,
+				// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+				onSubmissionJudged: judged => {
+					if (!isRunning(request.record)) return;
+					this.#updateRequest(request, { withheld: judged ? undefined : true });
+					if (request.spanMessage && judged) request.spanMessage.judged = judged;
+					void this.#persist(request);
+				},
+				// scient(SA-AGENT-PLUGINS): end
 			});
 			if (!isRunning(request.record)) return;
 			replay?.push(

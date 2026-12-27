@@ -3139,6 +3139,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		this.#promptTemplates = config.promptTemplates ?? [];
 		this.#slashCommands = config.slashCommands ?? [];
 		this.#extensionRunner = config.extensionRunner;
+		// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
+		setSubmissionJudge(config.sessionManager, this);
+		// scient(SA-AGENT-PLUGINS): end
 		this.#cacheWarmer = config.cacheWarmer;
 		if (config.cacheWarmer) {
 			const warmer = config.cacheWarmer;
@@ -11659,6 +11662,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		// Slash/custom-command handling below rewrites `text`; keep the original
 		// so a dropped prompt is handed back exactly as the user typed it.
 		const typedText = options?.typedText ?? text;
+		// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+		const submittedText = text;
+		// scient(SA-AGENT-PLUGINS): end
 		// Model-bound admission: the prompt's own turn or a queue. Local commands get only `onPromptAdmitted`.
 		const reachedAgent = options?.onPromptReachedAgent;
 		const onPromptReachedAdmitted = reachedAgent
@@ -11763,7 +11769,11 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		const keywordNotices = options?.synthetic ? [] : this.#createMagicKeywordNotices(expandedText);
 		// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges the request; its context travels with it like a keyword notice.
 		const submitter = options?.synthetic ? "agent" : (options?.attribution ?? "user");
-		if (this.#handlesPromptSubmit(submitter)) {
+		const judged = options?.judged;
+		// A template or command rewrote the text since: what the model would get is judged as any prompt is.
+		if (judged && (options.synthetic || (judged.text === submittedText && expanded.text === submittedText))) {
+			if (judged.context) keywordNotices.push(this.#hookContextMessage(judged.context));
+		} else if (this.#handlesPromptSubmit(submitter)) {
 			// A prompt refused as busy was not submitted, so no handler sees it. A judged one holds its
 			// place for the next turn, so no later prompt starts first and makes it busy or late.
 			// A batch was admitted with its follow-ups: after a command that released its place, it waits its turn.
@@ -13293,6 +13303,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			// user's prompt anchor, matching the live agent_start clear.
 			synthetic: true,
 		};
+		// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+		if (options.judged?.context) this.agent.followUp(this.#hookContextMessage(options.judged.context));
+		// scient(SA-AGENT-PLUGINS): end
 		this.agent.followUp(directive);
 		options.onPromptQueued?.([directive]);
 		this.#scheduleIdleQueueDrain();
@@ -13842,7 +13855,11 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	 * earlier one.
 	 * @throws {PluginHookPromptDeniedError} when a hook refuses the request.
 	 */
-	async #pluginPromptSubmit(text: string, attribution: MessageAttribution): Promise<CustomMessage | undefined> {
+	async #pluginPromptSubmit(
+		text: string,
+		attribution: MessageAttribution,
+		signal?: AbortSignal,
+	): Promise<CustomMessage | undefined> {
 		const runner = this.#extensionRunner;
 		if (!runner || !this.#handlesPromptSubmit(attribution)) return undefined;
 		const controller = new AbortController();
@@ -13853,21 +13870,54 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		this.#promptSubmitTail = promise;
 		try {
 			await earlier;
-			outcome = await runner.emitPortablePromptSubmit(text, controller.signal);
+			outcome = await runner.emitPortablePromptSubmit(
+				text,
+				signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
+			);
 		} finally {
 			resolve();
 			this.#commandAbortControllers.delete(controller);
 		}
 		if (outcome?.denial !== undefined) throw new PluginHookPromptDeniedError(outcome.denial);
-		if (outcome?.context === undefined) return undefined;
+		return outcome?.context === undefined ? undefined : this.#hookContextMessage(outcome.context);
+	}
+
+	/** The hidden message that carries what hooks added for the agent. */
+	#hookContextMessage(context: string): CustomMessage {
 		return {
 			role: "custom",
 			customType: PORTABLE_HOOK_CONTEXT_MESSAGE_TYPE,
-			content: outcome.context,
+			content: context,
 			display: false,
 			attribution: "agent",
 			timestamp: Date.now(),
 		};
+	}
+
+	/** Whether plugin hooks judge what a person or host submits here. */
+	get judgesSubmissions(): boolean {
+		return this.#handlesPromptSubmit();
+	}
+
+	/**
+	 * Judges text a person or host submitted that does not itself become a prompt (see `scient/submissions.ts`).
+	 * @throws {PluginHookPromptDeniedError} when a hook refuses it, {@link PromptDroppedError} when it was cancelled.
+	 */
+	async judgeSubmission(
+		text: string,
+		options?: { richText?: readonly RichTextPart[]; signal?: AbortSignal },
+	): Promise<SubmissionJudgment> {
+		const generation = this.#promptGeneration;
+		const { model } = await this.#prepareUserInput(text, options?.richText, true, { deferMentions: true });
+		const context = await this.#pluginPromptSubmit(model, "user", options?.signal);
+		options?.signal?.throwIfAborted();
+		if (generation !== this.#promptGeneration || this.#isDisposed) throw new PromptDroppedError();
+		return { text, ...(context && { context: this.#getCustomMessageTextContent(context) }) };
+	}
+
+	/** Gives the agent the context of a judged text that reaches it as something other than a prompt. */
+	async addJudgmentContext(judged: SubmissionJudgment | undefined): Promise<void> {
+		if (judged?.context) await this.sendCustomMessage(this.#hookContextMessage(judged.context));
 	}
 	// scient(SA-AGENT-PLUGINS): end
 	/**
@@ -14704,6 +14754,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			images,
 			streamingBehavior: deliveredAsAside ? "aside" : "steer",
 			throwOnDrop: true,
+			// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+			...(options?.judged && { judged: options.judged }),
+			// scient(SA-AGENT-PLUGINS): end
 		});
 	}
 
@@ -18121,14 +18174,27 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			);
 		}
 		// scient(SA-AGENT-PLUGINS): begin - A side question is a submission of its own (spec §7.3.5), judged without holding main's turn.
-		const judgment =
-			args.submission !== undefined && this.#handlesPromptSubmit()
-				? await this.#extensionRunner?.emitPortablePromptSubmit(args.submission, args.signal)
-				: undefined;
+		let submissionContext: string | undefined;
+		if (args.submission !== undefined && this.#handlesPromptSubmit()) {
+			args.onSubmissionJudged?.();
+			const judgment = await this.#extensionRunner?.emitPortablePromptSubmit(args.submission, args.signal);
+			assertEphemeralTurnReady();
+			if (judgment?.denial !== undefined) throw new PluginHookPromptDeniedError(judgment.denial);
+			submissionContext = judgment?.context;
+			args.onSubmissionJudged?.({
+				text: args.submission,
+				...(submissionContext !== undefined && { context: submissionContext }),
+			});
+		}
 		assertEphemeralTurnReady();
-		if (judgment?.denial !== undefined) throw new PluginHookPromptDeniedError(judgment.denial);
-		const submissionContext = judgment?.context;
-		const promptText = submissionContext ? `${submissionContext}\n\n${args.promptText}` : args.promptText;
+		// A side question can be the root agent's first request: SessionStart precedes it (spec §7.3.4).
+		const started =
+			args.submission === undefined
+				? undefined
+				: await this.#extensionRunner?.emitPortableSessionStart(args.signal, true);
+		assertEphemeralTurnReady();
+		const startContext = started && this.#getCustomMessageTextContent(started);
+		const promptText = [startContext, submissionContext, args.promptText].filter(Boolean).join("\n\n");
 		// scient(SA-AGENT-PLUGINS): end
 		// Images, those of earlier side turns too, get a prompt's handling: normalized for the model. The
 		// provider-context transform describes them for a text-only one.

@@ -1,3 +1,6 @@
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
+import { judgeSubmission, type SubmissionJudge, withJudgmentContext } from "../scient/submissions";
+// scient(SA-AGENT-PLUGINS): end
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import type { AgentMessage } from "@oh-my-pi/pi-agent-core";
@@ -60,6 +63,9 @@ export function createAgentsHubDeps(
 	activeModelPattern?: string,
 	defaultModelPattern?: string,
 	sessionServiceTier?: (model: Model) => ServiceTier | undefined,
+	// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+	host?: SubmissionJudge,
+	// scient(SA-AGENT-PLUGINS): end
 ): AgentsHubDeps {
 	return {
 		browserSource: createModelBrowserSource(settings, sessionServiceTier),
@@ -139,6 +145,10 @@ export function createAgentsHubDeps(
 			}
 		},
 		generateAgent: async (description, onText) => {
+			// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+			const judging = host && judgeSubmission(host, description);
+			const request = withJudgmentContext(description, judging && (await judging));
+			// scient(SA-AGENT-PLUGINS): end
 			await modelRegistry.refresh();
 			const patterns = resolveConfiguredModelPatterns(
 				activeModelPattern ?? defaultModelPattern ?? settings.getModelRole("default"),
@@ -174,7 +184,9 @@ export function createAgentsHubDeps(
 				}
 			});
 			try {
-				await session.prompt(prompt.render(agentCreationUserPrompt, { request: description }), {
+				// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+				await session.prompt(prompt.render(agentCreationUserPrompt, { request }), {
+					// scient(SA-AGENT-PLUGINS): end
 					expandPromptTemplates: false,
 				});
 				const raw = extractAssistantText(session.state.messages);

@@ -11,6 +11,9 @@
  * - Prompt completion: one `prompt_result` per accepted prompt, correlated by the command `id`
  * - Extension UI: Extension UI requests are emitted, client responds with extension_ui_response
  */
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
+import { judgeSubmission, type SubmissionJudgment, withJudgmentContext } from "../../scient/submissions";
+// scient(SA-AGENT-PLUGINS): end
 // scient(SA-MODEL-FRESHNESS): begin - Expose native discovery freshness to hosts.
 import { modelFreshness, refreshModels } from "../../scient/model-freshness";
 // scient(SA-MODEL-FRESHNESS): end
@@ -2422,6 +2425,9 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			let images = command.images;
 			// The slash invocation a builtin rewrote into its prompt; queued-message matching keeps using it.
 			let typedText: string | undefined;
+			// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+			let judged: SubmissionJudgment | undefined;
+			// scient(SA-AGENT-PLUGINS): end
 			// Set when `/goal` holds goal continuation back for the first turn this prompt carries; released once
 			// that prompt is admitted or fails, or when no prompt follows.
 			let releaseGoalFirstTurn: (() => void) | undefined;
@@ -2553,6 +2559,9 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 							}
 							typedText = text;
 							text = builtinResult.prompt;
+							// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+							judged = builtinResult.judged;
+							// scient(SA-AGENT-PLUGINS): end
 						}
 					} finally {
 						releaseSettle();
@@ -2577,6 +2586,9 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 							session.prompt(text, {
 								images,
 								typedText,
+								// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+								...(judged && { judged }),
+								// scient(SA-AGENT-PLUGINS): end
 								...(command.type === "prompt" ? { streamingBehavior: command.streamingBehavior } : {}),
 								onPromptAdmitted,
 								onPromptReachedAgent,
@@ -2834,10 +2846,17 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 					await goalController.beginSessionChange();
 					let result: NavigateTreeResult;
 					try {
+						// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+						const instructions =
+							typeof command.customInstructions === "string" ? command.customInstructions : undefined;
+						const judging = command.summarize === true ? judgeSubmission(session, instructions) : undefined;
+						const customInstructions = withJudgmentContext(instructions, judging && (await judging));
+						// scient(SA-AGENT-PLUGINS): end
 						result = await session.navigateTree(command.entryId, {
 							summarize: command.summarize === true,
-							customInstructions:
-								typeof command.customInstructions === "string" ? command.customInstructions : undefined,
+							// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+							customInstructions,
+							// scient(SA-AGENT-PLUGINS): end
 							// Only to detect a re-answer, which moves nothing yet: refused below, since it needs a
 							// picker here.
 							allowAskReopen: true,
@@ -3336,7 +3355,12 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 			// =================================================================
 
 			case "compact": {
-				const result = await session.compact(command.customInstructions);
+				// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+				const judging = judgeSubmission(session, command.customInstructions);
+				const result = await session.compact(
+					withJudgmentContext(command.customInstructions, judging && (await judging)),
+				);
+				// scient(SA-AGENT-PLUGINS): end
 				return success(id, "compact", result);
 			}
 
@@ -3445,7 +3469,12 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 					const savedPath = await saveLocalHandoff(manager.getBranchView(), manager.getCwd(), manager);
 					return success(id, "handoff", savedPath ? { savedPath } : null);
 				}
-				await session.compact(command.customInstructions, { mode: "handoff" });
+				// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+				const judging = judgeSubmission(session, command.customInstructions);
+				await session.compact(withJudgmentContext(command.customInstructions, judging && (await judging)), {
+					mode: "handoff",
+				});
+				// scient(SA-AGENT-PLUGINS): end
 				return success(id, "handoff", {});
 			}
 

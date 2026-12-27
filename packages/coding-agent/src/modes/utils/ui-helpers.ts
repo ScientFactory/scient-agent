@@ -47,6 +47,10 @@ import {
 	splitAssistantMessageToolTimeline,
 	spokenAssistantMessage,
 } from "../../session/transcript/transcript-render-helpers";
+// scient(SA-AGENT-PLUGINS): begin - nothing sends refused text again by itself.
+import { PluginHookPromptDeniedError } from "../../extensibility/portable-hooks/prompt-denied";
+import { pauseRefusedLoop, restoreRefusedSubmission } from "../../scient/refused-submission";
+// scient(SA-AGENT-PLUGINS): end
 import { executeBuiltinSlashCommand, lookupBuiltinSlashCommand } from "../../slash-commands/builtin-registry";
 import { parseSlashCommand } from "../../slash-commands/helpers/parse";
 import { STEP_SUMMARY_PURPOSE, stepSummariesFromUsage } from "../../step-summary/step-summarizer";
@@ -1752,6 +1756,28 @@ export class UiHelpers {
 		let firstFailed = false;
 		let firstLeftOut = false;
 
+		// scient(SA-AGENT-PLUGINS): begin - nothing sends refused text again by itself.
+		const refused = new Set<CompactionQueuedMessage>();
+		/** Takes a message a hook refused out of the batch and gives it back to the composer. */
+		const handBackRefused = (message: CompactionQueuedMessage, error: unknown): boolean => {
+			if (!(error instanceof PluginHookPromptDeniedError)) return false;
+			refused.add(message);
+			this.ctx.compactionQueuedMessages = this.ctx.compactionQueuedMessages.filter(queued => queued !== message);
+			restoreRefusedSubmission(this.ctx.composer, message, error);
+			pauseRefusedLoop(this.ctx, message.text, error);
+			this.ctx.updatePendingMessagesDisplay();
+			this.ctx.showError(error.message);
+			return true;
+		};
+		const deliver = async (message: CompactionQueuedMessage) => {
+			try {
+				await this.#deliverQueuedMessage(message, onDelivered);
+			} catch (error) {
+				if (!handBackRefused(message, error)) throw error;
+			}
+		};
+
+		// scient(SA-AGENT-PLUGINS): end
 		const reportFailure = (count: number, error: unknown) => {
 			this.ctx.updatePendingMessagesDisplay();
 			this.ctx.showError(
@@ -1768,14 +1794,18 @@ export class UiHelpers {
 			firstLeftOut = firstAdmitted !== undefined && !firstFailed;
 			this.ctx.session.dropQueuedMessages(firstLeftOut ? deliveredByFlush : [...deliveredByFlush, ...firstQueued]);
 			const batch = firstLeftOut ? queuedMessages.filter(message => message !== firstPrompt) : queuedMessages;
-			this.ctx.compactionQueuedMessages = batch;
+			// scient(SA-AGENT-PLUGINS): begin - nothing sends refused text again by itself.
+			this.ctx.compactionQueuedMessages = batch.filter(message => !refused.has(message));
+			// scient(SA-AGENT-PLUGINS): end
 			reportFailure(batch.length, error);
 		};
 
 		try {
 			if (options?.willRetry) {
 				for (const message of queuedMessages) {
-					await this.#deliverQueuedMessage(message, onDelivered);
+					// scient(SA-AGENT-PLUGINS): begin - nothing sends refused text again by itself.
+					await deliver(message);
+					// scient(SA-AGENT-PLUGINS): end
 				}
 				this.ctx.updatePendingMessagesDisplay();
 				return;
@@ -1791,7 +1821,9 @@ export class UiHelpers {
 			}
 			if (firstPromptIndex === -1) {
 				for (const message of queuedMessages) {
-					await this.#deliverQueuedMessage(message, onDelivered);
+					// scient(SA-AGENT-PLUGINS): begin - nothing sends refused text again by itself.
+					await deliver(message);
+					// scient(SA-AGENT-PLUGINS): end
 				}
 				return;
 			}
@@ -1805,7 +1837,9 @@ export class UiHelpers {
 				// preCommands are all slash commands; #deliverQueuedMessage handles
 				// that branch (no local-submission marking needed since slash
 				// commands don't generate a matching user message_start).
-				await this.#deliverQueuedMessage(message, onDelivered);
+				// scient(SA-AGENT-PLUGINS): begin - nothing sends refused text again by itself.
+				await deliver(message);
+				// scient(SA-AGENT-PLUGINS): end
 			}
 
 			const onFirstQueued = (queued: readonly AgentMessage[]) => {
@@ -1834,6 +1868,9 @@ export class UiHelpers {
 				this.ctx.compactionQueuedMessages = [...current.slice(0, at), first, ...current.slice(at)];
 			};
 			const onFirstFailed = (error: unknown) => {
+				// scient(SA-AGENT-PLUGINS): begin - nothing sends refused text again by itself.
+				if (handBackRefused(first, error)) return;
+				// scient(SA-AGENT-PLUGINS): end
 				firstFailed = true;
 				if (!firstLeftOut) {
 					restoreQueue(error);
@@ -1900,7 +1937,9 @@ export class UiHelpers {
 			}
 
 			for (const message of rest) {
-				await this.#deliverQueuedMessage(message, onDelivered);
+				// scient(SA-AGENT-PLUGINS): begin - nothing sends refused text again by itself.
+				await deliver(message);
+				// scient(SA-AGENT-PLUGINS): end
 				// The first prompt failed while the rest was still being delivered: the whole batch is
 				// back in the compaction queue, so take back what was delivered since and stop.
 				if (restored) {

@@ -36,9 +36,12 @@ interface RunningBtw {
 const CANCELLED_WHILE_STARTING = "The /btw question was cancelled before it started";
 
 /** The TUI-only `title` heading stays off the wire; hosts head a topic by its question. */
-function toRpcRecord({ title: _title, ...record }: BtwHistoryRecord): RpcBtwHistoryRecord {
-	return record;
+// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+function toRpcRecord({ title: _title, withheld: _withheld, ...record }: BtwHistoryRecord): RpcBtwHistoryRecord {
+	if (!record.followUps?.some(turn => turn.withheld)) return record;
+	return { ...record, followUps: record.followUps.map(({ withheld: _held, ...turn }) => turn) };
 }
+// scient(SA-AGENT-PLUGINS): end
 
 export class RpcBtwController {
 	readonly #session: Pick<AgentSession, "model" | "runEphemeralTurn" | "sessionManager">;
@@ -226,6 +229,13 @@ export class RpcBtwController {
 				inject: running.inject,
 				conversationKey,
 				signal: running.abort.signal,
+				// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+				onSubmissionJudged: judged => {
+					if (this.#running !== running) return;
+					running.record = patchLatestBtwTurn(running.record, { withheld: judged ? undefined : true });
+					this.#checkpoint(running);
+				},
+				// scient(SA-AGENT-PLUGINS): end
 				onTextDelta: delta => {
 					if (this.#running !== running) return;
 					const latest = getBtwLatestTurn(running.record);
@@ -253,6 +263,13 @@ export class RpcBtwController {
 			record: toRpcRecord(running.record),
 			...(inject === undefined ? {} : { inject }),
 		});
+		// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+		this.#checkpoint(running);
+	}
+
+	/** Saves the topic as it is now. */
+	#checkpoint(running: RunningBtw): void {
+		// scient(SA-AGENT-PLUGINS): end
 		const write = running.store.upsert(running.record).then(
 			() => {
 				this.#unsaved.delete(running.record.id);

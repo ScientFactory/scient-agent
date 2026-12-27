@@ -38,6 +38,10 @@ const recordSchema = type({
 	"+": "reject",
 });
 
+// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+const withheldSchema = type("number.integer[]");
+
+// scient(SA-AGENT-PLUGINS): end
 function parseRecord(value: unknown): BtwHistoryRecord {
 	const result = recordSchema(value);
 	if (result instanceof type.errors) {
@@ -69,6 +73,45 @@ function titleFileName(id: string): string {
 	return `entry-${id}.title`;
 }
 
+// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+/** Older builds reject unknown record keys, so the withheld turns' indexes have a sidecar of their own, like titles. */
+function withheldFileName(id: string): string {
+	return `entry-${id}.withheld`;
+}
+
+/** The withheld turns of a stored topic. With an unreadable sidecar, every turn without an answer counts as one. */
+async function readWithheld(filePath: string, record: BtwHistoryRecord): Promise<BtwHistoryRecord> {
+	let withheld: (turn: BtwHistoryTurn, index: number) => boolean;
+	try {
+		const indexes = withheldSchema(JSON.parse(await fs.readFile(filePath, "utf8")));
+		if (indexes instanceof type.errors) throw new Error(indexes.summary);
+		withheld = (_turn, index) => indexes.includes(index);
+	} catch (error) {
+		if (isEnoent(error)) return record;
+		logger.warn("Unreadable list of withheld BTW questions", { path: filePath, error: toError(error).message });
+		withheld = turn => !turn.answer;
+	}
+	const mark = <T extends BtwHistoryTurn>(turn: T, index: number): T =>
+		withheld(turn, index) ? { ...turn, withheld: true } : turn;
+	return {
+		...mark(record, 0),
+		...(record.followUps && { followUps: record.followUps.map((turn, index) => mark(turn, index + 1)) }),
+	};
+}
+
+/** `record` as its file holds it, and the indexes of its withheld turns. */
+function splitWithheld(record: Omit<BtwHistoryRecord, "title">): { fields: object; withheld: number[] } {
+	const withheld: number[] = [];
+	const strip = <T extends BtwHistoryTurn>({ withheld: held, ...turn }: T, index: number) => {
+		if (held) withheld.push(index);
+		return turn;
+	};
+	const fields = strip(record, 0);
+	const followUps = record.followUps?.map((turn, index) => strip(turn, index + 1));
+	return { fields: followUps ? { ...fields, followUps } : fields, withheld };
+}
+
+// scient(SA-AGENT-PLUGINS): end
 interface StoredRecord {
 	record: BtwHistoryRecord;
 	revision: string;
@@ -125,6 +168,10 @@ export class BtwHistoryStore {
 	readonly #directory: string | undefined;
 	readonly #records = new Map<string, BtwHistoryRecord>();
 	readonly #revisions = new Map<string, string>();
+	// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+	/** Topics with a list of withheld questions on disk. */
+	readonly #withheld = new Set<string>();
+	// scient(SA-AGENT-PLUGINS): end
 	readonly #leases = new Map<string, FileLockHandle>();
 	#snapshot: readonly BtwHistoryRecord[] = Object.freeze([]);
 	#pending: Promise<void> = Promise.resolve();
@@ -159,10 +206,17 @@ export class BtwHistoryStore {
 			const title = titleNames.has(titleName) ? await readTitle(path.join(store.#directory, titleName)) : undefined;
 			// Recovery is only a view. CAS must compare the original disk bytes,
 			// and the live writer's lease prevents a recovered view stealing a turn.
+			// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+			const withheldName = withheldFileName(stored.record.id);
+			const record = names.includes(withheldName)
+				? await readWithheld(path.join(store.#directory, withheldName), stored.record)
+				: stored.record;
+			if (record !== stored.record) store.#withheld.add(record.id);
 			store.#records.set(
 				stored.record.id,
-				snapshotRecord(title === undefined ? stored.record : { ...stored.record, title }, true),
+				snapshotRecord(title === undefined ? record : { ...record, title }, true),
 			);
+			// scient(SA-AGENT-PLUGINS): end
 			store.#revisions.set(stored.record.id, stored.revision);
 		}
 		store.#refreshSnapshot();
@@ -185,9 +239,13 @@ export class BtwHistoryStore {
 	async #upsert(record: BtwHistoryRecord, retry: boolean): Promise<void> {
 		if (this.#writeError && !retry) throw this.#writeError;
 		// Capture before yielding: callers may keep mutating their streaming record.
-		const { title, ...fields } = record;
+		// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+		const { title, ...rest } = record;
+		const { fields, withheld } = splitWithheld(rest);
 		const saved = snapshotRecord(parseRecord(fields));
-		const snapshot = title === undefined ? saved : Object.freeze({ ...saved, title });
+		const kept = withheld.length > 0 ? snapshotRecord(rest) : saved;
+		const snapshot = title === undefined ? kept : Object.freeze({ ...kept, title });
+		// scient(SA-AGENT-PLUGINS): end
 		if (this.#directory === undefined) {
 			this.#records.set(snapshot.id, snapshot);
 			this.#refreshSnapshot();
@@ -221,7 +279,17 @@ export class BtwHistoryStore {
 				if (title === undefined) await fs.rm(titlePath, { force: true });
 				else await writeFileAtomically(titlePath, title);
 			}
+			// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+			// Before the record when a question is added to the list, after it when one leaves it: what a crash
+			// between the two writes leaves behind names too many questions, never too few.
+			const withheldPath = path.join(directory, withheldFileName(snapshot.id));
+			if (withheld.length > 0) {
+				this.#withheld.add(snapshot.id);
+				await writeFileAtomically(withheldPath, JSON.stringify(withheld));
+			}
 			await writeFileAtomically(filePath, content);
+			if (withheld.length === 0 && this.#withheld.delete(snapshot.id)) await fs.rm(withheldPath, { force: true });
+			// scient(SA-AGENT-PLUGINS): end
 			this.#revisions.set(snapshot.id, new Bun.CryptoHasher("sha256").update(content).digest("hex"));
 			this.#records.set(snapshot.id, snapshot);
 			this.#refreshSnapshot();

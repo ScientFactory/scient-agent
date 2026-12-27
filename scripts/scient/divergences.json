@@ -696,8 +696,10 @@
 				"packages/coding-agent/src/scient/plugin-hooks.ts",
 				"packages/coding-agent/src/scient/refused-submission.ts",
 				"packages/coding-agent/src/scient/submission-order.ts",
+				"packages/coding-agent/src/scient/submissions.ts",
 				"packages/coding-agent/test/scient/agent-plugins-1-1.test.ts",
 				"packages/coding-agent/test/scient/fixtures/host-command-extension.ts",
+				"packages/coding-agent/test/scient/fixtures/hooks-rpc-agent.ts",
 				"packages/coding-agent/test/scient/helpers/hook-session.ts",
 				"packages/coding-agent/test/scient/plugin-hook-refusal-modes.test.ts",
 				"packages/coding-agent/test/scient/plugin-hook-sources.test.ts",
@@ -705,6 +707,8 @@
 				"packages/coding-agent/test/scient/portable-hook-profiles.test.ts",
 				"packages/coding-agent/test/scient/portable-hooks.test.ts",
 				"packages/coding-agent/test/scient/submission-order.test.ts",
+				"packages/coding-agent/test/scient/submission-route-modes.test.ts",
+				"packages/coding-agent/test/scient/submission-routes.test.ts",
 				"packages/coding-agent/test/scient/tool-dispatch-hooks.test.ts",
 				"packages/utils/src/scient/host-env.ts",
 				"packages/utils/test/scient/host-env.test.ts"
@@ -714,6 +718,7 @@
 				"packages/coding-agent/src/cli/restart-supervisor.ts",
 				"packages/coding-agent/src/config/config-overlays.ts",
 				"packages/coding-agent/src/config/settings.ts",
+				"packages/coding-agent/src/modes/controllers/command-controller.ts",
 				"packages/coding-agent/src/utils/program-resume.ts",
 				"packages/utils/src/dirs.ts",
 				"packages/utils/src/env.ts",
@@ -757,11 +762,33 @@
 				"packages/coding-agent/src/web/search/index.ts",
 				"packages/coding-agent/test/acp-agent.test.ts",
 				"packages/coding-agent/test/discovery/agent-plugins.test.ts",
+				"packages/coding-agent/src/autoresearch/index.ts",
+				"packages/coding-agent/src/live/controller.ts",
+				"packages/coding-agent/src/modes/agents-hub-deps.ts",
+				"packages/coding-agent/src/modes/controllers/btw-controller.ts",
+				"packages/coding-agent/src/modes/controllers/cleanse-command-controller.ts",
+				"packages/coding-agent/src/modes/controllers/selector-controller.ts",
+				"packages/coding-agent/src/modes/controllers/tan-command-controller.ts",
+				"packages/coding-agent/src/modes/rpc/rpc-btw.ts",
+				"packages/coding-agent/src/modes/rpc/rpc-goal.ts",
+				"packages/coding-agent/src/modes/rpc/rpc-mode.ts",
+				"packages/coding-agent/src/modes/rpc/rpc-types.ts",
+				"packages/coding-agent/src/modes/types.ts",
+				"packages/coding-agent/src/modes/utils/ui-helpers.ts",
+				"packages/coding-agent/src/session/btw-history-model.ts",
+				"packages/coding-agent/src/session/btw-history.ts",
+				"packages/coding-agent/src/slash-commands/builtin-lifecycle.ts",
+				"packages/coding-agent/src/slash-commands/builtin-modes.ts",
 				"packages/coding-agent/src/slash-commands/helpers/draft.ts",
-				"packages/coding-agent/test/extensions-runner.test.ts"
+				"packages/coding-agent/src/slash-commands/types.ts",
+				"packages/coding-agent/test/extensions-runner.test.ts",
+				"packages/coding-agent/test/modes/controllers/btw-controller.test.ts",
+				"packages/coding-agent/test/modes/controllers/tan-command-controller.test.ts",
+				"packages/coding-agent/test/rpc-wire/conformance.types.ts",
+				"packages/coding-agent/test/selector-controller-tree-summary.test.ts"
 			],
 			"verification": [
-				"bun --cwd=packages/coding-agent test test/scient/agent-plugins-1-1.test.ts test/scient/portable-hooks.test.ts test/scient/portable-hook-profiles.test.ts test/scient/plugin-hook-refusal-modes.test.ts test/scient/plugin-hook-sources.test.ts test/scient/plugin-hooks-project-env.test.ts test/scient/submission-order.test.ts test/scient/tool-dispatch-hooks.test.ts test/discovery/agent-plugins.test.ts test/scient/runtime-info.test.ts test/acp-agent.test.ts"
+				"bun --cwd=packages/coding-agent test test/scient/agent-plugins-1-1.test.ts test/scient/portable-hooks.test.ts test/scient/portable-hook-profiles.test.ts test/scient/plugin-hook-refusal-modes.test.ts test/scient/plugin-hook-sources.test.ts test/scient/plugin-hooks-project-env.test.ts test/scient/submission-order.test.ts test/scient/submission-route-modes.test.ts test/scient/submission-routes.test.ts test/scient/tool-dispatch-hooks.test.ts test/discovery/agent-plugins.test.ts test/scient/runtime-info.test.ts test/acp-agent.test.ts"
 			]
 		},
 		"SA-HINT-STORE": {

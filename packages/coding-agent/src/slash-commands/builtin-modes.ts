@@ -1,3 +1,6 @@
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
+import { judgeSubmission } from "../scient/submissions";
+// scient(SA-AGENT-PLUGINS): end
 import { clearSubmittedText, runWithDetachedDraft } from "./helpers/draft";
 import { feedback } from "../modes/view-model/chrome/status-notice";
 import { stripDraftPrefix } from "../modes/view-model/prompt/queue-input";
@@ -474,7 +477,9 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 				return usage(errorMessage(error), runtime);
 			}
 			if (result.message) await runtime.output(result.message);
-			if (result.prompt) return { prompt: result.prompt };
+			// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+			if (result.prompt) return { prompt: result.prompt, ...(result.judged && { judged: result.judged }) };
+			// scient(SA-AGENT-PLUGINS): end
 		},
 		handleTui: draftModeHandler((ctx, prompt, input) => ctx.handleGoalModeCommand(prompt, input)),
 	},
@@ -755,16 +760,21 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 			// Same delivery as /guided-goal: the kickoff is a hidden developer message queued behind
 			// any in-flight run; the agent's batched `ask` is the first thing the user sees.
 			const images = runtime.input?.images?.length ? runtime.input.images : undefined;
+			// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+			const judging = judgeSubmission(session, command.args);
+			const judged = judging && (await judging);
+			const kickoff = { synthetic: true, ...(judged && { judged }) };
 			if (session.isStreaming) {
-				await session.followUp(armed.kickoff, images, { synthetic: true });
+				await session.followUp(armed.kickoff, images, kickoff);
 				return;
 			}
 			try {
-				await session.prompt(armed.kickoff, images ? { synthetic: true, images } : { synthetic: true });
+				await session.prompt(armed.kickoff, images ? { ...kickoff, images } : kickoff);
 			} catch (error) {
 				if (!(error instanceof AgentBusyError)) throw error;
-				await session.followUp(armed.kickoff, images, { synthetic: true });
+				await session.followUp(armed.kickoff, images, kickoff);
 			}
+			// scient(SA-AGENT-PLUGINS): end
 		},
 	},
 	{
