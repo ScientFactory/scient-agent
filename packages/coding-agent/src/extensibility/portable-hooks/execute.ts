@@ -149,13 +149,14 @@ export async function invokePortableHookHandler(
 	options.signal?.addEventListener("abort", onAbort, { once: true });
 	// A handler still running when the agent exits is stopped with it.
 	const cancelExitCleanup = postmortem.register(`portable-hook:${child.pid}`, () => stop("the agent exited"));
-	// The handler's answer is complete once it exits. A process it left behind may hold the pipe
-	// open; stop that process then, and keep the answer.
+	// The handler's answer is complete once it exits. A process it left behind may hold its pipes
+	// open; stop that process then, and keep the answer. Timed from the process itself: ptree
+	// reports a failed exit only once stderr closes, which is what such a process prevents.
 	let graceTimer: NodeJS.Timeout | undefined;
 	const onExit = () => {
 		graceTimer = setTimeout(() => stopper.abort(new Error("the handler exited")), OUTPUT_GRACE_MS);
 	};
-	child.exited.then(onExit, () => {});
+	child.proc.exited.then(onExit, onExit);
 	try {
 		const limit = options.maxOutputBytes ?? PORTABLE_HOOK_MAX_OUTPUT_BYTES;
 		const bytes = await child.readStdoutBytes(size => {
@@ -167,7 +168,9 @@ export async function invokePortableHookHandler(
 		try {
 			exitCode = await child.exited;
 		} catch {
-			// Killed: by this function (reported below) or by something else.
+			// Killed: by this function (reported below) or by something else. A handler that had
+			// exited by then, leaving a process to stop, keeps its own status.
+			exitCode = child.proc.exitCode ?? undefined;
 		}
 		if (stopped !== undefined) return { kind: "failure", message: stopped };
 		if (exitCode === undefined) return { kind: "failure", message: "was killed before it finished" };
