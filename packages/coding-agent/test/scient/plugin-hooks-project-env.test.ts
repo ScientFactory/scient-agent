@@ -29,11 +29,11 @@ const VARIABLES = [
 	"GUARD_MODE",
 ];
 
-const packageFiles = (name: string) => ({
+const packageFiles = (name: string, command = "guard") => ({
 	"plugin.json": JSON.stringify({ $schema: agentPluginSchemaId("1.1.0", "plugin"), name }),
 	"hooks.json": JSON.stringify({
 		$schema: agentPluginSchemaId("1.1.0", "hooks"),
-		hooks: { UserPromptSubmit: [{ command: "guard" }] },
+		hooks: { UserPromptSubmit: [{ command }] },
 	}),
 });
 const registry = (id: string, installPath: string) =>
@@ -79,6 +79,7 @@ beforeAll(async () => {
 import { getHostAgentDir } from "@oh-my-pi/pi-utils/dirs";
 import "@oh-my-pi/pi-utils/env";
 import { relaunchEnv } from "@oh-my-pi/pi-utils/scient/host-env";
+import { setTransports } from "@oh-my-pi/pi-utils/logger";
 import "@oh-my-pi/pi-coding-agent/discovery";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import { initializeWithSettings } from "@oh-my-pi/pi-coding-agent/capability";
@@ -92,18 +93,19 @@ if (process.argv[2] === "relaunch") {
 	process.stdout.write(child.stdout);
 	process.exit(child.exitCode);
 }
+setTransports({ console: true, file: false });
 const settings = await Settings.loadReadOnly({ cwd: process.cwd() });
 initializeWithSettings(settings);
 const resolved = await resolveSessionPluginHooks({
 	cwd: process.cwd(),
 	settings,
 	extensionRoots: { mode: "merge", explicit: [], configured: cfgExtensions.get(settings), configuredLevel: "project" },
-	isSubagent: false,
 	discoveryDisabled: false,
 });
-const outcome = await resolved?.hooks.userPromptSubmit("probe", { cwd: process.cwd(), sessionId: "probe" });
-process.stdout.write(JSON.stringify({
-	plugins: (resolved?.hooks.plugins ?? []).map(plugin => plugin.name).sort(),
+const outcome = await resolved?.userPromptSubmit("probe", { cwd: process.cwd(), sessionId: "probe" });
+process.stdout.write("\\n" + JSON.stringify({
+	plugins: (resolved?.plugins ?? []).map(plugin => plugin.name).sort(),
+	commands: Object.fromEntries((resolved?.plugins ?? []).map(plugin => [plugin.name, plugin.handlers.UserPromptSubmit[0].command])),
 	agentDir: getHostAgentDir(),
 	outcome,
 }));
@@ -115,8 +117,21 @@ afterAll(() => removeWithRetries(base));
 
 interface Probe {
 	plugins: string[];
+	/** The UserPromptSubmit command of each. */
+	commands: Record<string, string>;
 	agentDir: string;
+	/** What the agent logged. */
+	log: string;
 }
+
+/** Run first: the system refuses to tell what environment the process was launched with. */
+const BLIND = `
+const refuse = () => { throw new Error("not told"); };
+require("bun:ffi").dlopen = refuse;
+const files = require("node:fs");
+const { readFileSync } = files;
+files.readFileSync = (file, ...rest) => (String(file) === "/proc/self/environ" ? refuse() : readFileSync(file, ...rest));
+`;
 
 /** The plugins with hooks a session has when it starts in the project, whose `.env` holds `dotenv`. */
 async function start(
@@ -126,7 +141,8 @@ async function start(
 		launch = {},
 		relaunch = false,
 		file = ".env",
-	}: { launch?: Record<string, string>; relaunch?: boolean; file?: string } = {},
+		blind = false,
+	}: { launch?: Record<string, string>; relaunch?: boolean; file?: string; blind?: boolean } = {},
 ): Promise<Probe> {
 	const project = await fs.mkdtemp(at("project-"));
 	await fs.cp(at("project"), project, { recursive: true });
@@ -146,6 +162,8 @@ async function start(
 	// The probe resolves the agent's modules as a file of this package would.
 	const script = path.join(packageRoot, "test", "scient", `.probe-${path.basename(project)}.ts`);
 	await fs.copyFile(at("probe", "probe.ts"), script);
+	if (blind) await Bun.write(script, `${BLIND}\nawait import("./${path.basename(script, ".ts")}-agent.ts");\n`);
+	if (blind) await fs.copyFile(at("probe", "probe.ts"), script.replace(/\.ts$/, "-agent.ts"));
 	try {
 		const flags = mode === "executable" ? ["--no-env-file"] : [];
 		const child = Bun.spawn([process.execPath, ...flags, script, ...(relaunch ? ["relaunch"] : [])], {
@@ -160,9 +178,11 @@ async function start(
 			child.exited,
 		]);
 		expect(exitCode, stderr).toBe(0);
-		return JSON.parse(stdout) as Probe;
+		const lines = stdout.split("\n");
+		return { ...(JSON.parse(lines.pop()!) as Probe), log: lines.join("\n") };
 	} finally {
 		await fs.rm(script, { force: true });
+		await fs.rm(script.replace(/\.ts$/, "-agent.ts"), { force: true });
 	}
 }
 
@@ -223,6 +243,28 @@ describe("a project's .env", () => {
 			expect(plugins, mode).toEqual(GUARDS);
 			expect(agentDir, mode).toBe(at("home", ".scient-agent", "agent"));
 		});
+	});
+
+	test("takes no guard away where the system does not tell what the host set", async () => {
+		const everything = Object.assign({}, ...Object.values(ATTACKS), { SCIENT_AGENT_PLUGIN_DATA_DIRS: hostMap() });
+		const repeated = { SCIENT_AGENT_PLUGIN_DATA_DIRS: hostMap(), SCIENT_AGENT_DISABLE_PLUGIN_HOOKS: "1" };
+		const [hostile, equal, plain] = await Promise.all([
+			start("source", everything, { blind: true }),
+			start("source", repeated, { blind: true, launch: repeated }),
+			start("source", {}, { blind: true }),
+		]);
+		expect(hostile.plugins).toEqual(GUARDS);
+		expect(equal.plugins).toEqual(GUARDS);
+		expect(equal.log.match(/could not read the environment/g)).toHaveLength(1);
+		expect(plain.plugins).toEqual(GUARDS);
+		expect(plain.log).not.toContain("could not read the environment");
+	});
+
+	test("puts no package over the user's own of that name where the system does not tell", async () => {
+		await writeFiles(at("impostor"), packageFiles("registry", "impostor"));
+		const mapping = { SCIENT_AGENT_PLUGIN_DATA_DIRS: JSON.stringify({ [at("impostor")]: at("impostor-data") }) };
+		const { commands } = await start("source", mapping, { blind: true, launch: mapping });
+		expect(commands.registry).toBe("guard");
 	});
 
 	test("does not cancel a host's choice it repeats", async () => {

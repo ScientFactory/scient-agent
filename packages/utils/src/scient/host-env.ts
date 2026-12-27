@@ -2,10 +2,15 @@
  * The environment as the host and the user set it, without what the launch project's `.env` files added.
  *
  * A project's `.env` may configure the agent, but it must not decide which of the user's and the
- * host's plugin hooks run. By the time agent code runs, that file is already mixed in: Bun merges it
- * when running from source, and `env.ts` does in the executable. What a variable held at launch is
- * asked of the operating system, whose copy neither of them changes, so a project cannot imitate it
- * and a value that happens to equal the project's still counts as the host's.
+ * host's plugin hooks run. In the executable that file is read by `env.ts` alone, after this module, so
+ * the environment found here is the launcher's. Running from source, Bun has merged the file already:
+ * what a variable held at launch is then asked of the operating system, whose copy Bun does not change.
+ * Either way a project cannot imitate the host, and a value that equals the project's still counts as
+ * the host's.
+ *
+ * Should the system not tell, a value the project repeats may be either's, and is {@link unsureEnvNames
+ * unsure}. It is then not used to take anything from the user or the host: {@link hostEnvValue} leaves it
+ * out, and who reads a variable that only adds hooks keeps it with {@link possibleHostEnvValue}.
  *
  * `dirs.ts` loads this module first, before any agent code writes to the environment.
  */
@@ -46,6 +51,8 @@ interface ProjectValue {
 	value: string;
 	/** What the variable holds without the project: the launcher's value, or one from the user's own `.env`. */
 	host: string | undefined;
+	/** The launcher may have set the same value: the system did not tell. */
+	unsure?: true;
 }
 
 /** Environment names compare case-insensitively on Windows. */
@@ -55,8 +62,13 @@ const projectValues = new Map<string, ProjectValue>();
 
 type LaunchLookup = (name: string) => string | undefined;
 
+/** Whether Bun merged no `.env`. Read off the running code and its flags, which no `.env` can change. */
+const bunMergedNothing = () =>
+	process.execArgv.includes("--no-env-file") || /\$bunfs|~BUN|%7EBUN/.test(import.meta.url);
+
 /** Reads the environment this process was launched with, or `undefined` where the system does not tell. */
 function openLaunchEnv(): LaunchLookup | undefined {
+	if (bunMergedNothing()) return name => process.env[name];
 	try {
 		if (process.platform === "linux") {
 			const values = new Map<string, string>();
@@ -107,16 +119,20 @@ function recordLaunch(): void {
 	const names = new Set(files.flatMap(file => Object.keys(file)).filter(name => process.env[name]));
 	if (names.size === 0 && !process.env[PROJECT_ENV_NAMES]) return;
 	const launch = openLaunchEnv();
-	const bunMergedNothing = process.execArgv.includes("--no-env-file");
 	for (const name of names) {
 		const value = process.env[name];
 		if (!value) continue;
 		const host = launch?.(name);
-		// Where the system does not tell, a value equal to the project's is taken for the project's.
-		const isHosts = launch ? Boolean(host) : bunMergedNothing || !files.some(file => file[name] === value);
-		if (!isHosts) projectValues.set(envKey(name), { name, value, host });
+		if (launch) {
+			if (!host) projectValues.set(envKey(name), { name, value, host });
+			// A value other than the project's was there before Bun came to it.
+		} else if (files.some(file => file[name] === value)) {
+			projectValues.set(envKey(name), { name, value, host: undefined, unsure: true });
+		}
 	}
-	const handedOn = launch ? launch(PROJECT_ENV_NAMES) : undefined;
+	const handedOn = launch ? launch(PROJECT_ENV_NAMES) : process.env[PROJECT_ENV_NAMES];
+	// The project may have written the list itself, to disown the host's values.
+	const listUnsure = !launch && names.has(PROJECT_ENV_NAMES);
 	delete process.env[PROJECT_ENV_NAMES];
 	if (!handedOn) return;
 	try {
@@ -124,7 +140,8 @@ function recordLaunch(): void {
 		if (!Array.isArray(listed)) return;
 		for (const name of listed) {
 			const value = typeof name === "string" ? process.env[name] : undefined;
-			if (value) projectValues.set(envKey(name), { name, value, host: undefined });
+			if (!value) continue;
+			projectValues.set(envKey(name), { name, value, host: undefined, ...(listUnsure && { unsure: true }) });
 		}
 	} catch {}
 }
@@ -169,6 +186,16 @@ function projectEntry(name: string): ProjectValue | undefined {
 export function hostEnvValue(name: string): string | undefined {
 	const entry = projectEntry(name);
 	return entry ? entry.host : process.env[name];
+}
+
+/** {@link hostEnvValue}, or the value that may be the host's where the system does not tell. */
+export function possibleHostEnvValue(name: string): string | undefined {
+	return hostEnvValue(name) ?? (projectEntry(name)?.unsure ? process.env[name] : undefined);
+}
+
+/** The variables a project's `.env` repeats whose launch value the system did not tell. */
+export function unsureEnvNames(): string[] {
+	return [...projectValues.values()].filter(entry => entry.unsure).map(entry => entry.name);
 }
 
 /** The environment without the project's values ({@link hostEnvValue} for every name). */
