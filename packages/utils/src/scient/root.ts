@@ -10,6 +10,8 @@ import * as path from "node:path";
 
 const HOST_ROOT_ENV = "SCIENT_AGENT_ROOT";
 const AGENT_ENV_PREFIX = "SCIENT_AGENT_";
+/** Which plugin hooks run is the host's and the user's choice, so a project's `.env` cannot make it. */
+const PROJECT_MAY_NOT_SET = new Set(["SCIENT_AGENT_DISABLE_PLUGIN_HOOKS", "SCIENT_AGENT_PLUGIN_DATA_DIRS"]);
 
 /** The host-assigned config root. Unset or relative values are not an assignment. */
 export function getHostConfigRoot(): string | undefined {
@@ -25,9 +27,10 @@ export function getHostConfigRoot(): string | undefined {
  * directories. Under a host root, a `.env` outside it (the project's, the home
  * directory's) cannot set the agent's own variables: where sessions, caches and
  * settings overlays live, and which auth broker is used. One inside the root
- * still can, and a standalone agent keeps every `.env` override.
+ * still can, and a standalone agent keeps every `.env` override but the plugin hook
+ * variables in the `fileIsProject` one.
  */
-export function dotenvMaySet(key: string, fileIsOutsideRoot: boolean): boolean {
-	if (key === HOST_ROOT_ENV) return false;
+export function dotenvMaySet(key: string, fileIsOutsideRoot: boolean, fileIsProject: boolean): boolean {
+	if (key === HOST_ROOT_ENV || (fileIsProject && PROJECT_MAY_NOT_SET.has(key.toUpperCase()))) return false;
 	return !(fileIsOutsideRoot && key.startsWith(AGENT_ENV_PREFIX) && getHostConfigRoot() !== undefined);
 }

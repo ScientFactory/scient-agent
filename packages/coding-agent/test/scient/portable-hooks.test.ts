@@ -33,6 +33,8 @@ import {
 } from "@oh-my-pi/pi-coding-agent/extensibility/portable-hooks/index";
 import { windowsExecutableCandidates } from "@oh-my-pi/pi-coding-agent/extensibility/portable-hooks/execute";
 import type { PortableToolProfile } from "@oh-my-pi/pi-coding-agent/extensibility/portable-hooks/tool-profiles";
+import { hostEnvValue } from "@oh-my-pi/pi-coding-agent/scient/host-env";
+import { hostPluginDataDirs, PLUGIN_DATA_DIRS_ENV } from "@oh-my-pi/pi-coding-agent/scient/plugin-data-dirs";
 import {
 	DISABLE_PLUGIN_HOOKS_ENV,
 	PLUGIN_HOOKS_SOURCE_ID,
@@ -49,6 +51,7 @@ import { BTW_INJECT_MESSAGE_TYPE, convertToLlm } from "@oh-my-pi/pi-coding-agent
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
 import { TempDir } from "@oh-my-pi/pi-utils";
 import * as dotenvPin from "@oh-my-pi/pi-utils/dotenv-pin";
+import * as utilsEnv from "@oh-my-pi/pi-utils/env";
 import { restoreEnvValue } from "../helpers/settings-test-state";
 
 const IS_WINDOWS = process.platform === "win32";
@@ -1874,6 +1877,25 @@ describe("plugin hook host switch", () => {
 			expect(resolved?.hooks.plugins).toHaveLength(1);
 		} finally {
 			spy.mockRestore();
+		}
+	});
+
+	it("honors the host's switch and map in the executable when the project's .env holds the same values", async () => {
+		const plugin = makePlugin("mapped", {});
+		const map = JSON.stringify({ [plugin.root]: plugin.data });
+		const pin = vi.spyOn(dotenvPin, "getDotenvProjectDir").mockReturnValue(temp.path());
+		fs.writeFileSync(temp.join(".env"), `${DISABLE_PLUGIN_HOOKS_ENV}=1\n${PLUGIN_DATA_DIRS_ENV}='${map}'\n`);
+		const compiled = vi.spyOn(utilsEnv, "isCompiledBinary").mockReturnValue(true);
+		const savedMap = process.env[PLUGIN_DATA_DIRS_ENV];
+		restoreEnvValue(DISABLE_PLUGIN_HOOKS_ENV, "1");
+		restoreEnvValue(PLUGIN_DATA_DIRS_ENV, map);
+		try {
+			expect(hostEnvValue(DISABLE_PLUGIN_HOOKS_ENV)).toBe("1");
+			expect(hostPluginDataDirs().roots).toEqual([plugin.root]);
+		} finally {
+			restoreEnvValue(PLUGIN_DATA_DIRS_ENV, savedMap);
+			compiled.mockRestore();
+			pin.mockRestore();
 		}
 	});
 

@@ -12,8 +12,7 @@
  * receives only plain data, so it runs the forwarded plugin definitions and reports the root id it
  * was given. An isolated run rediscovers extensions in its worktree, but its hooks stay its parent's.
  */
-import { filterChildShellEnv, logger } from "@oh-my-pi/pi-utils";
-import { getDotenvProjectDir } from "@oh-my-pi/pi-utils/dotenv-pin";
+import { logger } from "@oh-my-pi/pi-utils";
 import { type AgentPluginHooks, agentPluginHooksCapability } from "../capability/agent-plugin-hooks";
 import { loadCapability } from "../capability/index";
 import type { EffectiveExtensionRoots } from "../capability/types";
@@ -22,6 +21,7 @@ import { realpathIfExists } from "../discovery/contained-path";
 import type { PreparedExtension } from "../extensibility/extensions/types";
 import { PortableHooks } from "../extensibility/portable-hooks";
 import { cfgExtensions } from "../extensibility/settings";
+import { hostEnvValue } from "./host-env";
 import { hostPluginDataDirs } from "./plugin-data-dirs";
 
 /**
@@ -37,12 +37,11 @@ export const PLUGIN_HOOKS_SOURCE_ID = "<agent-plugin-hooks>";
 const sharedHooks = new WeakMap<PreparedExtension, PortableHooks>();
 
 /**
- * Whether the host turned portable plugin hooks off for this process. The runtime loads the launch
- * folder's `.env` into `process.env`; a project must not switch off the user's deny hooks that way.
+ * Whether the host turned portable plugin hooks off for this process. A project must not switch off
+ * the user's deny hooks through its `.env`.
  */
 function pluginHooksDisabledByHost(): boolean {
-	const env = filterChildShellEnv(process.env, getDotenvProjectDir());
-	const value = env[DISABLE_PLUGIN_HOOKS_ENV]?.trim().toLowerCase();
+	const value = hostEnvValue(DISABLE_PLUGIN_HOOKS_ENV)?.toLowerCase();
 	return value !== undefined && value !== "" && value !== "0" && value !== "false";
 }
 
