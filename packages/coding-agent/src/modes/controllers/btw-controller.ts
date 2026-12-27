@@ -23,6 +23,9 @@ import {
 	beginBtwTurn,
 	btwPromptMessage,
 	type BtwTurnStart,
+	// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+	judgedBtwTurn,
+	// scient(SA-AGENT-PLUGINS): end
 	patchLatestBtwTurn,
 	renderBtwSteerPrompt,
 	runBtwTurn,
@@ -50,6 +53,9 @@ import {
 	localObfuscator,
 } from "../../session/agent-session-handle";
 import type { DroppedPrompt } from "../../session/agent-session-types";
+// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+import { PluginHookPromptDeniedError } from "../../extensibility/portable-hooks/prompt-denied";
+// scient(SA-AGENT-PLUGINS): end
 import { cfgBtwInject, cfgSteeringTarget } from "../settings";
 import type { InteractiveModeContext } from "../types";
 import { feedback } from "../view-model/chrome/status-notice";
@@ -76,6 +82,10 @@ interface BtwRequest extends BtwTurnStart {
 	span?: BtwSpan;
 	/** The message a span turn answers: what main or the composer gets if the turn cannot judge it. */
 	spanMessage?: BtwSpanMessage;
+	// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+	/** A hook refused the question, rather than the turn failing. */
+	refused?: boolean;
+	// scient(SA-AGENT-PLUGINS): end
 }
 
 /** A message sent while main works, as the side turn reads it and as the user typed it. */
@@ -870,7 +880,7 @@ export class BtwController {
 		) {
 			// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
 			// Refused: sending it on is the user's to decide (spec §7.3.5).
-			if (getBtwLatestTurn(request.record).withheld) {
+			if (request.refused) {
 				this.#restoreDraft(request.spanMessage);
 				this.#error(getBtwLatestTurn(request.record).error ?? "A plugin hook refused the message");
 			} else void this.#sendVerbatim(request.spanMessage);
@@ -1347,7 +1357,10 @@ export class BtwController {
 			this.#activeRequest?.panel.close();
 			const leafId = this.#sessionManager.getLeafId();
 			const request: BtwRequest = {
-				...beginBtwTurn(trimmedQuestion, leafId, previous, images, title),
+				// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+				// Withheld from its first save: a cancel or a crash before the verdict leaves it so.
+				...beginBtwTurn(trimmedQuestion, leafId, previous, images, title, viewSession.judgesSubmissions),
+				// scient(SA-AGENT-PLUGINS): end
 				panel: new BtwPanelState(title),
 				abortController: new AbortController(),
 				question: trimmedQuestion,
@@ -1585,7 +1598,7 @@ export class BtwController {
 			// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
 			// The failed turn's message is about to go to main as sent, or back to the composer (`#spanTurnSettled`).
 			if (status === "error" && !this.#injects.has(getBtwTurnKey(request.record)))
-				this.#markHandedBack(aside, getBtwLatestTurn(request.record).withheld ? "editor" : "agent");
+				this.#markHandedBack(aside, request.refused ? "editor" : "agent");
 			// scient(SA-AGENT-PLUGINS): end
 			aside.turn.set({ question: aside.turn.peek().question, answer, status, ...(error ? { error } : {}) });
 			this.#settleAsideOnceFinal(aside);
@@ -1637,7 +1650,9 @@ export class BtwController {
 				// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
 				onSubmissionJudged: judged => {
 					if (!isRunning(request.record)) return;
-					this.#updateRequest(request, { withheld: judged ? undefined : true });
+					const record = judgedBtwTurn(request.record, judged);
+					if (!record) return;
+					request.record = record;
 					if (request.spanMessage && judged) request.spanMessage.judged = judged;
 					void this.#persist(request);
 				},
@@ -1683,6 +1698,9 @@ export class BtwController {
 			if (!isRunning(request.record)) return;
 			const cancelled = request.abortController.signal.aborted;
 			const message = toError(error).message;
+			// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+			request.refused = error instanceof PluginHookPromptDeniedError;
+			// scient(SA-AGENT-PLUGINS): end
 			this.#updateRequest(request, {
 				status: cancelled ? "cancelled" : "error",
 				updatedAt: Date.now(),

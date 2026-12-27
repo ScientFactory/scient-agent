@@ -3,7 +3,9 @@
  * model, tool or session state holds it, and refused text never reaches a model afterwards, main or side.
  * Routes that need a mode of their own have their tests in `submission-route-modes.test.ts`.
  */
-import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout, vi } from "bun:test";
+import * as fs from "node:fs/promises";
+import * as path from "node:path";
 import { COLLAB_PROMPT_MESSAGE_TYPE } from "@oh-my-pi/pi-coding-agent/collab/protocol";
 import { PluginHookPromptDeniedError } from "@oh-my-pi/pi-coding-agent/extensibility/portable-hooks/prompt-denied";
 import { RpcBtwController } from "@oh-my-pi/pi-coding-agent/modes/rpc/rpc-btw";
@@ -13,6 +15,7 @@ import type { AgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-sessi
 import { BtwHistoryStore } from "@oh-my-pi/pi-coding-agent/session/btw-history";
 import { runBtwTurn } from "@oh-my-pi/pi-coding-agent/session/btw-turn";
 import { BTW_INJECT_MESSAGE_TYPE, SKILL_PROMPT_MESSAGE_TYPE } from "@oh-my-pi/pi-coding-agent/session/messages";
+import { packSession, unpackSession } from "@oh-my-pi/pi-coding-agent/session/session-transfer";
 import { executeAcpBuiltinSlashCommand } from "@oh-my-pi/pi-coding-agent/slash-commands/acp-builtins";
 import type { SlashCommandRuntime } from "@oh-my-pi/pi-coding-agent/slash-commands/types";
 import { type HookSession, HookSessions, settle, until } from "./helpers/hook-session";
@@ -200,6 +203,48 @@ describe("/btw over RPC", () => {
 		await reopened.ask("an allowed follow-up", refused.id);
 		expect(created.reachedModel("an allowed follow-up")).toBe(true);
 		await expectWithheld(created);
+	});
+
+	it("withholds a question cancelled before its judging began, also after the topic is reopened", async () => {
+		const created = await guarded(true);
+		const first = btw(created.session);
+		const { id } = await first.controller.ask(`what about ${REFUSED}?`);
+		expect(first.controller.cancel()).toBe(true);
+		await first.controller.close();
+		const reopened = btw(created.session);
+		await reopened.ask("an allowed follow-up", id);
+		expect(created.hooks.prompts).toEqual(["an allowed follow-up"]);
+		expect(created.reachedModel("an allowed follow-up")).toBe(true);
+		expect(created.reachedModel(REFUSED)).toBe(false);
+	});
+
+	it("reads a question back as withheld after a crash before its verdict, also from an exported session", async () => {
+		const created = await guarded(true);
+		const verdict = Promise.withResolvers<void>();
+		created.hooks.onPrompt = () => verdict.promise.then(() => undefined);
+		const { controller, records } = btw(created.session);
+		const manager = created.session.sessionManager;
+		// What another process finds on disk is what a crash would leave, before the hooks start and while they decide.
+		await controller.ask("undecided question");
+		const [first] = (await BtwHistoryStore.open(manager.getArtifactsDir()!)).getRecords();
+		expect(first?.withheld).toBe(true);
+		await until(() => created.hooks.prompts.length === 1, "the question to be judged");
+		const left = path.join(sessions.dir, "crashed", path.basename(manager.getSessionFile()!));
+		await fs.cp(manager.getSessionFile()!, left);
+		await fs.cp(manager.getArtifactsDir()!, left.slice(0, -".jsonl".length), { recursive: true });
+		const archive = path.join(sessions.dir, "session.tar");
+		await packSession(left, archive);
+		const sessionDir = path.join(sessions.dir, "unpacked");
+		const { sessionFile } = await unpackSession(archive, { cwd: sessions.dir, sessionDir });
+		for (const file of [left, sessionFile]) {
+			const [record] = (await BtwHistoryStore.open(file.slice(0, -".jsonl".length))).getRecords();
+			expect(record).toMatchObject({ question: "undecided question", withheld: true });
+		}
+		verdict.resolve();
+		await until(() => records.at(-1)?.status !== "running", "the answer");
+		await controller.close();
+		const [released] = (await BtwHistoryStore.open(manager.getArtifactsDir()!)).getRecords();
+		expect(released?.withheld).toBeUndefined();
 	});
 
 	it("withholds a question whose judging was interrupted", async () => {

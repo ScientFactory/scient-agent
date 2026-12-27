@@ -27,6 +27,9 @@ import { logger } from "@oh-my-pi/pi-utils";
 import { IrcBus } from "../../irc/bus";
 import { type AdoptOptions, type AgentReviver, AgentLifecycleManager } from "../../registry/agent-lifecycle";
 import { AgentRegistry, type RegistryListener } from "../../registry/agent-registry";
+// scient(SA-AGENT-PLUGINS): begin - Main knows whether a worker's session judges submissions, and a refusal when it gets one.
+import { PluginHookPromptDeniedError } from "../../extensibility/portable-hooks/prompt-denied";
+// scient(SA-AGENT-PLUGINS): end
 import { PromptDroppedError, SessionBusyError } from "../../session/agent-session";
 import type { WorkerThreadLink } from "../protocol";
 import { installPeerBridge } from "../peer-agent-session";
@@ -85,6 +88,9 @@ async function holdingWorker<R>(peer: WorkerPeer, call: () => Promise<R>, wait?:
 
 function registerSessionErrors(): void {
 	registerRpcError("PromptDroppedError", message => Object.assign(new PromptDroppedError(), { message }));
+	// scient(SA-AGENT-PLUGINS): begin - Main knows whether a worker's session judges submissions, and a refusal when it gets one.
+	registerRpcError("PluginHookPromptDeniedError", message => new PluginHookPromptDeniedError(message));
+	// scient(SA-AGENT-PLUGINS): end
 	registerRpcError("SessionBusyError", message => Object.assign(new SessionBusyError("continue"), { message }));
 }
 

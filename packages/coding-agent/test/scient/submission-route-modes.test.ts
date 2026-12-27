@@ -20,6 +20,7 @@ import { setSubmissionJudge } from "@oh-my-pi/pi-coding-agent/scient/submissions
 import type { CreateAgentSessionResult } from "@oh-my-pi/pi-coding-agent/sdk";
 import * as sdkModule from "@oh-my-pi/pi-coding-agent/sdk";
 import { AuthStorage } from "@oh-my-pi/pi-coding-agent/session/auth-storage";
+import { BtwHistoryStore } from "@oh-my-pi/pi-coding-agent/session/btw-history";
 import { executeBuiltinSlashCommand } from "@oh-my-pi/pi-coding-agent/slash-commands/builtin-registry";
 import { Shell } from "@oh-my-pi/pi-coding-agent/ui/shell/index";
 import { removeWithRetries, TempDir } from "@oh-my-pi/pi-utils";
@@ -126,6 +127,20 @@ describe("text the interface would send again by itself", () => {
 			expect(mode.composer.text()).toBe(prompt);
 			mode.disableLoopMode();
 		}
+	});
+
+	it("stores a /btw question as withheld until hooks let it through", async () => {
+		const { mode, session } = harness;
+		const verdict = Promise.withResolvers<void>();
+		hooks.onPrompt = () => verdict.promise.then(() => undefined);
+		await mode.handleBtwCommand("NOTE-8");
+		const stored = async () =>
+			(await BtwHistoryStore.open(session.sessionManager.getArtifactsDir()!)).getRecords().at(-1);
+		await until(() => hooks.prompts.length === 1, "the question to be judged");
+		expect(await stored()).toMatchObject({ question: "NOTE-8", withheld: true });
+		verdict.resolve();
+		while ((await stored())?.status !== "complete") await Bun.sleep(20);
+		expect((await stored())?.withheld).toBeUndefined();
 	});
 
 	it("gives a refused message typed during a compaction back and sends the others", async () => {

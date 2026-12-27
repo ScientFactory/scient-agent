@@ -785,6 +785,13 @@
 				"packages/coding-agent/test/modes/controllers/btw-controller.test.ts",
 				"packages/coding-agent/test/modes/controllers/tan-command-controller.test.ts",
 				"packages/coding-agent/test/rpc-wire/conformance.types.ts",
+				"packages/coding-agent/src/session/agent-session-handle.ts",
+				"packages/coding-agent/src/thread/remote-agent-session.ts",
+				"packages/coding-agent/src/thread/services/agents.ts",
+				"packages/coding-agent/src/thread/session-mirror.ts",
+				"packages/coding-agent/src/thread/session-publisher.ts",
+				"packages/coding-agent/test/fixtures/agents-bridge-worker.ts",
+				"packages/coding-agent/test/thread/agents-bridge.test.ts",
 				"packages/coding-agent/test/selector-controller-tree-summary.test.ts",
 				"packages/coding-agent/src/task/isolation-runner.ts"
 			],
