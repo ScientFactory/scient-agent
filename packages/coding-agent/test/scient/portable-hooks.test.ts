@@ -31,7 +31,10 @@ import {
 	PortableHooks,
 	type PortableHookScope,
 } from "@oh-my-pi/pi-coding-agent/extensibility/portable-hooks/index";
-import { windowsExecutableCandidates } from "@oh-my-pi/pi-coding-agent/extensibility/portable-hooks/execute";
+import {
+	OUTPUT_GRACE_MS,
+	windowsExecutableCandidates,
+} from "@oh-my-pi/pi-coding-agent/extensibility/portable-hooks/execute";
 import type { PortableToolProfile } from "@oh-my-pi/pi-coding-agent/extensibility/portable-hooks/tool-profiles";
 import { hostPluginDataDirs, PLUGIN_DATA_DIRS_ENV } from "@oh-my-pi/pi-coding-agent/scient/plugin-data-dirs";
 import {
@@ -201,14 +204,11 @@ const shellTool = {
 
 /**
  * A Windows batch launcher, run through cmd.exe as plugins ship them: `start /b` leaves a holder that
- * inherits the output pipe, then a Bun step waits until the holder runs, writes `answer` and exits, at
- * `exitAt` (epoch ms) if given, and the launcher ends with it, reporting `status` if given. The holder writes its pid, sleeps `holdMs`
- * and then marks `finished`. (A Bun parent cannot leave the holder: its children never share its pipe.)
+ * inherits the output pipe, then a Bun step waits until the holder runs, writes `answer` and exits, and
+ * the launcher ends with it, reporting `status` if given. The holder writes its pid, sleeps `holdMs` and
+ * then marks `finished`. (A Bun parent cannot leave the holder: its children never share its pipe.)
  */
-function writeOutputHolder(
-	plugin: PortableHookPlugin,
-	options: { answer: string; holdMs: number; exitAt?: number; status?: number },
-) {
+function writeOutputHolder(plugin: PortableHookPlugin, options: { answer: string; holdMs: number; status?: number }) {
 	const file = (name: string) => JSON.stringify(path.join(plugin.root, name));
 	fs.writeFileSync(
 		path.join(plugin.root, "holder.ts"),
@@ -226,7 +226,6 @@ function writeOutputHolder(
 			`while (!existsSync(${file("holder.pid")})) await Bun.sleep(20);`,
 			`writeFileSync(${file("started")}, "ready");`,
 			`process.stdout.write(${JSON.stringify(options.answer)});`,
-			`await Bun.sleep(Math.max(0, ${options.exitAt ?? 0} - Date.now()));`,
 		].join("\n"),
 	);
 	const launcher = path.join(plugin.root, "hooks", "launch.cmd");
@@ -254,6 +253,16 @@ function isAlive(pid: number): boolean {
 	} catch {
 		return false;
 	}
+}
+
+/** Shows `seen` each timer that is set, with its callback, so a test can reach a time limit without its clock. */
+function watchTimers(seen: (ms: number | undefined, run: () => void) => void): Disposable {
+	const { setTimeout: set } = globalThis;
+	const spy = vi.spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, ms?: number) => {
+		seen(ms, run);
+		return set(run, ms);
+	}) as typeof setTimeout);
+	return { [Symbol.dispose]: () => spy.mockRestore() };
 }
 
 /** Waits up to five seconds for `pid` to end; a holder left running is killed so it outlives no test. */
@@ -455,11 +464,17 @@ describe("portable hooks engine", () => {
 			{ launcher: "shell" },
 		);
 		hold(plugin);
+		// The limit is reached when the handler runs, however long a loaded machine takes to start it.
+		const limitMs = 54_321;
+		const limit = Promise.withResolvers<() => void>();
+		using _timers = watchTimers((ms, run) => ms === limitMs && limit.resolve(run));
 		const reports: string[] = [];
-		const started = Date.now();
-		expect(await engine([plugin], 3_000).stop(false, scope(reports))).toEqual([]);
-		expect(Date.now() - started).toBeLessThan(15_000);
-		expect(reports.join("\n")).toContain("timed out after 3000ms");
+		const stopping = engine([plugin], limitMs).stop(false, scope(reports));
+		const reachLimit = await limit.promise;
+		while (calls(plugin).length === 0) await Bun.sleep(20);
+		reachLimit();
+		expect(await stopping).toEqual([]);
+		expect(reports.join("\n")).toContain(`timed out after ${limitMs}ms`);
 		const [call] = calls(plugin);
 		await expectStopped(call.pid);
 	});
@@ -467,22 +482,27 @@ describe("portable hooks engine", () => {
 	it("stops a stdout holder even when its launcher already exited", async () => {
 		const plugin = makePlugin("orphan", {});
 		const reports: string[] = [];
+		// The limit is reached as the launcher's exit starts its grace, so the limit stops the holder,
+		// however long a loaded machine takes to get there.
+		const limitMs = 54_321;
+		let reachLimit = () => {};
+		using _timers = watchTimers((ms, run) => {
+			if (ms === limitMs) reachLimit = run;
+			else if (ms === OUTPUT_GRACE_MS) queueMicrotask(reachLimit);
+		});
 		if (!IS_WINDOWS) {
 			const command = {
 				command: "sh",
 				args: ["-c", "sleep 60 2>/dev/null & echo $! > holder.pid; echo ready > started"],
 			};
-			await engine([{ ...plugin, handlers: { Stop: [command] } }], 300).stop(false, scope(reports));
+			await engine([{ ...plugin, handlers: { Stop: [command] } }], limitMs).stop(false, scope(reports));
 			expect(fs.existsSync(path.join(plugin.root, "started"))).toBe(true);
 			expect(reports.join(" ")).toContain("timed out");
 			await expectStopped(holderPid(plugin));
 			return;
 		}
 		// Windows has no process groups: only the retained handle of the exited launcher leads to the holder.
-		// The launcher exits half a second before the limit, inside the grace its exit starts, so the limit
-		// stops the holder. The limit leaves a cold Bun start time to get there.
-		const limitMs = 8_000;
-		const command = writeOutputHolder(plugin, { answer: "", holdMs: 60_000, exitAt: Date.now() + limitMs - 500 });
+		const command = writeOutputHolder(plugin, { answer: "", holdMs: 60_000 });
 		await engine([{ ...plugin, handlers: { Stop: [command] } }], limitMs).stop(false, scope(reports));
 		expect(fs.existsSync(path.join(plugin.root, "started"))).toBe(true);
 		expect(reports.join(" ")).toContain("timed out");
