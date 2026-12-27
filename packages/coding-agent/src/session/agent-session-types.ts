@@ -788,6 +788,14 @@ export type DequeuedMessage = RestoredQueuedMessage & { queue: "steering" | "fol
 /** Options for the same ephemeral side turn used by /btw. */
 export interface EphemeralTurnOptions {
 	promptText: string;
+	// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges a question typed straight to a side turn.
+	/**
+	 * What the user typed, when this turn sends a request of theirs (a `/btw` question) rather than one the agent
+	 * makes for itself. Plugin `UserPromptSubmit` hooks judge it before anything reaches the model: a refusal
+	 * rejects the turn, and their context joins the prompt.
+	 */
+	submission?: string;
+	// scient(SA-AGENT-PLUGINS): end
 	/** Images sent with `promptText`, normalized for the model like a prompt's attachments. */
 	promptImages?: ImageContent[];
 	/** Detached prior side-turn messages to prepend to this request. They are copied and never appended to the session history. */
@@ -840,4 +848,8 @@ export interface EphemeralTurnResult {
 	 * one looked up, not only what it answered.
 	 */
 	messages: Message[];
+	// scient(SA-AGENT-PLUGINS): begin - A retry of one submission needs the context it was given.
+	/** The context plugin hooks added to the prompt for `submission`; a retry that is not judged again carries it. */
+	submissionContext?: string;
+	// scient(SA-AGENT-PLUGINS): end
 }

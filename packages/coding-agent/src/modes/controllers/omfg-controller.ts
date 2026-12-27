@@ -30,6 +30,10 @@ interface OmfgCandidate extends ParsedGeneratedRule {
 interface GenerateCandidateOptions {
 	initialFeedback?: string;
 	previousRule?: string;
+	// scient(SA-AGENT-PLUGINS): begin - What the user typed is a submission plugin hooks judge.
+	/** The user's words this request sends: the complaint, or an amendment to the rule. */
+	submission?: string;
+	// scient(SA-AGENT-PLUGINS): end
 }
 
 type SaveCandidateResult = { kind: "saved" | "aborted" | "rejected" } | { kind: "amend"; feedback: string };
@@ -100,7 +104,9 @@ export class OmfgController {
 
 	async #runRequest(request: OmfgRequest): Promise<void> {
 		try {
-			let candidate = await this.#generateCandidate(request);
+			// scient(SA-AGENT-PLUGINS): begin - What the user typed is a submission plugin hooks judge.
+			let candidate = await this.#generateCandidate(request, { submission: request.complaint });
+			// scient(SA-AGENT-PLUGINS): end
 			for (;;) {
 				if (!this.#isActiveRequest(request)) return;
 				if (!candidate) {
@@ -131,6 +137,9 @@ export class OmfgController {
 				candidate = await this.#generateCandidate(request, {
 					initialFeedback: `User requested this amendment before saving:\n${saveResult.feedback}`,
 					previousRule: candidate.fileContent,
+					// scient(SA-AGENT-PLUGINS): begin - What the user typed is a submission plugin hooks judge.
+					submission: saveResult.feedback,
+					// scient(SA-AGENT-PLUGINS): end
 				});
 			}
 		} catch (error) {
@@ -152,6 +161,9 @@ export class OmfgController {
 		const failedAttempts = options.initialFeedback ? [options.initialFeedback] : [];
 		let previousRule = options.previousRule;
 		let lastCandidate: ParsedGeneratedRule | undefined;
+		// scient(SA-AGENT-PLUGINS): begin - Judged once; its later attempts carry the context the hooks gave the first.
+		let hookContext: string | undefined;
+		// scient(SA-AGENT-PLUGINS): end
 
 		for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
 			if (this.#shouldStop(request)) return undefined;
@@ -162,8 +174,11 @@ export class OmfgController {
 				feedback: failedAttempts.length > 0 ? failedAttempts.join("\n\n") : undefined,
 				previousRule,
 			});
-			const { replyText } = await this.ctx.session.runEphemeralTurn({
-				promptText,
+			// scient(SA-AGENT-PLUGINS): begin - Judged once; its later attempts carry the context the hooks gave the first.
+			const { replyText, submissionContext } = await this.ctx.session.runEphemeralTurn({
+				promptText: hookContext ? `${hookContext}\n\n${promptText}` : promptText,
+				...(attempt === 1 && options.submission !== undefined && { submission: options.submission }),
+				// scient(SA-AGENT-PLUGINS): end
 				purpose: "omfg",
 				dedupeReply: false,
 				onTextDelta: delta => {
@@ -173,6 +188,9 @@ export class OmfgController {
 				},
 				signal: request.abortController.signal,
 			});
+			// scient(SA-AGENT-PLUGINS): begin - Judged once; its later attempts carry the context the hooks gave the first.
+			hookContext ??= submissionContext;
+			// scient(SA-AGENT-PLUGINS): end
 			if (this.#shouldStop(request)) return undefined;
 
 			const parsed = parseGeneratedRule(replyText);

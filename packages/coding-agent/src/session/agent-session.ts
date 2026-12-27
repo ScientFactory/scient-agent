@@ -38,6 +38,9 @@ import {
 	type BeforeToolCallContext,
 	type BeforeToolCallResult,
 	extractIntent,
+	// scient(SA-AGENT-PLUGINS): begin - Side turns deliver their tools' hook context as the main loop does.
+	joinAdditionalContext,
+	// scient(SA-AGENT-PLUGINS): end
 	type QueuedMessagePreparation,
 	type QueuedMessageQueue,
 	resolveTelemetry,
@@ -17988,6 +17991,16 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				`Model ${modelDescription} does not support tools: false for ephemeral turns because its transport requires native tools.`,
 			);
 		}
+		// scient(SA-AGENT-PLUGINS): begin - A side question is a submission of its own (spec §7.3.5), judged without holding main's turn.
+		const judgment =
+			args.submission !== undefined && this.#handlesPromptSubmit()
+				? await this.#extensionRunner?.emitPortablePromptSubmit(args.submission, args.signal)
+				: undefined;
+		assertEphemeralTurnReady();
+		if (judgment?.denial !== undefined) throw new PluginHookPromptDeniedError(judgment.denial);
+		const submissionContext = judgment?.context;
+		const promptText = submissionContext ? `${submissionContext}\n\n${args.promptText}` : args.promptText;
+		// scient(SA-AGENT-PLUGINS): end
 		// Images, those of earlier side turns too, get a prompt's handling: normalized for the model. The
 		// provider-context transform describes them for a text-only one.
 		const promptImages = await this.#normalizeImagesForModel(args.promptImages);
@@ -18013,7 +18026,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 					})
 				: sideChannelNoToolsReminder;
 		const snapshot = this.#buildEphemeralSnapshot(
-			args.promptText,
+			// scient(SA-AGENT-PLUGINS): begin - The prompt carries its hook context.
+			promptText,
+			// scient(SA-AGENT-PLUGINS): end
 			history,
 			promptImages,
 			args.conversationKey,
@@ -18139,6 +18154,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				const runnableStop = roundMessage.stopReason === "toolUse" || roundMessage.stopReason === "stop";
 				if (calls.length === 0 || resolved || !runnableStop) break;
 				const batch = { batchId: `side:${Snowflake.next()}`, total: calls.length, toolCalls: calls };
+				// scient(SA-AGENT-PLUGINS): begin - PostToolUse context reaches the side model that made the calls (spec §7.3.7).
+				const reported: string[][] = calls.map(() => []);
+				const collects = this.#extensionRunner?.portableHooks?.handles("PostToolUse") === true;
+				// scient(SA-AGENT-PLUGINS): end
 				// Past the budget, one last round answers every call with a refusal so the model replies.
 				const results = await Promise.all(
 					calls.map((call, index) =>
@@ -18148,11 +18167,25 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 									index,
 									total: batch.total,
 									toolCalls: batch.toolCalls.map(({ id, name }) => ({ id, name })),
+									// scient(SA-AGENT-PLUGINS): begin - As the main loop does, collect what the call's handlers add.
+									...(collects && { addAdditionalContext: text => reported[index].push(text) }),
+									// scient(SA-AGENT-PLUGINS): end
 								})
 							: sideToolResult(call, "The tool budget for this side turn is spent; answer from what you have."),
 					),
 				);
 				roundMessages.push(roundMessage, ...results);
+				// scient(SA-AGENT-PLUGINS): begin - After the results it belongs to, as in the main loop.
+				const additionalContext = joinAdditionalContext(reported.flat());
+				if (additionalContext !== undefined) {
+					roundMessages.push({
+						role: "developer",
+						content: [{ type: "text", text: additionalContext }],
+						attribution: "agent",
+						timestamp: Date.now(),
+					});
+				}
+				// scient(SA-AGENT-PLUGINS): end
 				assertEphemeralTurnReady();
 				context = obfuscateProviderContext(this.#obfuscator, {
 					...sideContext,
@@ -18183,6 +18216,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				args.dedupeReply === false ? replyText.trim() : dedupeEphemeralReply(replyText.trim(), args.replyMaxBytes),
 			assistantMessage: sanitizedMessage,
 			messages: [...roundMessages, sanitizedMessage],
+			// scient(SA-AGENT-PLUGINS): begin - A retry of one submission needs the context it was given.
+			...(submissionContext && { submissionContext }),
+			// scient(SA-AGENT-PLUGINS): end
 		};
 	}
 
