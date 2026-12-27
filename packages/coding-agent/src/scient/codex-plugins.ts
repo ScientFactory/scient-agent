@@ -22,6 +22,7 @@ import { isContainedResolved, realpathIfExists, resolveContainedPath } from "../
 import { loadAgentPluginHooks } from "../discovery/agent-plugins";
 import { compareSkillOrder, createSourceMeta } from "../discovery/helpers";
 import { isUserSourceEnabled } from "./discovery-sources";
+import { hostPluginDataDirs } from "./plugin-data-dirs";
 
 const PROVIDER_ID = "codex-plugins";
 const DISPLAY_NAME = "Codex Plugins";
@@ -652,8 +653,14 @@ async function readLegacyServerMap(
 	return isRecord(servers) ? { servers, sourcePath } : null;
 }
 
-/** The persistent data directory of one installed Codex plugin, kept across its updates (Agent Plugins §9.1). */
-function codexPluginDataDir(ctx: LoadContext, plugin: CodexPlugin): string {
+/**
+ * The persistent data directory of one installed Codex plugin, for its hooks and MCP servers alike
+ * (Agent Plugins §9.1): the one the host mapped its root to, else one kept across its updates.
+ */
+async function codexPluginDataDir(ctx: LoadContext, plugin: CodexPlugin): Promise<string> {
+	const host = hostPluginDataDirs();
+	const mapped = host.lookup(plugin.root) ?? host.lookup((await realpathIfExists(plugin.root)) ?? plugin.root);
+	if (mapped !== undefined) return mapped;
 	const digest = new Bun.CryptoHasher("sha256").update(`codex:${plugin.id}`).digest("hex").slice(0, 16);
 	return path.join(getPluginsDir(ctx.home), "data", `codex-${plugin.name}-${digest}`);
 }
@@ -673,7 +680,7 @@ async function readStandardServers(
 	}
 	const raw = await readFile(file);
 	if (raw === null) return null;
-	const pluginData = codexPluginDataDir(ctx, plugin);
+	const pluginData = await codexPluginDataDir(ctx, plugin);
 	const standard = await classifyAgentPluginRoot(plugin.root);
 	const specVersion = standard.kind === "standard" ? standard.manifest.specVersion : undefined;
 	const result = await parseAgentPluginMcp(raw, { pluginRoot: plugin.root, pluginData, specVersion });
@@ -713,7 +720,15 @@ async function readStandardServers(
 		};
 	}
 	if (Object.values(servers).some(server => server.transport === "stdio")) {
-		await fs.mkdir(pluginData, { recursive: true });
+		// A directory that cannot be created disables only this plugin's MCP servers.
+		try {
+			await fs.mkdir(pluginData, { recursive: true });
+		} catch (error) {
+			warnings.push(
+				`[codex-plugins] ${plugin.id}: MCP disabled: cannot create the plugin data directory: ${String(error)}`,
+			);
+			return null;
+		}
 	}
 	return { servers, sourcePath: file };
 }
@@ -783,7 +798,8 @@ async function loadHooks(ctx: LoadContext): Promise<LoadResult<AgentPluginHooks>
 		if (plugin.format !== "standard") continue;
 		const standard = await classifyAgentPluginRoot(plugin.root);
 		if (standard.kind !== "standard") continue;
-		const loaded = await loadAgentPluginHooks(standard.realRoot, standard.manifest, codexPluginDataDir(ctx, plugin));
+		const pluginData = await codexPluginDataDir(ctx, plugin);
+		const loaded = await loadAgentPluginHooks(standard.realRoot, standard.manifest, pluginData);
 		warnings.push(...loaded.warnings.map(warning => `[codex-plugins] ${plugin.id}: ${warning}`));
 		if (!loaded.hooks || !loaded.hooksPath) continue;
 		items.push({
