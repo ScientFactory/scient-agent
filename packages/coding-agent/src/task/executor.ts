@@ -6212,7 +6212,8 @@ async function runSubprocessOnThisThread(options: ExecutorOptions): Promise<Sing
 					preloadedExtensionPaths: restrictToolNames ? [] : options.preloadedExtensionPaths,
 					preloadedPreparedExtensions: options.preloadedPreparedExtensions,
 					// scient(SA-AGENT-PLUGINS): begin - a child is told which plugin hooks its parent runs.
-					pluginHooks: options.pluginHooks,
+					// Those of now, not the parent's own object: a revival builds from this spec too.
+					pluginHooks: options.pluginHooks?.forSpawned() ?? options.pluginHooks,
 					// scient(SA-AGENT-PLUGINS): end
 					preloadedCustomToolPaths: restrictToolNames ? [] : options.preloadedCustomToolPaths,
 					hasUI: false,
