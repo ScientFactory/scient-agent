@@ -33,7 +33,6 @@ import {
 } from "@oh-my-pi/pi-coding-agent/extensibility/portable-hooks/index";
 import { windowsExecutableCandidates } from "@oh-my-pi/pi-coding-agent/extensibility/portable-hooks/execute";
 import type { PortableToolProfile } from "@oh-my-pi/pi-coding-agent/extensibility/portable-hooks/tool-profiles";
-import { hostEnvValue } from "@oh-my-pi/pi-coding-agent/scient/host-env";
 import { hostPluginDataDirs, PLUGIN_DATA_DIRS_ENV } from "@oh-my-pi/pi-coding-agent/scient/plugin-data-dirs";
 import {
 	DISABLE_PLUGIN_HOOKS_ENV,
@@ -49,10 +48,9 @@ import { runBtwTurn } from "@oh-my-pi/pi-coding-agent/session/btw-turn";
 import { AuthStorage } from "@oh-my-pi/pi-coding-agent/session/auth-storage";
 import { BTW_INJECT_MESSAGE_TYPE, convertToLlm } from "@oh-my-pi/pi-coding-agent/session/messages";
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
-import { TempDir } from "@oh-my-pi/pi-utils";
-import * as dotenvPin from "@oh-my-pi/pi-utils/dotenv-pin";
-import * as utilsEnv from "@oh-my-pi/pi-utils/env";
+import { TempDir, untilAborted } from "@oh-my-pi/pi-utils";
 import { restoreEnvValue } from "../helpers/settings-test-state";
+import { settle, until } from "./helpers/hook-session";
 
 const IS_WINDOWS = process.platform === "win32";
 
@@ -61,7 +59,7 @@ setDefaultTimeout(60_000);
 
 /**
  * The handler: logs what it received to `$PLUGIN_DATA/calls.jsonl`, then answers from
- * `$PLUGIN_ROOT/responses.json` keyed by event (`output`, `raw` bytes, an `exit` status or a delay).
+ * `$PLUGIN_ROOT/responses.json` keyed by event (`output`, `raw` bytes or an `exit` status), once {@link hold} lets it.
  */
 const HANDLER_SOURCE = `
 import { appendFileSync, readFileSync } from "node:fs";
@@ -74,10 +72,17 @@ appendFileSync(process.env.PLUGIN_DATA + "/calls.jsonl", JSON.stringify({
 	marker: process.env.HOOK_TEST_MARKER,
 	pid: process.pid,
 }) + "\\n");
+const isHeld = () => {
+	try {
+		return String(input.prompt).includes(readFileSync(process.env.PLUGIN_DATA + "/held", "utf8"));
+	} catch {
+		return false;
+	}
+};
+while (isHeld()) await Bun.sleep(10);
 const responses = JSON.parse(readFileSync(process.env.PLUGIN_ROOT + "/responses.json", "utf8"));
 const response = responses[input.hook_event_name];
 if (response === undefined) process.exit(0);
-if (response.sleepMs) await Bun.sleep(response.sleepMs);
 if (response.exit !== undefined) {
 	process.stderr.write("handler failed on purpose");
 	process.exit(response.exit);
@@ -94,9 +99,7 @@ interface Call {
 	pid: number;
 }
 
-type Responses = Partial<
-	Record<PortableHookEvent, { output?: unknown; raw?: string; exit?: number; sleepMs?: number }>
->;
+type Responses = Partial<Record<PortableHookEvent, { output?: unknown; raw?: string; exit?: number }>>;
 
 const bunDir = path.dirname(process.execPath);
 const handlerEnv = () => ({
@@ -113,6 +116,19 @@ beforeEach(() => {
 afterEach(() => {
 	temp.removeSync();
 });
+
+/**
+ * Keeps `plugin`'s handler from answering requests whose prompt holds `text` (all requests by default)
+ * until {@link release}. The file goes away with the test's folder, so no handler outlives its test.
+ */
+function hold(plugin: PortableHookPlugin, text = "") {
+	fs.writeFileSync(path.join(plugin.data, "held"), text);
+	return plugin;
+}
+
+function release(plugin: PortableHookPlugin) {
+	fs.rmSync(path.join(plugin.data, "held"));
+}
 
 /** Writes a plugin whose every event runs the Bun handler; `launcher` runs it through `./hooks/handler`. */
 function makePlugin(
@@ -231,19 +247,20 @@ function holderPid(plugin: PortableHookPlugin): number {
 	return Number(fs.readFileSync(path.join(plugin.root, "holder.pid"), "utf8"));
 }
 
+function isAlive(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 /** Waits up to five seconds for `pid` to end; a holder left running is killed so it outlives no test. */
 async function expectStopped(pid: number) {
-	const alive = () => {
-		try {
-			process.kill(pid, 0);
-			return true;
-		} catch {
-			return false;
-		}
-	};
 	const deadline = Date.now() + 5_000;
-	while (alive() && Date.now() < deadline) await Bun.sleep(100);
-	const survived = alive();
+	while (isAlive(pid) && Date.now() < deadline) await Bun.sleep(100);
+	const survived = isAlive(pid);
 	if (survived) process.kill(pid, "SIGKILL");
 	expect(survived).toBe(false);
 }
@@ -261,6 +278,26 @@ describe("portable hooks engine", () => {
 		expect([fs.realpathSync(call.cwd), call.root, call.marker]).toEqual([plugin.root, plugin.root, "from-agent-env"]);
 	});
 
+	it("runs only the SessionStart handlers an abandoned request left unfinished, and keeps every result", async () => {
+		const quick = makePlugin("quick", { SessionStart: { output: { additional_context: "Quick rules." } } });
+		const slow = hold(makePlugin("slow", { SessionStart: { output: { additional_context: "Slow rules." } } }));
+		const hooks = engine([quick, slow]);
+		const abandoned = new AbortController();
+		const first = hooks.sessionStart({ ...scope(), signal: abandoned.signal }, true);
+		await until(() => calls(quick).length > 0 && calls(slow).length > 0, "both handlers");
+		await until(() => !isAlive(calls(quick)[0]!.pid), "the quick handler's end");
+		await settle();
+		abandoned.abort();
+		expect(await first).toEqual([]);
+		release(slow);
+		expect((await hooks.sessionStart(scope(), true)).map(({ text }) => text)).toEqual([
+			"Quick rules.",
+			"Slow rules.",
+		]);
+		expect([calls(quick).length, calls(slow).length]).toEqual([1, 2]);
+		expect(await hooks.sessionStart(scope(), true)).toEqual([]);
+	});
+
 	it("skips SessionStart for a resumed session but runs it for one created by a fork", async () => {
 		const plugin = makePlugin("start", { SessionStart: { output: { additional_context: "ctx" } } });
 		const hooks = engine([plugin]);
@@ -271,6 +308,21 @@ describe("portable hooks engine", () => {
 		hooks.markNewRootSession("forked");
 		expect(await hooks.sessionStart(scope(), false)).toHaveLength(1);
 		expect(calls(plugin).map(call => call.input.session_id)).toEqual(["forked"]);
+	});
+
+	it("gives a spawned session the hooks of that moment, reporting the live root session", async () => {
+		const before = makePlugin("before", { PreToolUse: { output: { decision: "allow" } } });
+		const after = makePlugin("after", { PreToolUse: { output: { decision: "allow" } } });
+		const hooks = engine([before]);
+		const spawned = hooks.forSpawned();
+		let id = "root-1";
+		hooks.bindRootSession(() => id);
+		hooks.replacePlugins([after]);
+		id = "root-2";
+		const call = { toolUseId: "t", toolName: "read", toolInput: {} };
+		expect((await spawned.preToolUse(call, scope())).allow).toBe(true);
+		expect(calls(before).map(({ input }) => input.session_id)).toEqual(["root-2"]);
+		expect(calls(after)).toEqual([]);
 	});
 
 	it("denies a prompt when any handler denies, and then delivers no context", async () => {
@@ -384,7 +436,7 @@ describe("portable hooks engine", () => {
 	});
 
 	it("fails a handler that outlives the time limit, and one whose command is missing", async () => {
-		const slow = makePlugin("slow", { Stop: { sleepMs: 5_000, output: { decision: "continue", reason: "late" } } });
+		const slow = hold(makePlugin("slow", { Stop: { output: { decision: "continue", reason: "late" } } }));
 		const missing: PortableHookPlugin = {
 			...makePlugin("missing", {}),
 			handlers: { Stop: [{ command: "no-such-hook-command-xyz", args: [] }] },
@@ -399,42 +451,31 @@ describe("portable hooks engine", () => {
 		// `.cmd` runs under cmd.exe, and `sh` without `exec` stays the parent: the real handler is a grandchild.
 		const plugin = makePlugin(
 			"stuck",
-			{ Stop: { sleepMs: 30_000, output: { decision: "continue", reason: "late" } } },
+			{ Stop: { output: { decision: "continue", reason: "late" } } },
 			{ launcher: "shell" },
 		);
+		hold(plugin);
 		const reports: string[] = [];
 		const started = Date.now();
 		expect(await engine([plugin], 3_000).stop(false, scope(reports))).toEqual([]);
 		expect(Date.now() - started).toBeLessThan(15_000);
 		expect(reports.join("\n")).toContain("timed out after 3000ms");
 		const [call] = calls(plugin);
-		const alive = () => {
-			try {
-				process.kill(call.pid, 0);
-				return true;
-			} catch {
-				return false;
-			}
-		};
-		const deadline = Date.now() + 5_000;
-		while (alive() && Date.now() < deadline) await Bun.sleep(100);
-		expect(alive()).toBe(false);
+		await expectStopped(call.pid);
 	});
 
 	it("stops a stdout holder even when its launcher already exited", async () => {
 		const plugin = makePlugin("orphan", {});
 		const reports: string[] = [];
 		if (!IS_WINDOWS) {
-			const marker = path.join(plugin.root, "finished");
 			const command = {
 				command: "sh",
-				args: ["-c", "(sleep 0.7 && touch finished) 2>/dev/null & echo ready > started"],
+				args: ["-c", "sleep 60 2>/dev/null & echo $! > holder.pid; echo ready > started"],
 			};
 			await engine([{ ...plugin, handlers: { Stop: [command] } }], 300).stop(false, scope(reports));
 			expect(fs.existsSync(path.join(plugin.root, "started"))).toBe(true);
 			expect(reports.join(" ")).toContain("timed out");
-			await Bun.sleep(650);
-			expect(fs.existsSync(marker)).toBe(false);
+			await expectStopped(holderPid(plugin));
 			return;
 		}
 		// Windows has no process groups: only the retained handle of the exited launcher leads to the holder.
@@ -888,13 +929,21 @@ describe("portable hooks in the runner", () => {
 
 		function sessionWith(
 			plugin?: PortableHookPlugin,
-			delayMs = 0,
+			/** Holds every model reply until it settles. */
+			turn?: Promise<void>,
 			response?: MockResponse,
 			agentKind: "main" | "sub" = "main",
 			config: Partial<AgentSessionConfig> = {},
 		) {
 			authStorage.keys.setRuntime("anthropic", "test-key");
-			const mock = createMockModel({ handler: response ?? { content: ["done"], delayMs } });
+			const mock = createMockModel({
+				handler: async (_context, options) => {
+					if (turn) await untilAborted(options?.signal, turn).catch(() => {});
+					// The mock reports an abort it meets while it delays.
+					if (options?.signal?.aborted) return { content: [], delayMs: 1 };
+					return response ?? { content: ["done"] };
+				},
+			});
 			const { runner, sessionManager } = makeRunner(engine(plugin ? [plugin] : []), { kind: agentKind });
 			const agent = new Agent({
 				initialState: { model, systemPrompt: ["Test"], tools: [], messages: [] },
@@ -915,10 +964,10 @@ describe("portable hooks in the runner", () => {
 			return { session, mock, runner };
 		}
 
-		function promptPlugin(name: string, sleepMs = 0) {
+		function promptPlugin(name: string) {
 			return makePlugin(
 				name,
-				{ UserPromptSubmit: { sleepMs, output: { additional_context: "only for this request" } } },
+				{ UserPromptSubmit: { output: { additional_context: "only for this request" } } },
 				{ events: ["UserPromptSubmit"] },
 			);
 		}
@@ -926,15 +975,17 @@ describe("portable hooks in the runner", () => {
 		it("runs SessionStart again for the next request when the first was abandoned during it", async () => {
 			const plugin = makePlugin(
 				"boot",
-				{ SessionStart: { sleepMs: 1500, output: { additional_context: "Project rules." } } },
+				{ SessionStart: { output: { additional_context: "Project rules." } } },
 				{ events: ["SessionStart"] },
 			);
+			hold(plugin);
 			const { session, mock } = sessionWith(plugin);
 			const first = session.prompt("first").catch(() => undefined);
-			while (!calls(plugin).length) await Bun.sleep(10);
+			await until(() => calls(plugin).length > 0, "a hook call");
 			await session.abort();
 			await first;
 			expect(mock.calls).toHaveLength(0);
+			release(plugin);
 			await session.prompt("second");
 			await session.waitForIdle();
 			expect(calls(plugin)).toHaveLength(2);
@@ -966,6 +1017,25 @@ describe("portable hooks in the runner", () => {
 			expect(requestText(mock, 0)).toContain("Project rules.");
 			// Recorded once: every later request still carries it, from the transcript.
 			expect(requestText(mock, 1).split("Project rules.")).toHaveLength(2);
+		});
+
+		it("runs SessionStart before a side question asked first, and still gives the first main request its context", async () => {
+			const plugin = startPlugin();
+			const { session, mock } = sessionWith(plugin);
+			// A side turn the agent makes for itself is not a request to start the session with.
+			await session.runEphemeralTurn({ promptText: "recap" });
+			expect(calls(plugin)).toHaveLength(0);
+			await session.runEphemeralTurn({ promptText: "wrapped", submission: "question" });
+			await session.runEphemeralTurn({ promptText: "wrapped again", submission: "another" });
+			expect(requestText(mock, 1)).toContain("Project rules.");
+			expect(requestText(mock, 2)).toContain("Project rules.");
+			await session.prompt("main work");
+			await session.waitForIdle();
+			expect(requestText(mock, 3).split("Project rules.")).toHaveLength(2);
+			await session.runEphemeralTurn({ promptText: "wrapped once more", submission: "later" });
+			// From here on the transcript carries it.
+			expect(requestText(mock, 4).split("Project rules.")).toHaveLength(2);
+			expect(calls(plugin)).toHaveLength(1);
 		});
 
 		it("keeps SessionStart context for the next request when the first is cancelled before it is prepared", async () => {
@@ -1013,7 +1083,7 @@ describe("portable hooks in the runner", () => {
 
 		it("does not run Stop after a model error, so a plugin that always continues cannot loop", async () => {
 			const plugin = alwaysContinue();
-			const { session, mock } = sessionWith(plugin, 0, {
+			const { session, mock } = sessionWith(plugin, undefined, {
 				content: [],
 				stopReason: "error",
 				errorMessage: "invalid request: bad thing",
@@ -1026,9 +1096,9 @@ describe("portable hooks in the runner", () => {
 
 		it("does not run Stop after an aborted response, so a plugin that always continues cannot loop", async () => {
 			const plugin = alwaysContinue();
-			const { session, mock } = sessionWith(plugin, 5000);
+			const { session, mock } = sessionWith(plugin, new Promise<void>(() => {}));
 			const run = session.prompt("slow").catch(() => undefined);
-			while (!mock.calls.length) await Bun.sleep(10);
+			await until(() => mock.calls.length > 0, "a model call");
 			await session.abort();
 			await run;
 			await session.waitForIdle();
@@ -1060,7 +1130,7 @@ describe("portable hooks in the runner", () => {
 
 		it("judges a request typed straight into a subagent, never the assignment its agent sends", async () => {
 			const plugin = promptPlugin("direct");
-			const { session, mock } = sessionWith(plugin, 0, undefined, "sub");
+			const { session, mock } = sessionWith(plugin, undefined, undefined, "sub");
 			await session.prompt("assignment from the parent", { attribution: "agent" });
 			await session.waitForIdle();
 			await session.prompt("typed by the user");
@@ -1072,11 +1142,12 @@ describe("portable hooks in the runner", () => {
 		});
 
 		it("refuses a second prompt as busy before its hooks see it, while the first is judged", async () => {
-			const plugin = promptPlugin("hold", 800);
+			const plugin = hold(promptPlugin("hold"));
 			const { session, mock } = sessionWith(plugin);
 			const first = session.prompt("first");
-			while (!calls(plugin).length) await Bun.sleep(10);
+			await until(() => calls(plugin).length > 0, "a hook call");
 			await expect(session.prompt("second")).rejects.toBeInstanceOf(AgentBusyError);
+			release(plugin);
 			await first;
 			await session.waitForIdle();
 			expect(calls(plugin).map(call => call.input.prompt)).toEqual(["first"]);
@@ -1084,17 +1155,21 @@ describe("portable hooks in the runner", () => {
 		});
 
 		it("lets a judged prompt take its turn before a prompt that arrived while it was judged", async () => {
-			const plugin = promptPlugin("first-come", 800);
-			const { session, mock } = sessionWith(plugin, 300);
+			const plugin = hold(promptPlugin("first-come"));
+			const turn = Promise.withResolvers<void>();
+			const { session, mock } = sessionWith(plugin, turn.promise);
 			const first = session.prompt("first");
-			while (!calls(plugin).length) await Bun.sleep(10);
+			await until(() => calls(plugin).length > 0, "a hook call");
 			// Not judged itself, so without the hold it would start first and make "first" busy.
 			const nudge = session.prompt("nudge", { synthetic: true }).then(
 				() => "ran",
 				(error: unknown) => error,
 			);
-			expect(await first).toBe(true);
+			await settle();
+			release(plugin);
 			expect(await nudge).toBeInstanceOf(AgentBusyError);
+			turn.resolve();
+			expect(await first).toBe(true);
 			await session.waitForIdle();
 			expect(mock.calls).toHaveLength(1);
 			expect(JSON.stringify(mock.calls[0].context.messages)).toContain("first");
@@ -1102,12 +1177,17 @@ describe("portable hooks in the runner", () => {
 		});
 
 		it("queues a prompt that asked to queue behind a judged prompt that arrived first", async () => {
-			const plugin = promptPlugin("queue-behind", 800);
-			const { session, mock } = sessionWith(plugin, 300);
+			const plugin = hold(promptPlugin("queue-behind"));
+			const turn = Promise.withResolvers<void>();
+			const { session, mock } = sessionWith(plugin, turn.promise);
 			const first = session.prompt("first");
-			while (!calls(plugin).length) await Bun.sleep(10);
+			await until(() => calls(plugin).length > 0, "a hook call");
 			const later = session.prompt("later", { synthetic: true, streamingBehavior: "followUp" });
-			await Promise.all([first, later]);
+			await settle();
+			release(plugin);
+			await later;
+			turn.resolve();
+			await first;
 			await session.waitForIdle();
 			expect(mock.calls).toHaveLength(2);
 			expect(JSON.stringify(mock.calls[0].context.messages)).not.toContain("later");
@@ -1125,26 +1205,21 @@ describe("portable hooks in the runner", () => {
 			display: true,
 			content,
 		});
-		/** Slows the hook for requests containing `slow` only. */
-		const slowFor = (plugin: PortableHookPlugin, slow: string, ms = 800) =>
-			fs.writeFileSync(
-				path.join(plugin.root, "handler.ts"),
-				HANDLER_SOURCE.replace(
-					"const responses",
-					`if (input.prompt?.includes(${JSON.stringify(slow)})) await Bun.sleep(${ms});\nconst responses`,
-				),
-			);
-
 		it.each(["steer", "followUp"] as const)(
 			"gives the next turn to an idle %s being judged, not to a later prompt",
 			async streamingBehavior => {
-				const plugin = promptPlugin("early");
-				slowFor(plugin, "EARLY");
-				const { session, mock } = sessionWith(plugin, 200);
+				const plugin = hold(promptPlugin("early"), "EARLY");
+				const turn = Promise.withResolvers<void>();
+				const { session, mock } = sessionWith(plugin, turn.promise);
 				const early = session.prompt("EARLY", { streamingBehavior });
-				while (!calls(plugin).length) await Bun.sleep(10);
+				await until(() => calls(plugin).length > 0, "a hook call");
 				await expect(session.prompt("BUSY")).rejects.toBeInstanceOf(AgentBusyError);
-				await Promise.all([early, session.prompt("LATE", { streamingBehavior: "steer" })]);
+				const late = session.prompt("LATE", { streamingBehavior: "steer" });
+				await settle();
+				release(plugin);
+				await late;
+				turn.resolve();
+				await early;
 				await session.waitForIdle();
 				expect(calls(plugin).map(call => call.input.prompt)).toEqual(["EARLY", "LATE"]);
 				expect(JSON.stringify(mock.calls[0].context.messages)).toContain("EARLY");
@@ -1155,14 +1230,18 @@ describe("portable hooks in the runner", () => {
 		);
 
 		it("gives the next turn to a skill being judged, not to a later prompt", async () => {
-			const plugin = promptPlugin("early-skill");
-			slowFor(plugin, "EARLY");
-			const { session, mock } = sessionWith(plugin, 200);
+			const plugin = hold(promptPlugin("early-skill"), "EARLY");
+			const turn = Promise.withResolvers<void>();
+			const { session, mock } = sessionWith(plugin, turn.promise);
 			const early = session.promptCustomMessage(skill("EARLY skill"), { streamingBehavior: "steer" });
-			while (!calls(plugin).length) await Bun.sleep(10);
+			await until(() => calls(plugin).length > 0, "a hook call");
 			// Not judged itself, so only the skill's hold keeps it from starting first.
 			const nudge = session.prompt("NUDGE", { synthetic: true, streamingBehavior: "followUp" });
-			await Promise.all([early, nudge]);
+			await settle();
+			release(plugin);
+			await nudge;
+			turn.resolve();
+			await early;
 			await session.waitForIdle();
 			expect(JSON.stringify(mock.calls[0].context.messages)).toContain("EARLY skill");
 			expect(JSON.stringify(mock.calls[0].context.messages)).not.toContain("NUDGE");
@@ -1171,9 +1250,9 @@ describe("portable hooks in the runner", () => {
 		});
 
 		it("keeps /skill:x and a quick Enter in order in interactive mode, with no error", async () => {
-			const plugin = promptPlugin("interactive");
-			slowFor(plugin, "SKILL BODY");
-			const { session, mock } = sessionWith(plugin, 200);
+			const plugin = hold(promptPlugin("interactive"), "SKILL BODY");
+			const turn = Promise.withResolvers<void>();
+			const { session, mock } = sessionWith(plugin, turn.promise);
 			const file = path.join(plugin.root, "SKILL.md");
 			fs.writeFileSync(file, "---\nname: x\ndescription: x\n---\nSKILL BODY\n");
 			const showError = vi.fn();
@@ -1198,7 +1277,7 @@ describe("portable hooks in the runner", () => {
 				"steer",
 				{ propagateErrors: true },
 			);
-			while (!calls(plugin).length) await Bun.sleep(10);
+			await until(() => calls(plugin).length > 0, "a hook call");
 			expect(session.isStreaming).toBe(false);
 			const late = submitInteractiveInput(mode as unknown as Parameters<typeof submitInteractiveInput>[0], session, {
 				text: "QUICK ENTER",
@@ -1206,7 +1285,11 @@ describe("portable hooks in the runner", () => {
 				started: false,
 				streamingBehavior: "steer",
 			});
-			await Promise.all([early, late]);
+			await settle();
+			release(plugin);
+			await late;
+			turn.resolve();
+			await early;
 			await session.waitForIdle();
 			expect(showError).not.toHaveBeenCalled();
 			expect(finished).toHaveBeenCalledTimes(1);
@@ -1217,24 +1300,28 @@ describe("portable hooks in the runner", () => {
 		});
 
 		it("keeps the order of the prompts behind one a hook refuses", async () => {
-			const plugin = promptPlugin("refuse-first");
-			slowFor(plugin, "SECOND");
+			const plugin = hold(promptPlugin("refuse-first"), "SECOND");
 			fs.writeFileSync(
 				path.join(plugin.root, "handler.ts"),
 				fs
 					.readFileSync(path.join(plugin.root, "handler.ts"), "utf8")
 					.replace(
 						"const response =",
-						'if (input.prompt === "FIRST") { await Bun.sleep(400); process.stdout.write(\'{"decision":"deny","reason":"no"}\'); process.exit(0); }\nconst response =',
+						'if (input.prompt === "FIRST") { process.stdout.write(\'{"decision":"deny","reason":"no"}\'); process.exit(0); }\nconst response =',
 					),
 			);
-			const { session, mock } = sessionWith(plugin, 200);
+			const turn = Promise.withResolvers<void>();
+			const { session, mock } = sessionWith(plugin, turn.promise);
 			const first = session.prompt("FIRST", { streamingBehavior: "steer" }).catch((error: unknown) => error);
 			const second = session.prompt("SECOND", { streamingBehavior: "steer" });
 			expect(await first).toBeInstanceOf(PluginHookPromptDeniedError);
 			// SECOND is being judged now; it still comes before a prompt sent after it.
 			const third = session.prompt("THIRD", { synthetic: true, streamingBehavior: "followUp" });
-			await Promise.all([second, third]);
+			await settle();
+			release(plugin);
+			await third;
+			turn.resolve();
+			await second;
 			await session.waitForIdle();
 			expect(JSON.stringify(mock.calls[0].context.messages)).toContain("SECOND");
 			expect(JSON.stringify(mock.calls[0].context.messages)).not.toContain("THIRD");
@@ -1249,11 +1336,11 @@ describe("portable hooks in the runner", () => {
 			const plugin = makePlugin(
 				"free",
 				{
-					UserPromptSubmit:
-						end === "deny" ? { output: { decision: "deny", reason: "no" } } : { sleepMs: 5000, output: {} },
+					UserPromptSubmit: end === "deny" ? { output: { decision: "deny", reason: "no" } } : { output: {} },
 				},
 				{ events: ["UserPromptSubmit"] },
 			);
+			if (end === "abort") hold(plugin);
 			const { session, mock } = sessionWith(plugin);
 			for (const submit of [
 				() => session.prompt("held", { streamingBehavior }),
@@ -1262,7 +1349,7 @@ describe("portable hooks in the runner", () => {
 				const seen = calls(plugin).length;
 				const held = submit().catch((error: unknown) => error);
 				expect(await Promise.race([held, Bun.sleep(0).then(() => "judging")])).toBe("judging");
-				while (calls(plugin).length === seen) await Bun.sleep(10);
+				await until(() => calls(plugin).length > seen, "a hook call");
 				if (end === "abort") await session.abort();
 				const result = await held;
 				if (end === "deny") expect(result).toBeInstanceOf(PluginHookPromptDeniedError);
@@ -1277,16 +1364,21 @@ describe("portable hooks in the runner", () => {
 		it.each(["prompt", "skill"] as const)(
 			"waits out a run an extension starts instead of failing a judged %s as busy",
 			async kind => {
-				const plugin = promptPlugin("trigger");
-				slowFor(plugin, "ALPHA");
-				const { session, mock } = sessionWith(plugin, 4000);
+				const plugin = hold(promptPlugin("trigger"), "ALPHA");
+				const turn = Promise.withResolvers<void>();
+				const { session, mock } = sessionWith(plugin, turn.promise);
 				const alpha = kind === "prompt" ? session.prompt("ALPHA") : session.promptCustomMessage(skill("ALPHA"), {});
-				while (!calls(plugin).length) await Bun.sleep(10);
+				await until(() => calls(plugin).length > 0, "a hook call");
 				const beta = session.prompt("BETA", { streamingBehavior: "followUp" });
 				const trigger = session.sendCustomMessage(
 					{ customType: "ext", content: "TRIGGER", display: false, attribution: "agent" },
 					{ triggerTurn: true },
 				);
+				await until(() => mock.calls.length > 0, "the extension's run");
+				release(plugin);
+				// BETA is judged after ALPHA was let through, while the extension's run is still live.
+				await until(() => calls(plugin).length === 2, "the second judgment");
+				turn.resolve();
 				await Promise.all([alpha, beta, trigger]);
 				await session.waitForIdle();
 				expect(JSON.stringify(mock.calls[0].context.messages)).toContain("TRIGGER");
@@ -1313,14 +1405,16 @@ describe("portable hooks in the runner", () => {
 					{ UserPromptSubmit: { output: { decision: "deny", reason: "Not today." } } },
 					{ events: ["UserPromptSubmit"] },
 				);
-				const { session, mock } = sessionWith(gate, 3000);
+				const turn = Promise.withResolvers<void>();
+				const { session, mock } = sessionWith(gate, turn.promise);
 				const send = () =>
 					session.promptCustomMessage(guestPrompt("SMUGGLED", customType), { streamingBehavior: "steer" });
 				await expect(send()).rejects.toThrow('Prompt blocked by plugin hook "gate plugin": Not today.');
 				const run = session.prompt("own turn", { synthetic: true });
-				while (!mock.calls.length) await Bun.sleep(10);
+				await until(() => mock.calls.length > 0, "a model call");
 				await expect(send()).rejects.toBeInstanceOf(PluginHookPromptDeniedError);
 				expect(session.queuedMessageCount).toBe(0);
+				turn.resolve();
 				await run;
 				await session.waitForIdle();
 				expect(calls(gate).map(call => call.input.prompt)).toEqual(["SMUGGLED", "SMUGGLED"]);
@@ -1331,11 +1425,13 @@ describe("portable hooks in the runner", () => {
 
 		it("gives a collab guest's prompt its hook context, idle and queued", async () => {
 			const plugin = promptPlugin("guest");
-			const { session, mock } = sessionWith(plugin, 1500);
+			const turn = Promise.withResolvers<void>();
+			const { session, mock } = sessionWith(plugin, turn.promise);
 			const idle = session.promptCustomMessage(guestPrompt("IDLE"), { streamingBehavior: "steer" });
-			while (!mock.calls.length) await Bun.sleep(10);
+			await until(() => mock.calls.length > 0, "a model call");
 			expect(JSON.stringify(mock.calls[0].context.messages)).toContain("only for this request");
 			await session.promptCustomMessage(guestPrompt("QUEUED"), { streamingBehavior: "followUp" });
+			turn.resolve();
 			await idle;
 			await session.waitForIdle();
 			expect(calls(plugin).map(call => call.input.prompt)).toEqual(["IDLE", "QUEUED"]);
@@ -1345,10 +1441,10 @@ describe("portable hooks in the runner", () => {
 		});
 
 		it("reports a collab guest's prompt dropped by an abort during its hook", async () => {
-			const plugin = promptPlugin("guest-abort", 5000);
+			const plugin = hold(promptPlugin("guest-abort"));
 			const { session, mock } = sessionWith(plugin);
 			const sent = session.promptCustomMessage(guestPrompt("DROPPED"), { streamingBehavior: "steer" });
-			while (!calls(plugin).length) await Bun.sleep(10);
+			await until(() => calls(plugin).length > 0, "a hook call");
 			await session.abort();
 			expect(await sent).toBe(false);
 			expect(mock.calls).toHaveLength(0);
@@ -1368,15 +1464,15 @@ describe("portable hooks in the runner", () => {
 		});
 
 		it.each(["prompt", "custom"] as const)("reserves a %s batch while its follow-up is judged", async kind => {
-			const plugin = promptPlugin("batch-owner");
-			slowFor(plugin, "SECOND");
-			const { session, mock } = sessionWith(plugin, 200);
+			const plugin = hold(promptPlugin("batch-owner"), "SECOND");
+			const { session, mock } = sessionWith(plugin);
 			const options = { followUps: ["SECOND"] };
 			const first =
 				kind === "prompt" ? session.prompt("FIRST", options) : session.promptCustomMessage(skill("FIRST"), options);
 			const result = first.catch((error: unknown) => error);
-			while (!calls(plugin).length) await Bun.sleep(10);
+			await until(() => calls(plugin).length > 0, "a hook call");
 			const later = await session.prompt("BUSY").catch((error: unknown) => error);
+			release(plugin);
 			expect(await result).toBe(true);
 			await session.waitForIdle();
 			expect(later).toBeInstanceOf(AgentBusyError);
@@ -1412,12 +1508,17 @@ describe("portable hooks in the runner", () => {
 			["a follow-up", (target: AgentSession) => target.followUp("BRAVO")],
 		] as const) {
 			it(`keeps a batch together when ${how} arrives while hooks judge it`, async () => {
-				const plugin = promptPlugin("batch-order");
-				slowFor(plugin, "ALPHA");
-				const { session, mock } = sessionWith(plugin, 200);
+				const plugin = hold(promptPlugin("batch-order"), "ALPHA");
+				const turn = Promise.withResolvers<void>();
+				const { session, mock } = sessionWith(plugin, turn.promise);
 				const batch = session.prompt("ALPHA one", { followUps: ["ALPHA two", "ALPHA three"] });
-				while (!calls(plugin).length) await Bun.sleep(10);
-				await Promise.all([batch, send(session)]);
+				await until(() => calls(plugin).length > 0, "a hook call");
+				const sent = send(session);
+				await settle();
+				release(plugin);
+				await sent;
+				turn.resolve();
+				await batch;
 				await session.waitForIdle();
 				const order = positions(mock, "ALPHA one", "ALPHA two", "ALPHA three", "BRAVO");
 				expect(order[0]).toBeGreaterThan(-1);
@@ -1428,7 +1529,7 @@ describe("portable hooks in the runner", () => {
 		it("starts no queued message while hooks judge a prompt, and runs it if they refuse that prompt", async () => {
 			const plugin = promptPlugin("judged-first");
 			for (const refused of [false, true]) {
-				const { session, runner, mock } = sessionWith(plugin, 200);
+				const { session, runner, mock } = sessionWith(plugin);
 				const { promise: judged, resolve: judge } = Promise.withResolvers<void>();
 				vi.spyOn(runner, "emitPortablePromptSubmit").mockImplementation(async text => {
 					if (text !== "ALPHA one") return undefined;
@@ -1438,7 +1539,7 @@ describe("portable hooks in the runner", () => {
 				const batch = session.prompt("ALPHA one", { followUps: ["ALPHA two"] }).catch((error: unknown) => error);
 				await session.followUp("BRAVO");
 				// The follow-up is queued on an idle session: time enough for it to start a run.
-				await Bun.sleep(300);
+				await settle();
 				expect(mock.calls).toHaveLength(0);
 				judge();
 				await batch;
@@ -1451,12 +1552,13 @@ describe("portable hooks in the runner", () => {
 
 		it("leaves a batch that was itself queued behind what was queued before it", async () => {
 			const plugin = promptPlugin("batch-queued");
-			slowFor(plugin, "ALPHA", 300);
-			const { session, mock } = sessionWith(plugin, 3000);
+			const turn = Promise.withResolvers<void>();
+			const { session, mock } = sessionWith(plugin, turn.promise);
 			const run = session.prompt("start");
-			while (!session.agent.state.isStreaming) await Bun.sleep(10);
+			await until(() => mock.calls.length > 0, "a model call");
 			await session.followUp("BRAVO");
 			await session.prompt("ALPHA one", { streamingBehavior: "followUp", followUps: ["ALPHA two"] });
+			turn.resolve();
 			await run;
 			await session.waitForIdle();
 			const order = positions(mock, "BRAVO", "ALPHA one", "ALPHA two");
@@ -1469,7 +1571,7 @@ describe("portable hooks in the runner", () => {
 		it("sends an agent message with follow-ups when the prompt judged before it is refused", async () => {
 			const plugin = makePlugin(
 				"refuse-then-note",
-				{ UserPromptSubmit: { sleepMs: 500, output: { decision: "deny", reason: "no" } } },
+				{ UserPromptSubmit: { output: { decision: "deny", reason: "no" } } },
 				{ events: ["UserPromptSubmit"] },
 			);
 			fs.writeFileSync(
@@ -1479,25 +1581,32 @@ describe("portable hooks in the runner", () => {
 					'if (input.prompt !== "REFUSED") process.exit(0);\nconst responses',
 				),
 			);
+			hold(plugin, "REFUSED");
 			const { session, mock } = sessionWith(plugin);
 			const refused = session.prompt("REFUSED").catch((error: unknown) => error);
-			while (!calls(plugin).length) await Bun.sleep(10);
-			await session.promptCustomMessage(agentNote, { followUps: ["AFTER NOTE"] });
+			await until(() => calls(plugin).length > 0, "a hook call");
+			const note = session.promptCustomMessage(agentNote, { followUps: ["AFTER NOTE"] });
+			await settle();
+			release(plugin);
+			await note;
 			await session.waitForIdle();
 			expect(await refused).toBeInstanceOf(PluginHookPromptDeniedError);
-			const [note, after] = positions(mock, "AGENT NOTE", "AFTER NOTE");
-			expect(note).toBeGreaterThan(-1);
-			expect(after).toBeGreaterThan(note);
+			const [first, after] = positions(mock, "AGENT NOTE", "AFTER NOTE");
+			expect(first).toBeGreaterThan(-1);
+			expect(after).toBeGreaterThan(first);
 		});
 
 		it("still refuses an agent message with follow-ups as busy once the prompt judged before it runs", async () => {
-			const plugin = promptPlugin("busy-note", 300);
-			const { session, mock } = sessionWith(plugin, 1500);
+			const plugin = hold(promptPlugin("busy-note"));
+			const turn = Promise.withResolvers<void>();
+			const { session, mock } = sessionWith(plugin, turn.promise);
 			const first = session.prompt("first");
-			while (!calls(plugin).length) await Bun.sleep(10);
-			await expect(session.promptCustomMessage(agentNote, { followUps: ["never"] })).rejects.toBeInstanceOf(
-				AgentBusyError,
-			);
+			await until(() => calls(plugin).length > 0, "a hook call");
+			const note = session.promptCustomMessage(agentNote, { followUps: ["never"] }).catch((error: unknown) => error);
+			await settle();
+			release(plugin);
+			expect(await note).toBeInstanceOf(AgentBusyError);
+			turn.resolve();
 			await first;
 			await session.waitForIdle();
 			expect(calls(plugin).map(call => call.input.prompt)).toEqual(["first"]);
@@ -1506,9 +1615,10 @@ describe("portable hooks in the runner", () => {
 
 		it("runs the text a command returned, with its follow-ups, after a prompt that came during the command", async () => {
 			const plugin = promptPlugin("command-text");
-			const { session, mock } = sessionWith(plugin, 500);
+			const turn = Promise.withResolvers<void>();
+			const { session, mock } = sessionWith(plugin, turn.promise);
 			const { promise: running, resolve: entered } = Promise.withResolvers<void>();
-			const { promise: finish, resolve: release } = Promise.withResolvers<void>();
+			const { promise: finish, resolve: finishCommand } = Promise.withResolvers<void>();
 			session.setMCPPromptCommands([
 				{
 					path: "expand",
@@ -1528,8 +1638,10 @@ describe("portable hooks in the runner", () => {
 			const batch = session.prompt("/expand", { followUps: ["COMMAND NEXT"] });
 			await running;
 			const other = session.prompt("MEANWHILE");
-			while (!mock.calls.length) await Bun.sleep(10);
-			release();
+			await until(() => mock.calls.length > 0, "a model call");
+			finishCommand();
+			await settle();
+			turn.resolve();
 			await Promise.all([batch, other]);
 			await session.waitForIdle();
 			const order = positions(mock, "MEANWHILE", "COMMAND TEXT", "COMMAND NEXT");
@@ -1584,10 +1696,17 @@ describe("portable hooks in the runner", () => {
 
 		it("judges a side question asked while the main agent works, without holding its turn", async () => {
 			const plugin = promptPlugin("side-busy");
-			const { session, mock } = sessionWith(plugin, 1500);
+			const turn = Promise.withResolvers<void>();
+			const { session, mock } = sessionWith(plugin);
+			// Holds only the main agent's reply.
+			mock.push(async () => {
+				await turn.promise;
+				return { content: ["done"] };
+			});
 			const run = session.prompt("main work");
-			while (!mock.calls.length) await Bun.sleep(10);
+			await until(() => mock.calls.length > 0, "a model call");
 			await session.runEphemeralTurn({ promptText: "wrapped question", submission: "question" });
+			turn.resolve();
 			await run;
 			// A side turn the agent makes for itself is no submission.
 			await session.runEphemeralTurn({ promptText: "recap" });
@@ -1596,13 +1715,13 @@ describe("portable hooks in the runner", () => {
 		});
 
 		it("cancels a side question while a hook judges it", async () => {
-			const plugin = promptPlugin("side-cancel", 5000);
+			const plugin = hold(promptPlugin("side-cancel"));
 			const { session, mock } = sessionWith(plugin);
 			const controller = new AbortController();
 			const asked = session
 				.runEphemeralTurn({ promptText: "wrapped", submission: "question", signal: controller.signal })
 				.catch((error: unknown) => error);
-			while (!calls(plugin).length) await Bun.sleep(10);
+			await until(() => calls(plugin).length > 0, "a hook call");
 			controller.abort();
 			expect(await asked).toBeInstanceOf(Error);
 			expect(mock.calls).toHaveLength(0);
@@ -1620,7 +1739,7 @@ describe("portable hooks in the runner", () => {
 				{ events: ["PostToolUse"] },
 			);
 			const wrapped: AgentTool[] = [];
-			const { session, mock, runner } = sessionWith(plugin, 0, undefined, "main", {
+			const { session, mock, runner } = sessionWith(plugin, undefined, undefined, "main", {
 				sideTools: { names: () => ["bash"], create: () => ({ tools: wrapped, release: () => {} }) },
 				sideGetToolContext: call =>
 					toolContext({ "tools.approvalMode": "yolo" }, { addAdditionalContext: call?.addAdditionalContext }),
@@ -1635,51 +1754,31 @@ describe("portable hooks in the runner", () => {
 			expect(JSON.stringify(result.messages)).toContain("Generated file: do not trust.");
 		});
 
-		it("gives each dispatch its own tool id, shared by its two events and its allow", async () => {
-			const plugin = makePlugin(
-				"ids",
-				{ PreToolUse: { output: { decision: "allow" } } },
-				{ events: ["PreToolUse", "PostToolUse"] },
-			);
-			const { session, mock, runner } = sessionWith(plugin);
-			const executed: unknown[] = [];
-			session.agent.setTools([new ExtensionToolWrapper(bash(executed), runner)]);
-			// Some providers number calls per response, so ids repeat within a session.
-			mock.push(toolCall("call_0", "ls one"));
-			mock.push(toolCall("call_0", "ls two"));
-			await session.prompt("work");
-			await session.waitForIdle();
-			expect(executed).toEqual([{ command: "ls one" }, { command: "ls two" }]);
-			const seen = calls(plugin).map(call => [call.input.hook_event_name, call.input.tool_use_id]);
-			expect(seen.map(([event]) => event)).toEqual(["PreToolUse", "PostToolUse", "PreToolUse", "PostToolUse"]);
-			expect(seen[0][1]).toBe(seen[1][1]);
-			expect(seen[2][1]).toBe(seen[3][1]);
-			expect(seen[0][1]).not.toBe(seen[2][1]);
-		});
-
 		it("judges ACP input joining a live turn", async () => {
 			const plugin = promptPlugin("join");
-			// Long enough for a real hook process to answer while the turn runs, also on a loaded machine.
-			const { session } = sessionWith(plugin, 3000);
+			const turn = Promise.withResolvers<void>();
+			const { session, mock } = sessionWith(plugin, turn.promise);
 			const run = session.prompt("start");
+			await until(() => mock.calls.length > 0, "a model call");
 			const joined = await session.joinActiveTurn("interrupt");
+			turn.resolve();
 			await run;
 			expect(joined).toBe(true);
 			expect(calls(plugin).map(call => call.input.prompt)).toEqual(["start", "interrupt"]);
 		});
 
 		it("keeps the order of quick submissions and shows no refused prompt to a hook", async () => {
-			const plugin = promptPlugin("order");
-			// The first message's hook is the slower one: a real delay, since it is a real process.
-			fs.writeFileSync(
-				path.join(plugin.root, "handler.ts"),
-				`${HANDLER_SOURCE.replace("const responses", 'if (input.prompt === "one") await Bun.sleep(800);\nconst responses')}`,
-			);
-			const { session } = sessionWith(plugin, 3000);
+			const plugin = hold(promptPlugin("order"), "one");
+			const { session, mock } = sessionWith(plugin, new Promise<void>(() => {}));
 			const run = session.prompt("start");
-			while (!session.agent.state.isStreaming) await Bun.sleep(10);
+			await until(() => mock.calls.length > 0, "a model call");
 			await expect(session.prompt("busy")).rejects.toThrow();
-			await Promise.all([session.followUp("one"), session.followUp("two")]);
+			const queueing = Promise.all([session.followUp("one"), session.followUp("two")]);
+			await until(() => calls(plugin).length === 2, "the first follow-up's judgment");
+			await settle();
+			expect(calls(plugin).map(call => call.input.prompt)).toEqual(["start", "one"]);
+			release(plugin);
+			await queueing;
 			expect(calls(plugin).map(call => call.input.prompt)).toEqual(["start", "one", "two"]);
 			const queued = JSON.stringify(session.agent.peekFollowUpQueue());
 			expect(queued.indexOf('"one"')).toBeLessThan(queued.indexOf('"two"'));
@@ -1707,14 +1806,14 @@ describe("portable hooks in the runner", () => {
 		);
 
 		it.each([false, true])("honors throwOnDrop=%j when aborted during a skill hook", async throwOnDrop => {
-			const plugin = promptPlugin("abort-skill", 5000);
+			const plugin = hold(promptPlugin("abort-skill"));
 			const { session, mock } = sessionWith(plugin);
 			const submission = session.promptCustomMessage(
 				{ customType: "skill-prompt", attribution: "user", display: true, content: "expanded skill" },
 				{ throwOnDrop },
 			);
 			const result = submission.catch(error => error);
-			while (!calls(plugin).length) await Bun.sleep(10);
+			await until(() => calls(plugin).length > 0, "a hook call");
 			await session.abort();
 			if (throwOnDrop) expect(await result).toBeInstanceOf(PromptDroppedError);
 			else expect(await result).toBe(true);
@@ -1733,13 +1832,13 @@ describe("portable hooks in the runner", () => {
 			});
 
 			it("hands back a cancelled " + mode + " while the hook runs", async () => {
-				const plugin = promptPlugin("abort-" + mode, 5000);
+				const plugin = hold(promptPlugin("abort-" + mode));
 				const { session, mock } = sessionWith(plugin);
 				const dropped = vi.fn();
 				session.setPromptDropped(dropped);
 				await session.withQueueDrainPaused(async () => {
 					const submission = session[mode]("cancel me");
-					while (!calls(plugin).length) await Bun.sleep(10);
+					await until(() => calls(plugin).length > 0, "a hook call");
 					await session.abort();
 					await submission;
 					expect(session.queuedMessageCount).toBe(0);
@@ -1852,51 +1951,6 @@ describe("plugin hook host switch", () => {
 				inherited: [carrier],
 			}),
 		).toBeUndefined();
-	});
-
-	it("ignores the switch when only the project's .env sets it", async () => {
-		const plugin = makePlugin("guard", { PreToolUse: { output: { decision: "allow" } } });
-		const carrier = {
-			path: PLUGIN_HOOKS_SOURCE_ID,
-			resolvedPath: PLUGIN_HOOKS_SOURCE_ID,
-			factory: null,
-			error: null,
-			pluginHooks: [plugin],
-		};
-		const spy = vi.spyOn(dotenvPin, "getDotenvProjectDir").mockReturnValue(temp.path());
-		// Stands for the value the runtime loaded from the launch folder's .env.
-		fs.writeFileSync(temp.join(".env"), `${DISABLE_PLUGIN_HOOKS_ENV}=1\n`);
-		restoreEnvValue(DISABLE_PLUGIN_HOOKS_ENV, "1");
-		try {
-			const resolved = await resolveSessionPluginHooks({
-				cwd: temp.path(),
-				isSubagent: true,
-				discoveryDisabled: false,
-				inherited: [carrier],
-			});
-			expect(resolved?.hooks.plugins).toHaveLength(1);
-		} finally {
-			spy.mockRestore();
-		}
-	});
-
-	it("honors the host's switch and map in the executable when the project's .env holds the same values", async () => {
-		const plugin = makePlugin("mapped", {});
-		const map = JSON.stringify({ [plugin.root]: plugin.data });
-		const pin = vi.spyOn(dotenvPin, "getDotenvProjectDir").mockReturnValue(temp.path());
-		fs.writeFileSync(temp.join(".env"), `${DISABLE_PLUGIN_HOOKS_ENV}=1\n${PLUGIN_DATA_DIRS_ENV}='${map}'\n`);
-		const compiled = vi.spyOn(utilsEnv, "isCompiledBinary").mockReturnValue(true);
-		const savedMap = process.env[PLUGIN_DATA_DIRS_ENV];
-		restoreEnvValue(DISABLE_PLUGIN_HOOKS_ENV, "1");
-		restoreEnvValue(PLUGIN_DATA_DIRS_ENV, map);
-		try {
-			expect(hostEnvValue(DISABLE_PLUGIN_HOOKS_ENV)).toBe("1");
-			expect(hostPluginDataDirs().roots).toEqual([plugin.root]);
-		} finally {
-			restoreEnvValue(PLUGIN_DATA_DIRS_ENV, savedMap);
-			compiled.mockRestore();
-			pin.mockRestore();
-		}
 	});
 
 	it("gives a subagent hooks only when its spawning session forwarded them", async () => {

@@ -81,6 +81,14 @@ export interface PortableHooksOptions {
 	maxOutputBytes?: number;
 }
 
+/** SessionStart of one root session, until a main request carries its context. */
+interface SessionStartRun {
+	/** What each handler that ran to its end answered. */
+	finished: Map<string, HandlerOutcome>;
+	/** Settles when no request is running handlers. */
+	tail: Promise<void>;
+}
+
 interface HandlerResult {
 	plugin: PortableHookPlugin;
 	value: Record<string, unknown>;
@@ -158,6 +166,8 @@ export class PortableHooks {
 	#rootSessionId: (() => string | undefined) | undefined;
 	/** Root sessions past SessionStart: its context, if any, joined their first main request. */
 	readonly #started = new Set<string>();
+	/** SessionStart runs whose context no main request carries yet, by root session. */
+	readonly #starting = new Map<string, SessionStartRun>();
 	/** Root sessions known to be new: a SessionStart still applies though they hold messages (a fork). */
 	readonly #fresh = new Set<string>();
 	/** Allows still valid for one pending call, keyed by `tool_use_id`, with the input they were given for. */
@@ -211,23 +221,45 @@ export class PortableHooks {
 	}
 
 	/**
-	 * Runs SessionStart once for a new root session before its first model request. `isNew` is
-	 * whether the session held no conversation when the request was prepared; a resumed session
-	 * with the same id does not qualify (spec §7.3.4).
+	 * Runs SessionStart for a new root session before its first model request and returns the context
+	 * that request must carry. `isNew` is whether the session held no conversation when the request was
+	 * prepared; a resumed session with the same id does not qualify (spec §7.3.4).
+	 *
+	 * Each handler runs to its end once. A request abandoned meanwhile stops only the handlers still
+	 * running; the next request runs those and carries every result. A `side` request (`/btw` before any
+	 * main request) needs the context too, and leaves it for the first main request, whose history
+	 * does not hold the side one.
 	 */
-	async sessionStart(scope: PortableHookScope, isNew: boolean): Promise<PortableHookContribution[]> {
+	async sessionStart(scope: PortableHookScope, isNew: boolean, side = false): Promise<PortableHookContribution[]> {
 		const sessionId = this.#sessionId(scope);
 		if (this.#started.has(sessionId)) return [];
-		this.#started.add(sessionId);
-		if (!isNew && !this.#fresh.delete(sessionId)) return [];
-		if (!this.handles("SessionStart")) return [];
-		const results = await this.#invoke("SessionStart", {}, scope);
-		// The request was abandoned, so its context never reached the agent: the session is still new
-		// and its next request runs SessionStart again, even if the abandoned one left a message behind.
-		if (scope.signal?.aborted) {
-			this.#started.delete(sessionId);
-			this.#fresh.add(sessionId);
-			return [];
+		let run = this.#starting.get(sessionId);
+		if (!run) {
+			if (!isNew && !this.#fresh.has(sessionId)) {
+				this.#started.add(sessionId);
+				return [];
+			}
+			run = { finished: new Map(), tail: Promise.resolve() };
+			this.#starting.set(sessionId, run);
+		}
+		const earlier = run.tail;
+		const { promise, resolve } = Promise.withResolvers<void>();
+		run.tail = Promise.all([earlier, promise]).then(() => {});
+		let results: HandlerResult[];
+		try {
+			await untilAborted(scope.signal, earlier).catch(() => {});
+			if (scope.signal?.aborted) return [];
+			if (this.#started.has(sessionId)) return [];
+			results = await this.#invoke("SessionStart", {}, scope, run.finished);
+		} finally {
+			resolve();
+		}
+		// Abandoned: no request carries the context yet.
+		if (scope.signal?.aborted) return [];
+		if (!side) {
+			this.#started.add(sessionId);
+			this.#starting.delete(sessionId);
+			this.#fresh.delete(sessionId);
 		}
 		return results.map(({ plugin, value }) => ({
 			plugin: plugin.displayName,
@@ -311,11 +343,15 @@ export class PortableHooks {
 		return this.#rootSessionId?.() ?? scope.sessionId;
 	}
 
-	/** Invokes every handler for `event` concurrently with one input; returns the valid results. */
+	/**
+	 * Invokes every handler for `event` concurrently with one input; returns the valid results. A handler
+	 * with an outcome in `finished` is not run again, and those that end before an abort are added to it.
+	 */
 	async #invoke(
 		event: PortableHookEvent,
 		fields: Record<string, unknown>,
 		scope: PortableHookScope,
+		finished?: Map<string, HandlerOutcome>,
 	): Promise<HandlerResult[]> {
 		const jobs: Array<{ plugin: PortableHookPlugin; handler: PortableHookHandler }> = [];
 		for (const plugin of this.#plugins) {
@@ -325,14 +361,20 @@ export class PortableHooks {
 		const input = { hook_event_name: event, session_id: this.#sessionId(scope), cwd: scope.cwd, ...fields };
 		const env = (this.#options.env ?? handlerEnv)();
 		const outcomes = await Promise.all(
-			jobs.map(({ plugin, handler }) =>
-				invokePortableHookHandler(plugin, handler, input, {
+			jobs.map(async ({ plugin, handler }) => {
+				// The plugin's position of the handler, not its object: a refresh reads the same plugin anew.
+				const key = `${plugin.root}\0${plugin.handlers[event]?.indexOf(handler)}\0${JSON.stringify([handler.command, handler.args])}`;
+				const known = finished?.get(key);
+				if (known) return known;
+				const outcome = await invokePortableHookHandler(plugin, handler, input, {
 					env,
 					timeoutMs: this.#options.timeoutMs,
 					maxOutputBytes: this.#options.maxOutputBytes,
 					signal: scope.signal,
-				}).catch((error: unknown): HandlerOutcome => ({ kind: "failure", message: String(error) })),
-			),
+				}).catch((error: unknown): HandlerOutcome => ({ kind: "failure", message: String(error) }));
+				if (outcome.kind !== "failure" || !scope.signal?.aborted) finished?.set(key, outcome);
+				return outcome;
+			}),
 		);
 		const results: HandlerResult[] = [];
 		outcomes.forEach((outcome, index) => {
