@@ -1,3 +1,6 @@
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
+import { judgeSubmission, withJudgmentContext } from "../scient/submissions";
+// scient(SA-AGENT-PLUGINS): end
 import { clearSubmittedText, refuseImages, restoreDetachedDraft, runWithDetachedDraft } from "./helpers/draft";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
@@ -85,8 +88,14 @@ async function handleCompact(command: ParsedSlashCommand, runtime: SlashCommandR
 		const { mode, instructions } = parsed;
 		let result;
 		try {
+			// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+			const judging = judgeSubmission(runtime.session, instructions, { signal: runtime.signal });
+			const judged = judging && (await judging);
+			// scient(SA-AGENT-PLUGINS): end
 			result = await runtime.session.compact(
-				instructions,
+				// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+				withJudgmentContext(instructions, judged),
+				// scient(SA-AGENT-PLUGINS): end
 				runtime.signal ? { mode, signal: runtime.signal } : mode ? { mode } : undefined,
 			);
 		} catch (err) {

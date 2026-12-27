@@ -44,6 +44,9 @@ import {
 } from "../../helpers/btw-ui";
 import { nativeShell } from "../../helpers/native-shell";
 import { assistantMessage } from "../../helpers/tcodingagen17";
+// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+import { PluginHookPromptDeniedError } from "@oh-my-pi/pi-coding-agent/extensibility/portable-hooks/prompt-denied";
+// scient(SA-AGENT-PLUGINS): end
 
 interface TurnArgs {
 	promptText: string;
@@ -1076,6 +1079,10 @@ describe("BtwController while working", () => {
 		return {
 			pendingImages: [] as ImageContent[],
 			pendingImageLinks: [] as (string | undefined)[],
+			// scient(SA-AGENT-PLUGINS): begin - a restored draft keeps its audio slots too.
+			pendingAudios: [],
+			pendingAudioLinks: [],
+			// scient(SA-AGENT-PLUGINS): end
 			richText: () => rich,
 			setRichText(next: RichText) {
 				rich = next;
@@ -1093,6 +1100,43 @@ describe("BtwController while working", () => {
 		expect(done()).toBe(true);
 	}
 
+	// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+	it("gives a refused message back to the editor instead of sending it to main", async () => {
+		const turn = vi.fn(async (args: SpanTurnArgs & { onSubmissionJudged?: (judged?: object) => void }) => {
+			args.onSubmissionJudged?.(undefined);
+			throw new PluginHookPromptDeniedError("Keep plans out.");
+		});
+		const prompt = mainPrompt();
+		const session = fakeSession(turn as unknown as Turn, { prompt, isStreaming: true });
+		const ctx = makeCtx(session);
+		const composer = fakeComposer();
+		Object.assign(ctx, { composer });
+		const controller = track(new BtwController(ctx));
+
+		expect(await controller.askWhileWorking(said("ship the SECRET-PLAN"))).toBe(true);
+		await until(() => composer.text() !== "");
+		controller.endWorkingSpan("finished");
+		await drain();
+		expect(prompt).not.toHaveBeenCalled();
+		expect(composer.text()).toBe("ship the SECRET-PLAN");
+	});
+
+	it("sends an allowed message whose side turn failed to main with its judgment", async () => {
+		const judged = { text: "also add arrivals", context: "Mind the budget." };
+		const turn = vi.fn(async (args: SpanTurnArgs & { onSubmissionJudged?: (judged?: object) => void }) => {
+			args.onSubmissionJudged?.(judged);
+			throw new Error("provider exploded");
+		});
+		const prompt = mainPrompt();
+		const session = fakeSession(turn as unknown as Turn, { prompt, isStreaming: true });
+		const controller = track(new BtwController(makeCtx(session)));
+
+		expect(await controller.askWhileWorking(said("also add arrivals"))).toBe(true);
+		await until(() => prompt.mock.calls.length === 1);
+		expect(prompt.mock.calls[0]).toMatchObject(["also add arrivals", { judged }]);
+	});
+
+	// scient(SA-AGENT-PLUGINS): end
 	it("steers a held block the moment it closes, once, and keeps status answers and follow-ups to the side topic", async () => {
 		const first = Promise.withResolvers<TurnResult>();
 		const second = Promise.withResolvers<TurnResult>();

@@ -4,6 +4,7 @@
  */
 // scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
 import { replaceDraft } from "../scient/draft-attachments";
+import { judgeSubmission } from "../scient/submissions";
 // scient(SA-AGENT-PLUGINS): end
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
@@ -774,7 +775,9 @@ const IDLE_ACTIVITY_INACTIVE: Readonly<IdleMaintenanceActivity> = {
 	scheduledTurn: undefined,
 	presentRecap: undefined,
 };
-type ModePromptInput = Pick<SubmittedUserInput, "richText" | "images" | "imageLinks">;
+// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+type ModePromptInput = Pick<SubmittedUserInput, "richText" | "images" | "imageLinks" | "judged">;
+// scient(SA-AGENT-PLUGINS): end
 
 function recoveredPrompt(
 	input: Pick<SubmittedUserInput, "text" | "richText" | "followUps" | "images" | "imageLinks">,
@@ -5802,6 +5805,9 @@ export class InteractiveMode implements InteractiveModeContext {
 					streamingBehavior: "steer",
 					images: input?.images?.length ? input.images : undefined,
 					...(input?.richText ? { richText: input.richText } : {}),
+					// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+					...(input?.judged && { judged: input.judged }),
+					// scient(SA-AGENT-PLUGINS): end
 				}),
 			{ imageCount: input?.images?.length ?? 0, richText: input?.richText },
 		);
@@ -6082,6 +6088,10 @@ export class InteractiveMode implements InteractiveModeContext {
 				return false;
 			}
 
+			// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+			const judging = judgeSubmission(this.session, rest, { richText: input?.richText });
+			const judged = judging && (await judging);
+			// scient(SA-AGENT-PLUGINS): end
 			// Expose the goal tool so the interview can end with `goal create`; exit drops only the tool this added.
 			// A mode switch: the kickoff request must declare it even while the prompt cache is warm.
 			const enabledTools = this.session.getEnabledToolNames();
@@ -6103,7 +6113,9 @@ export class InteractiveMode implements InteractiveModeContext {
 					? flattenRichText([template.slice(0, at), initialRich, template.slice(at + 1)])
 					: undefined;
 			const images = input?.images?.length ? input.images : undefined;
-			const options = { synthetic: true, ...(richText ? { richText } : {}) };
+			// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+			const options = { synthetic: true, ...(richText ? { richText } : {}), ...(judged && { judged }) };
+			// scient(SA-AGENT-PLUGINS): end
 			if (this.session.isStreaming) {
 				await this.session.followUp(kickoff, images, options);
 			} else {
@@ -6221,10 +6233,16 @@ export class InteractiveMode implements InteractiveModeContext {
 
 	/** Enter through the same goal activation path as `/goal set`, then start its first turn. */
 	async startGoalAtStartup(objective: string): Promise<void> {
+		// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+		const judging = judgeSubmission(this.session, objective);
+		const judged = judging && (await judging);
+		// scient(SA-AGENT-PLUGINS): end
 		await this.#enterGoalMode({ objective, silent: true });
 		if (!this.goalModeEnabled) return;
 		this.#resetGoalContinuationSuppression();
-		await this.session.prompt(objective, { streamingBehavior: "steer" });
+		// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+		await this.session.prompt(objective, { streamingBehavior: "steer", ...(judged && { judged }) });
+		// scient(SA-AGENT-PLUGINS): end
 	}
 
 	/** End the `working` hold of `init({ startupRun })` once the command-line prompts are dispatched. */
@@ -6232,13 +6250,30 @@ export class InteractiveMode implements InteractiveModeContext {
 		settleStartupRun();
 	}
 
+	// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+	/**
+	 * `input` with the judgment of `objective`, made before it becomes a goal, which every later turn reads.
+	 * @throws {PluginHookPromptDeniedError} when a hook refuses it; the draft then goes back to the composer
+	 */
+	async #judgeObjective(objective: string, input: ModePromptInput | undefined): Promise<ModePromptInput | undefined> {
+		const judging = judgeSubmission(this.session, objective, { richText: input?.richText });
+		return judging ? { ...input, judged: await judging } : input;
+	}
+
+	// scient(SA-AGENT-PLUGINS): end
 	async #startGoalFromObjective(objective: string, input?: ModePromptInput): Promise<boolean> {
+		// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+		if (this.session.judgesSubmissions) input = await this.#judgeObjective(objective, input);
+		// scient(SA-AGENT-PLUGINS): end
 		await this.#enterGoalMode({ objective, silent: true });
 		this.#resetGoalContinuationSuppression();
 		return this.#dispatchModePrompt(objective, input);
 	}
 
 	async #replaceGoalFromObjective(objective: string, input?: ModePromptInput): Promise<boolean> {
+		// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+		if (this.session.judgesSubmissions) input = await this.#judgeObjective(objective, input);
+		// scient(SA-AGENT-PLUGINS): end
 		const state = await this.session.goalRuntime.replaceGoal({ objective });
 		this.session.setGoalModeState(state);
 		this.goalModeEnabled = true;

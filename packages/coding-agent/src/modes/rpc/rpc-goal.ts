@@ -22,6 +22,9 @@ import {
 } from "../../slash-commands/helpers/goal";
 import type { AgentSession, AgentSessionEvent } from "../../session/agent-session";
 import type { GoalCommandResult } from "../../slash-commands/types";
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
+import { judgeSubmission, type SubmissionJudgment } from "../../scient/submissions";
+// scient(SA-AGENT-PLUGINS): end
 
 /** `goal.continuationModes` value that enables automatic continuation for RPC hosts. */
 export const RPC_GOAL_CONTINUATION_MODE = "rpc";
@@ -68,7 +71,10 @@ export type RpcGoalSession = Pick<
 	| "isSessionTransitioning"
 	| "hasAdmittedSubmission"
 	| "queuedMessageCount"
->;
+	// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+> &
+	Partial<Pick<AgentSession, "judgesSubmissions" | "judgeSubmission" | "addJudgmentContext">>;
+// scient(SA-AGENT-PLUGINS): end
 
 export class RpcGoalController {
 	readonly #session: RpcGoalSession;
@@ -290,15 +296,26 @@ export class RpcGoalController {
 				if (paused) throw new Error(GOAL_RESUME_FIRST);
 				this.#assertNotExiting(current);
 				this.#assertCanSubmit(options);
-				return await this.#withFirstTurnReserved(options, () => this.#startFromCommand(rest, scope));
+				// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+				return await this.#withFirstTurnReserved(options, async () => {
+					const judging = this.#judgeObjective(rest, scope);
+					const judged = judging && (await judging);
+					return { ...(await this.#startFromCommand(rest, scope)), ...(judged && { judged }) };
+				});
+			// scient(SA-AGENT-PLUGINS): end
 			case "set":
 				if (!rest) throw new Error("Usage: /goal set <objective>");
 				if (paused) throw new Error(GOAL_RESUME_FIRST);
 				this.#assertNotExiting(current);
 				this.#assertCanSubmit(options);
-				return await this.#withFirstTurnReserved(options, () =>
-					active ? this.#replace(rest, scope) : this.#startFromCommand(rest, scope),
-				);
+				// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+				return await this.#withFirstTurnReserved(options, async () => {
+					const judging = this.#judgeObjective(rest, scope);
+					const judged = judging && (await judging);
+					const started = await (active ? this.#replace(rest, scope) : this.#startFromCommand(rest, scope));
+					return { ...started, ...(judged && { judged }) };
+				});
+			// scient(SA-AGENT-PLUGINS): end
 			case "show":
 				return { message: current ? formatGoalDetails(current) : "No goal set." };
 			case "pause":
@@ -450,6 +467,16 @@ export class RpcGoalController {
 		return await start();
 	}
 
+	// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+	/** Judges `objective` before it becomes a goal, which every later turn reads; undefined without such hooks. */
+	#judgeObjective(objective: string, scope: GoalCommandScope): Promise<SubmissionJudgment> | undefined {
+		return judgeSubmission(this.#session, objective)?.then(judged => {
+			this.#assertInScope(scope);
+			return judged;
+		});
+	}
+
+	// scient(SA-AGENT-PLUGINS): end
 	/** Create a goal whose first turn the host submits; no continuation is scheduled ahead of it. */
 	async #startFromCommand(objective: string, scope: GoalCommandScope): Promise<GoalCommandResult> {
 		await this.#enter(() => this.#session.goalRuntime.createGoal({ objective }), {
@@ -551,6 +578,12 @@ export class RpcGoalController {
 		if (current?.goal.status === "paused") {
 			throw new Error("Resume or drop the paused goal before creating another.");
 		}
+		// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+		const judging = this.#judgeObjective(objective, this.#openScope());
+		const judged = judging && (await judging);
+		// The goal's first turn is a continuation, which carries no prompt: the context goes ahead of it.
+		if (judged) await this.#session.addJudgmentContext?.(judged);
+		// scient(SA-AGENT-PLUGINS): end
 		await this.#enter(() => this.#session.goalRuntime.createGoal({ objective, tokenBudget }));
 		return this.#state;
 	}

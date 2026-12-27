@@ -2,6 +2,9 @@
  * Headless `/btw` turn lifecycle shared by the TUI controller and RPC mode:
  * record bookkeeping for a new topic or follow-up, and the ephemeral model turn.
  */
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
+import type { SubmissionJudgment } from "../scient/submissions";
+// scient(SA-AGENT-PLUGINS): end
 import type { ImageContent, Message } from "@oh-my-pi/pi-ai";
 import { prompt, Snowflake } from "@oh-my-pi/pi-utils";
 import btwUserPrompt from "../prompts/system/btw-user.md" with { type: "text" };
@@ -114,6 +117,10 @@ export function runBtwTurn(
 		conversationKey: string;
 		onTextDelta: (delta: string) => void;
 		signal: AbortSignal;
+		// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+		/** See `EphemeralTurnOptions.onSubmissionJudged`: the turn is `withheld` between the two calls. */
+		onSubmissionJudged?: (judged?: SubmissionJudgment) => void;
+		// scient(SA-AGENT-PLUGINS): end
 	},
 ): Promise<EphemeralTurnResult> {
 	const model = session.model;
@@ -121,6 +128,9 @@ export function runBtwTurn(
 	const history: Message[] = args.replay ? [...args.replay] : [];
 	if (!args.replay) {
 		for (const turn of args.history ?? []) {
+			// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+			if (turn.withheld) continue;
+			// scient(SA-AGENT-PLUGINS): end
 			history.push(btwPromptMessage(turn.question, turn.images, args, turn.createdAt));
 			if (!turn.answer) continue;
 			// Saved BTW history contains visible text, not provider-native reasoning
@@ -152,6 +162,7 @@ export function runBtwTurn(
 		}),
 		// scient(SA-AGENT-PLUGINS): begin - Plugin hooks judge the question itself, not the prompt around it.
 		submission: args.question,
+		...(args.onSubmissionJudged && { onSubmissionJudged: args.onSubmissionJudged }),
 		// scient(SA-AGENT-PLUGINS): end
 		promptImages: args.images,
 		history,

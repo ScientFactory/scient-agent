@@ -6,6 +6,9 @@ import { bubbleKey, pathTo } from "@oh-my-pi/pi-tui/dispatch";
 import { initTheme } from "../src/ui/theme/service";
 import type { InteractiveModeContext } from "@oh-my-pi/pi-coding-agent/modes/types";
 import type { SessionTreeNode } from "@oh-my-pi/pi-coding-agent/session/session-entries";
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+import { standInJudge } from "./scient/helpers/hook-session";
+// scient(SA-AGENT-PLUGINS): end
 import { beginSettingsTest, restoreSettingsTestState, type SettingsTestState } from "./helpers/settings-test-state";
 
 import { cfgBranchSummaryEnabled } from "@oh-my-pi/pi-coding-agent/session/context-settings";
@@ -42,6 +45,9 @@ type ShowHookSelector = (title: string, options: string[]) => Promise<string | u
 
 interface TreeSummaryHarness {
 	controller: SelectorController;
+	// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+	ctx: InteractiveModeContext;
+	// scient(SA-AGENT-PLUGINS): end
 	navigateTree: Mock<NavigateTree>;
 	navigation: Promise<void>;
 	/** Press `key` on the shown tree picker (from its `picker` node up, as the terminal routes it). */
@@ -109,6 +115,9 @@ function createHarness(summaryChoice: string): TreeSummaryHarness {
 	const controller = new SelectorController(ctx);
 	return {
 		controller,
+		// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+		ctx,
+		// scient(SA-AGENT-PLUGINS): end
 		navigateTree,
 		navigation: navigation.promise,
 		press: key => {
@@ -158,4 +167,20 @@ describe("SelectorController tree branch summaries", () => {
 			requireIdle: true,
 		});
 	});
+	// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+	it("asks again after a plugin hook refused the summary's instructions, and uses allowed ones", async () => {
+		cfgBranchSummaryEnabled.set(Settings.instance, true);
+		const harness = createHarness("Summarize with custom prompt");
+		Object.assign(harness.ctx.session, standInJudge());
+		const showHookEditor = vi.fn(async (): Promise<string | undefined> => "keep the tests");
+		showHookEditor.mockResolvedValueOnce("keep the SECRET-PLAN");
+		harness.ctx.showHookEditor = showHookEditor;
+		await harness.controller.showTreeSelector();
+		harness.press(ENTER);
+		await harness.navigation;
+		expect(harness.ctx.showError).toHaveBeenCalledWith("Keep plans out.");
+		expect(harness.navigateTree).toHaveBeenCalledTimes(1);
+		expect(harness.navigateTree.mock.calls[0]?.[1].customInstructions).toBe("Mind the budget.\n\nkeep the tests");
+	});
+	// scient(SA-AGENT-PLUGINS): end
 });

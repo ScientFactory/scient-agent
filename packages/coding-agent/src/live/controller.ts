@@ -1,9 +1,15 @@
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
+import { PluginHookPromptDeniedError } from "../extensibility/portable-hooks/prompt-denied";
+import { judgeSubmission } from "../scient/submissions";
+// scient(SA-AGENT-PLUGINS): end
 import * as os from "node:os";
 import type { AgentMessage } from "@oh-my-pi/pi-agent-core";
 import type { AssistantMessage } from "@oh-my-pi/pi-ai";
 import { logger, MAX_TIMER_DELAY_MS, prompt, toError } from "@oh-my-pi/pi-utils";
 import { cfgOffline } from "../config/auxiliary-model-policy";
-import type { AgentSession } from "../session/agent-session";
+// scient(SA-AGENT-PLUGINS): begin - A refused spoken request is told apart from a dropped one.
+import { type AgentSession, PromptDroppedError } from "../session/agent-session";
+// scient(SA-AGENT-PLUGINS): end
 import type { AgentSessionEvent } from "../session/agent-session-events";
 import {
 	LIVE_CALL_ENTRY_TYPE,
@@ -1017,6 +1023,43 @@ export class LiveSessionController {
 			return;
 		}
 		// scient(SA-LIVE-HOST-DELEGATION): end
+		// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+		// The agent reads what else the user said with the request, so the hooks judge both.
+		const spoken = details.conversation.flatMap(turn => (turn.role === "user" ? [turn.text] : []));
+		const judging = judgeSubmission(this.#session, [...spoken, request].join("\n"));
+		if (judging) {
+			void judging
+				.then(async judged => {
+					await this.#session.addJudgmentContext(judged);
+					this.#sendDelegation(request, details);
+				})
+				.catch(cause => {
+					if (cause instanceof PluginHookPromptDeniedError) this.#refuseDelegation(delegationId, request, cause);
+					else if (!(cause instanceof PromptDroppedError)) this.#reportFailure(toError(cause));
+				});
+			return;
+		}
+		this.#sendDelegation(request, details);
+	}
+
+	/** Tells the voice a plugin refused `request`, and keeps its text from a call that replaces this one. */
+	#refuseDelegation(delegationId: string, request: string, refusal: PluginHookPromptDeniedError): void {
+		const refused = normalizeSpeech(request);
+		const heard = (turn: LiveTurn): boolean => turn.role === "user" && normalizeSpeech(turn.text) === refused;
+		for (const turns of [this.#callTurns, this.#voiceTurns]) {
+			for (let index = turns.length - 1; index >= 0; index--) if (heard(turns[index]!)) turns.splice(index, 1);
+		}
+		const index = this.#pendingDelegations.findIndex(entry => entry.id === delegationId);
+		if (index === -1) return;
+		this.#pendingDelegations.splice(index, 1);
+		for (const chunk of this.#contextChunks(refusal.message)) {
+			this.#queueSend(buildDelegationContextAppend(delegationId, chunk));
+		}
+		this.#refreshAudioPhase();
+	}
+
+	#sendDelegation(request: string, details: LiveDelegationDetails): void {
+		// scient(SA-AGENT-PLUGINS): end
 		// No end-of-call message follows: the model sees the call's end before the next typed prompt,
 		// derived from the transcript at LLM conversion (`convertToLlm`), so it survives a crash or switch.
 		void this.#session

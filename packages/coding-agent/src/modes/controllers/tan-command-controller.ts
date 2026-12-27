@@ -1,3 +1,6 @@
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
+import { judgeSubmission } from "../../scient/submissions";
+// scient(SA-AGENT-PLUGINS): end
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import type { AgentMessage } from "@oh-my-pi/pi-agent-core";
@@ -150,6 +153,11 @@ export class TanCommandController {
 
 		const session = this.ctx.session;
 
+		// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+		// The small model that names the tan reads the work first; a refusal rejects, and the draft goes back.
+		const judging = judgeSubmission(session, trimmedWork);
+		const judged = judging && (await judging);
+		// scient(SA-AGENT-PLUGINS): end
 		const model = session.model;
 		if (!model) {
 			this.ctx.showError("No active model available for /tan.");
@@ -467,7 +475,9 @@ export class TanCommandController {
 								subagentEventBus,
 								sessionFile: cloneFile,
 							});
-							await clone.prompt(trimmedWork, { attribution: "user", images });
+							// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+							await clone.prompt(trimmedWork, { attribution: "user", images, ...(judged && { judged }) });
+							// scient(SA-AGENT-PLUGINS): end
 							await clone.waitForIdle();
 							// Descendant work (jobs, child agents) keeps the run open; the tan answers once it ends.
 							if (clone.isRunActive) await untilAborted(signal, clone.waitForRunEnd());
