@@ -6,6 +6,10 @@
  * a unified array of MCP servers.
  */
 
+// scient(SA-AGENT-PLUGINS): begin - a load follows the settings of the session it serves.
+import type { Settings } from "../config/settings";
+
+// scient(SA-AGENT-PLUGINS): end
 /** Extension sub-discovery mode; `explicit-only` suppresses ambient sources. */
 export type ExtensionRootMode = "merge" | "explicit-only";
 
@@ -40,8 +44,13 @@ export interface LoadContext {
 	includeOptOutUserSources?: boolean;
 	// scient(SA-DISCOVERY): end
 	// scient(SA-AGENT-PLUGINS): begin - tell what the user and host set up apart from what a project adds.
-	/** Discover as if the project had no files of its own: no project registry, plugins, overrides or settings. */
+	/**
+	 * Discover as if the project had no files of its own: no project registry, plugins, overrides or
+	 * settings, and nothing its `.env` chose.
+	 */
 	withoutProject?: boolean;
+	/** The settings of the session this load serves; unset, the process's bound ones apply. */
+	settings?: Settings;
 	// scient(SA-AGENT-PLUGINS): end
 	/**
 	 * Native user config dir for this load. Unset means the process-global
@@ -114,6 +123,8 @@ export interface LoadOptions<T = unknown> {
 	// scient(SA-AGENT-PLUGINS): begin - tell what the user and host set up apart from what a project adds.
 	/** Load as if the project had no files of its own, provider switches included. Default: false */
 	withoutProject?: boolean;
+	/** The settings of the session this load serves, whose switches apply. Default: the bound settings */
+	settings?: Settings;
 	// scient(SA-AGENT-PLUGINS): end
 	/** Include items even if they fail validation. Default: false */
 	includeInvalid?: boolean;

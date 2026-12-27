@@ -7,6 +7,10 @@ import { isBunTestRuntime } from "./test-runtime";
 // scient(SA-ROOT): begin - A host-assigned root owns the agent's own variables.
 import { dotenvMaySet } from "./scient/root";
 // scient(SA-ROOT): end
+// scient(SA-AGENT-PLUGINS): begin - what the host and the user set, apart from the project's `.env`.
+import { getHostAgentDir, getHostConfigRootDir, getHostHomeDir } from "./dirs";
+import { recordProjectEnv } from "./scient/host-env";
+// scient(SA-AGENT-PLUGINS): end
 
 export * from "./test-runtime";
 export * from "./worker-host";
@@ -397,6 +401,16 @@ for (const file of [projectEnv, agentEnv, piEnv, homeEnv]) {
 	}
 }
 
+// scient(SA-AGENT-PLUGINS): begin - what the host and the user set, apart from the project's `.env`.
+recordProjectEnv(projectEnvNamesLoadedByOmp, () =>
+	[getHostAgentDir(), getHostConfigRootDir(), getHostHomeDir()].map(dir => {
+		const values = parseEnvFile(path.join(dir, ".env"));
+		return Object.fromEntries(
+			Object.entries(values).filter(([name]) => dotenvMaySet(name, dir === getHostHomeDir(), false)),
+		);
+	}),
+);
+// scient(SA-AGENT-PLUGINS): end
 // Directory-affecting keys (XDG_*_HOME, and in default mode SCIENT_AGENT_DIR)
 // may have just arrived from the profile/agent `.env` applied above. The dirs
 // resolver cached its paths at module load — before this file ran — so rebuild

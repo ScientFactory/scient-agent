@@ -690,17 +690,26 @@
 				"packages/coding-agent/src/extensibility/portable-hooks/stop-continuation.md",
 				"packages/coding-agent/src/extensibility/portable-hooks/tool-denied.md",
 				"packages/coding-agent/src/extensibility/portable-hooks/tool-profiles.ts",
-				"packages/coding-agent/src/scient/host-env.ts",
 				"packages/coding-agent/src/scient/plugin-data-dirs.ts",
 				"packages/coding-agent/src/scient/plugin-hooks.ts",
 				"packages/coding-agent/src/scient/refused-submission.ts",
 				"packages/coding-agent/test/scient/agent-plugins-1-1.test.ts",
 				"packages/coding-agent/test/scient/plugin-hook-refusal-modes.test.ts",
 				"packages/coding-agent/test/scient/plugin-hook-sources.test.ts",
+				"packages/coding-agent/test/scient/plugin-hooks-project-env.test.ts",
 				"packages/coding-agent/test/scient/portable-hook-profiles.test.ts",
-				"packages/coding-agent/test/scient/portable-hooks.test.ts"
+				"packages/coding-agent/test/scient/portable-hooks.test.ts",
+				"packages/utils/src/scient/host-env.ts",
+				"packages/utils/test/scient/host-env.test.ts"
 			],
 			"upstream": [
+				"packages/coding-agent/src/cli.ts",
+				"packages/coding-agent/src/cli/restart-supervisor.ts",
+				"packages/coding-agent/src/config/config-overlays.ts",
+				"packages/coding-agent/src/config/settings.ts",
+				"packages/coding-agent/src/utils/program-resume.ts",
+				"packages/utils/src/dirs.ts",
+				"packages/utils/src/env.ts",
 				"packages/agent/src/agent-loop.ts",
 				"packages/agent/src/agent.ts",
 				"packages/agent/src/types.ts",
@@ -742,7 +751,7 @@
 				"packages/coding-agent/test/discovery/agent-plugins.test.ts"
 			],
 			"verification": [
-				"bun --cwd=packages/coding-agent test test/scient/agent-plugins-1-1.test.ts test/scient/portable-hooks.test.ts test/scient/portable-hook-profiles.test.ts test/scient/plugin-hook-refusal-modes.test.ts test/scient/plugin-hook-sources.test.ts test/discovery/agent-plugins.test.ts test/scient/runtime-info.test.ts test/acp-agent.test.ts"
+				"bun --cwd=packages/coding-agent test test/scient/agent-plugins-1-1.test.ts test/scient/portable-hooks.test.ts test/scient/portable-hook-profiles.test.ts test/scient/plugin-hook-refusal-modes.test.ts test/scient/plugin-hook-sources.test.ts test/scient/plugin-hooks-project-env.test.ts test/discovery/agent-plugins.test.ts test/scient/runtime-info.test.ts test/acp-agent.test.ts"
 			]
 		},
 		"SA-HINT-STORE": {

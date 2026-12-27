@@ -25,6 +25,9 @@ import { PRODUCT_VERSION } from "./scient/product";
 // scient(SA-ROOT): begin - A host-assigned config root.
 import { getHostConfigRoot } from "./scient/root";
 // scient(SA-ROOT): end
+// scient(SA-AGENT-PLUGINS): begin - the user's own directories, whatever a project's `.env` says.
+import { projectMovesDirs, withHostEnv } from "./scient/host-env";
+// scient(SA-AGENT-PLUGINS): end
 
 /** App name (e.g. "omp") */
 export const APP_NAME: string = "scient-agent";
@@ -597,6 +600,67 @@ let dirs = new DirResolver({
 	agentDirOverride: resolveActiveAgentDirOverride(),
 	profile: activeProfile,
 });
+// scient(SA-AGENT-PLUGINS): begin - the user's own directories, whatever a project's `.env` says.
+/** What the host and the user chose, or the agent was told explicitly; {@link hostDirs} resolves from it. */
+let hostChoice = withHostEnv(() => {
+	const profile = readProfileFromEnvSafe();
+	const override = resolvePreProfileAgentDir(
+		profile,
+		process.env.SCIENT_AGENT_DIR,
+		profile ?? readPiProfileFromEnvSafe(),
+	);
+	return { profile, agentDirOverride: profile ? undefined : override };
+});
+
+/** The directories without the launch project's `.env`: the current ones unless that file moves them. */
+function hostDirs(): DirResolver {
+	if (!projectMovesDirs()) return dirs;
+	return withHostEnv(() => {
+		// The user's own `.env` may name the agent directory too; it is read after this module loads.
+		const override = resolvePreProfileAgentDir(undefined, process.env.SCIENT_AGENT_DIR, readPiProfileFromEnvSafe());
+		return new DirResolver({
+			profile: hostChoice.profile,
+			agentDirOverride: hostChoice.profile ? undefined : (hostChoice.agentDirOverride ?? override),
+		});
+	});
+}
+
+/** {@link getActiveProfile} unless the launch project's `.env` named it. */
+export function getHostProfile(): string | undefined {
+	return projectMovesDirs() ? hostChoice.profile : activeProfile;
+}
+
+/** {@link getAgentDir} without the launch project's `.env`. */
+export function getHostAgentDir(): string {
+	return hostDirs().agentDir;
+}
+
+/** {@link getConfigRootDir} without the launch project's `.env`. */
+export function getHostConfigRootDir(): string {
+	return hostDirs().configRoot;
+}
+
+/** The home directory without the launch project's `.env`. */
+export function getHostHomeDir(): string {
+	return withHostEnv(() => os.homedir());
+}
+
+/** {@link getPluginsDir} without the launch project's `.env`. */
+export function getHostPluginsDir(home?: string): string {
+	if (!projectMovesDirs()) return getPluginsDir(home);
+	const host = hostDirs();
+	return home !== undefined && home !== getHostHomeDir()
+		? path.join(home, withHostEnv(getConfigDirName), "plugins")
+		: host.rootSubdir("plugins", "data");
+}
+
+/** Activates the profile the environment names, as {@link setProfile} does; the user's own choice stays known. */
+export function setProfileFromEnv(): void {
+	const choice = hostChoice;
+	setProfile(getProfileFromEnv());
+	hostChoice = choice;
+}
+// scient(SA-AGENT-PLUGINS): end
 /** The agent dir this process resolves without an override: under `bun test`, the developer's own. */
 const DEFAULT_AGENT_DIR = path.join(getProfileConfigRoot(activeProfile), "agent");
 
@@ -685,6 +749,9 @@ export function setAgentDir(dir: string): void {
 	dirs = new DirResolver({ agentDirOverride: dir });
 	process.env.SCIENT_AGENT_DIR = dir;
 	preProfileAgentDirEnv = dir;
+	// scient(SA-AGENT-PLUGINS): begin - an explicit directory is the host's choice.
+	hostChoice = { profile: undefined, agentDirOverride: dir };
+	// scient(SA-AGENT-PLUGINS): end
 	for (const key of PROFILE_ENV_KEYS) {
 		delete process.env[key];
 	}
@@ -764,6 +831,9 @@ export function setProfile(profile: string | undefined): void {
 		);
 	}
 	activeProfile = next;
+	// scient(SA-AGENT-PLUGINS): begin - an explicit profile is the host's choice.
+	hostChoice = { profile: next, agentDirOverride: next ? undefined : hostChoice.agentDirOverride };
+	// scient(SA-AGENT-PLUGINS): end
 	if (activeProfile) {
 		dirs = new DirResolver({ profile: activeProfile });
 		process.env.SCIENT_AGENT_PROFILE = activeProfile;

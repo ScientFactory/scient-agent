@@ -19,6 +19,9 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { getAgentDir, isEnoent, logger, MAIN_CONFIG_FILENAMES, tryParseJson } from "@oh-my-pi/pi-utils";
+// scient(SA-AGENT-PLUGINS): begin - a load without the project ignores what its `.env` chose.
+import { getHostAgentDir } from "@oh-my-pi/pi-utils/dirs";
+// scient(SA-AGENT-PLUGINS): end
 import { YAML } from "bun";
 import { readDirEntries, readFile } from "../capability/fs";
 import type { ExtensionRootMode, LoadContext } from "../capability/types";
@@ -155,7 +158,9 @@ interface ScopeDirs {
 function scopeDirs(ctx: LoadContext): ScopeDirs {
 	return {
 		project: path.join(ctx.cwd, ".scient-agent"),
-		user: getAgentDir(),
+		// scient(SA-AGENT-PLUGINS): begin - a load without the project ignores the directories its `.env` chose.
+		user: ctx.withoutProject ? getHostAgentDir() : getAgentDir(),
+		// scient(SA-AGENT-PLUGINS): end
 	};
 }
 

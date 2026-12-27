@@ -2,7 +2,7 @@
  * Agent Plugins 1.0/1.1 compatibility: which manifests load, how each component's `$schema` must
  * match the manifest's version (§10.1), and where portable hooks come from.
  */
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { initializeWithSettings, loadCapability } from "@oh-my-pi/pi-coding-agent/capability";
@@ -25,7 +25,7 @@ import { injectPluginDirRoots } from "@oh-my-pi/pi-coding-agent/discovery/helper
 import { hostPluginDataDirs, PLUGIN_DATA_DIRS_ENV } from "@oh-my-pi/pi-coding-agent/scient/plugin-data-dirs";
 import { clearCache as clearFsCache } from "@oh-my-pi/pi-coding-agent/capability/fs";
 import "@oh-my-pi/pi-coding-agent/discovery";
-import * as dotenvPin from "@oh-my-pi/pi-utils/dotenv-pin";
+import { recordProjectEnv } from "@oh-my-pi/pi-utils/scient/host-env";
 import { restoreEnvValue } from "../helpers/settings-test-state";
 import { skillMd, useTempHome, writeFiles, writeRegistry } from "../helpers/tcodingagen30-discovery-plugins";
 
@@ -495,18 +495,12 @@ describe("host plugin data directories", () => {
 	test("ignores a map only the project's .env sets", async () => {
 		const shared = await pluginDir("shared");
 		const value = JSON.stringify({ [shared]: path.join(ctx.home, "project-data") });
-		const project = path.join(ctx.home, "project");
-		await writeFiles(project, { ".env": `${PLUGIN_DATA_DIRS_ENV}='${value}'\n` });
-		// Stands for the value the runtime loaded from the launch folder's .env.
 		restoreEnvValue(PLUGIN_DATA_DIRS_ENV, value);
-		const spy = spyOn(dotenvPin, "getDotenvProjectDir").mockReturnValue(project);
-		try {
-			expect(hostPluginDataDirs()).toMatchObject({ roots: [], warnings: [] });
-			expect((await load()).hooks.items).toEqual([]);
-		} finally {
-			spy.mockRestore();
-		}
 		expect(hostPluginDataDirs().roots).toEqual([shared]);
+		// What the agent does with a value it loaded from the launch folder's .env.
+		recordProjectEnv([PLUGIN_DATA_DIRS_ENV], () => []);
+		expect(hostPluginDataDirs()).toMatchObject({ roots: [], warnings: [] });
+		expect((await load()).hooks.items).toEqual([]);
 	});
 
 	test("ignores an invalid value or entry with one warning and keeps the valid entries", async () => {

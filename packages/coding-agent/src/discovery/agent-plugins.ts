@@ -24,6 +24,7 @@ import { type AgentPluginHooks, agentPluginHooksCapability } from "../capability
 import { parseAgentPluginHooks } from "./agent-plugin-hooks-format";
 import { agentPluginVersionFeatures } from "./agent-plugin-versions";
 import { hostPluginDataDirs } from "../scient/plugin-data-dirs";
+import { getHostPluginsDir } from "@oh-my-pi/pi-utils/dirs";
 // scient(SA-AGENT-PLUGINS): end
 import { readFile } from "../capability/fs";
 import { type MCPServer, mcpCapability } from "../capability/mcp";
@@ -95,19 +96,30 @@ async function listCandidateRoots(ctx: LoadContext): Promise<CandidateRoot[]> {
  * the instance identity keeps same-name installs (different marketplaces,
  * scopes, or local directories) from aliasing each other's state.
  */
-function pluginDataDir(home: string, manifestName: string, instanceKey: string): string {
+// scient(SA-AGENT-PLUGINS): begin - the user's plugins keep their data directory whatever a project's `.env` says.
+function pluginDataDir(pluginsDir: string, manifestName: string, instanceKey: string): string {
+	// scient(SA-AGENT-PLUGINS): end
 	const digest = new Bun.CryptoHasher("sha256").update(instanceKey).digest("hex").slice(0, 16);
-	return path.join(getPluginsDir(home), "data", `${manifestName}-${digest}`);
+	// scient(SA-AGENT-PLUGINS): begin - the user's plugins keep their data directory whatever a project's `.env` says.
+	return path.join(pluginsDir, "data", `${manifestName}-${digest}`);
+	// scient(SA-AGENT-PLUGINS): end
 }
 // scient(SA-AGENT-PLUGINS): begin - A host may choose a plugin root's data directory.
 /**
  * The data directory the host chose for this root in `SCIENT_AGENT_PLUGIN_DATA_DIRS`, by the path
  * it was configured with or its real path; otherwise the one derived for the instance.
  */
-function candidateDataDir(home: string, manifestName: string, candidate: CandidateRoot, realRoot: string): string {
+function candidateDataDir(
+	pluginsDir: string,
+	manifestName: string,
+	candidate: CandidateRoot,
+	realRoot: string,
+): string {
 	const host = hostPluginDataDirs();
 	return (
-		host.lookup(candidate.path) ?? host.lookup(realRoot) ?? pluginDataDir(home, manifestName, candidate.instanceKey)
+		host.lookup(candidate.path) ??
+		host.lookup(realRoot) ??
+		pluginDataDir(pluginsDir, manifestName, candidate.instanceKey)
 	);
 }
 // scient(SA-AGENT-PLUGINS): end
@@ -287,7 +299,7 @@ async function loadPluginMCPServers(
 	// Client-managed persistent data directory dedicated to this installed
 	// plugin instance; contents survive plugin updates (spec §9.1).
 	// scient(SA-AGENT-PLUGINS): begin - mcp.json must target the manifest's version (spec §10.1); the host may choose the data directory.
-	const pluginData = candidateDataDir(home, manifest.name, candidate, realRoot);
+	const pluginData = candidateDataDir(getPluginsDir(home), manifest.name, candidate, realRoot);
 	const result = await parseAgentPluginMcp(raw, {
 		pluginRoot: realRoot,
 		pluginData,
@@ -409,48 +421,65 @@ export async function loadAgentPluginHooks(
 }
 
 async function loadHooks(ctx: LoadContext): Promise<LoadResult<AgentPluginHooks>> {
-	const candidates = await listCandidateRoots(ctx);
-	// Mapping a root alone opts into hooks. Only explicit CLI/registry installs supply other components.
+	const pluginsDir = ctx.withoutProject ? getHostPluginsDir(ctx.home) : getPluginsDir(ctx.home);
 	const host = hostPluginDataDirs();
-	const mappedOnly = new Set<CandidateRoot>();
-	for (const root of host.roots) {
-		if (!candidates.some(candidate => host.sameRoot(candidate.path, root))) {
-			const candidate: CandidateRoot = { path: root, level: "user", instanceKey: `dir:${root}` };
-			candidates.push(candidate);
-			mappedOnly.add(candidate);
-		}
-	}
+	const candidates = await listCandidateRoots(ctx);
+	const mappedOnly = host.roots.filter(root => !candidates.some(candidate => host.sameRoot(candidate.path, root)));
+	const [installed, mapped] = await Promise.all([
+		Promise.all(candidates.map(candidate => loadRootHooks(candidate, pluginsDir))),
+		loadHostMappedHooks(mappedOnly),
+	]);
+	// The skills loader reports an installed root that is no valid package.
+	return mergeLoadResults([...installed.map(result => result ?? { items: [] }), mapped]);
+}
+
+/**
+ * The hooks of the packages the host maps. Mapping a root alone opts into them, so nothing a project
+ * can change is consulted: no provider switch, setting, registry or directory. A package's other
+ * components load only where it is installed.
+ */
+export async function loadHostMappedHooks(
+	roots: readonly string[] = hostPluginDataDirs().roots,
+): Promise<LoadResult<AgentPluginHooks>> {
 	const results = await Promise.all(
-		candidates.map(async (candidate): Promise<LoadResult<AgentPluginHooks>> => {
-			const status = await classifyAgentPluginRoot(candidate.path);
-			if (status.kind !== "standard") {
-				// The skills loader reports invalid roots, but it never sees one that only the map lists.
-				if (!mappedOnly.has(candidate)) return { items: [] };
-				const reason = status.kind === "invalid" ? status.reason : "not an Agent Plugins package";
-				return { items: [], warnings: [`[agent-plugins] Rejected plugin at ${candidate.path}: ${reason}`] };
-			}
-			const { manifest, realRoot } = status;
-			const loaded = await loadAgentPluginHooks(
-				realRoot,
-				manifest,
-				candidateDataDir(ctx.home, manifest.name, candidate, realRoot),
-			);
-			return {
-				items:
-					loaded.hooks && loaded.hooksPath
-						? [
-								{
-									...loaded.hooks,
-									name: manifest.name,
-									_source: createSourceMeta(PROVIDER_ID, loaded.hooksPath, candidate.level),
-								},
-							]
-						: [],
-				warnings: loaded.warnings.map(warning => `[agent-plugins] ${manifest.name}: ${warning}`),
-			};
+		roots.map(async (root): Promise<LoadResult<AgentPluginHooks>> => {
+			const candidate: CandidateRoot = { path: root, level: "user", instanceKey: `dir:${root}` };
+			const loaded = await loadRootHooks(candidate, getHostPluginsDir());
+			if (loaded) return loaded;
+			const status = await classifyAgentPluginRoot(root);
+			const reason = status.kind === "invalid" ? status.reason : "not an Agent Plugins package";
+			return { items: [], warnings: [`[agent-plugins] Rejected plugin at ${root}: ${reason}`] };
 		}),
 	);
 	return mergeLoadResults(results);
+}
+
+/** The hooks of the package at one root; `undefined` when it is no valid Agent Plugins package. */
+async function loadRootHooks(
+	candidate: CandidateRoot,
+	pluginsDir: string,
+): Promise<LoadResult<AgentPluginHooks> | undefined> {
+	const status = await classifyAgentPluginRoot(candidate.path);
+	if (status.kind !== "standard") return undefined;
+	const { manifest, realRoot } = status;
+	const loaded = await loadAgentPluginHooks(
+		realRoot,
+		manifest,
+		candidateDataDir(pluginsDir, manifest.name, candidate, realRoot),
+	);
+	return {
+		items:
+			loaded.hooks && loaded.hooksPath
+				? [
+						{
+							...loaded.hooks,
+							name: manifest.name,
+							_source: createSourceMeta(PROVIDER_ID, loaded.hooksPath, candidate.level),
+						},
+					]
+				: [],
+		warnings: loaded.warnings.map(warning => `[agent-plugins] ${manifest.name}: ${warning}`),
+	};
 }
 // scient(SA-AGENT-PLUGINS): end
 // =============================================================================

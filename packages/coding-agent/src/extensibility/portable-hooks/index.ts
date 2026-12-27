@@ -7,8 +7,9 @@
  * something its event does not define) is reported and contributes nothing: it never blocks the
  * user and never decides anything.
  */
-import { filterChildShellEnv, logger, prompt } from "@oh-my-pi/pi-utils";
-import { getDotenvProjectDir } from "@oh-my-pi/pi-utils/dotenv-pin";
+import { logger, untilAborted, prompt } from "@oh-my-pi/pi-utils";
+import { filterProcessEnv, stripGitRepoLocationEnv } from "@oh-my-pi/pi-utils/env";
+import { hostEnv } from "@oh-my-pi/pi-utils/scient/host-env";
 import type {
 	PortableHookEvent,
 	PortableHookHandler,
@@ -85,9 +86,11 @@ interface HandlerResult {
 	value: Record<string, unknown>;
 }
 
-/** The environment the agent's own `bash` commands start from. */
-function agentShellEnv(): Record<string, string> {
-	return { ...filterChildShellEnv(process.env, getDotenvProjectDir()), ...buildNonInteractiveEnv() };
+/** The host's and the user's environment, set up as for the agent's own `bash` commands. */
+function handlerEnv(): Record<string, string> {
+	const env = filterProcessEnv(hostEnv());
+	stripGitRepoLocationEnv(env);
+	return { ...env, ...buildNonInteractiveEnv() };
 }
 
 function nonEmptyString(value: unknown): value is string {
@@ -309,7 +312,7 @@ export class PortableHooks {
 		}
 		if (jobs.length === 0) return [];
 		const input = { hook_event_name: event, session_id: this.#sessionId(scope), cwd: scope.cwd, ...fields };
-		const env = (this.#options.env ?? agentShellEnv)();
+		const env = (this.#options.env ?? handlerEnv)();
 		const outcomes = await Promise.all(
 			jobs.map(({ plugin, handler }) =>
 				invokePortableHookHandler(plugin, handler, input, {

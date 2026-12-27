@@ -82,10 +82,14 @@ function quoteCmdArgument(arg: string): string {
 }
 
 /** The argv that launches `executable` with `args`, through cmd.exe for a Windows batch file. */
-function launchArgv(executable: string, args: readonly string[]): { cmd: string[]; verbatim: boolean } {
+function launchArgv(
+	executable: string,
+	args: readonly string[],
+	env: Record<string, string>,
+): { cmd: string[]; verbatim: boolean } {
 	if (!IS_WINDOWS || !/\.(cmd|bat)$/i.test(executable)) return { cmd: [executable, ...args], verbatim: false };
 	const line = [executable.replace(CMD_META, "^$1"), ...args.map(quoteCmdArgument)].join(" ");
-	return { cmd: [process.env.ComSpec ?? "cmd.exe", "/d", "/s", "/c", `"${line}"`], verbatim: true };
+	return { cmd: [getEnv(env, "ComSpec") ?? "cmd.exe", "/d", "/s", "/c", `"${line}"`], verbatim: true };
 }
 
 /** The last bytes of the handler's diagnostics, for a failure message. */
@@ -114,7 +118,7 @@ export async function invokePortableHookHandler(
 	if (executable === undefined) return { kind: "failure", message: `command not found: ${handler.command}` };
 	if (options.signal?.aborted) return { kind: "failure", message: "cancelled before launch" };
 
-	const { cmd, verbatim } = launchArgv(executable, handler.args);
+	const { cmd, verbatim } = launchArgv(executable, handler.args, env);
 	// They end a cmd.exe command line early.
 	if (verbatim && [executable, ...handler.args].some(token => /[\0\r\n]/.test(token))) {
 		return { kind: "failure", message: "a batch command and its arguments cannot contain NUL, CR or LF" };

@@ -9,8 +9,10 @@
 import type { Dirent, Stats } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { filterChildShellEnv, getPluginsDir, isRecord, logger, parseFrontmatter } from "@oh-my-pi/pi-utils";
-import { getDotenvProjectDir } from "@oh-my-pi/pi-utils/dotenv-pin";
+import { getPluginsDir, isRecord, logger, parseFrontmatter } from "@oh-my-pi/pi-utils";
+import { getHostPluginsDir } from "@oh-my-pi/pi-utils/dirs";
+import { filterProcessEnv, stripGitRepoLocationEnv } from "@oh-my-pi/pi-utils/env";
+import { hostEnv, hostEnvValue } from "@oh-my-pi/pi-utils/scient/host-env";
 import { registerProvider } from "../capability";
 import { type AgentPluginHooks, agentPluginHooksCapability } from "../capability/agent-plugin-hooks";
 import { readDirEntries, readFile } from "../capability/fs";
@@ -106,7 +108,7 @@ function envValue(env: Record<string, string>, name: string): string | undefined
 
 function codexSystemConfigPath(): string {
 	return IS_WINDOWS
-		? path.join(process.env.ProgramData || "C:\\ProgramData", "OpenAI", "Codex", "config.toml")
+		? path.join(hostEnvValue("ProgramData") || "C:\\ProgramData", "OpenAI", "Codex", "config.toml")
 		: "/etc/codex/config.toml";
 }
 
@@ -291,19 +293,10 @@ async function readSkillRules(user: Record<string, unknown>): Promise<SkillRule[
  * `.env`, so a repository cannot choose its home or hand its plugins a credential.
  */
 function codexEnv(): Record<string, string> {
-	const env = filterChildShellEnv(process.env, getDotenvProjectDir());
-	for (const name of launchDotenvNames) delete env[name];
+	const env = filterProcessEnv(hostEnv());
+	stripGitRepoLocationEnv(env);
 	return env;
 }
-
-/**
- * What the launch project's `.env` had added when this module loaded, at startup: a value stays in
- * `process.env` after its line is edited out of the file, and must stay out of Codex's environment.
- */
-const launchDotenvNames: ReadonlySet<string> = (() => {
-	const kept = filterChildShellEnv(process.env, getDotenvProjectDir());
-	return new Set(Object.keys(process.env).filter(name => !Object.hasOwn(kept, name)));
-})();
 
 /** The ids in {@link HOST_LISTED_PLUGINS_ENV}, each once; a value that is not a JSON list of strings lists none. */
 function hostListedPlugins(env: Record<string, string>, warnings: string[]): string[] {
@@ -662,7 +655,8 @@ async function codexPluginDataDir(ctx: LoadContext, plugin: CodexPlugin): Promis
 	const mapped = host.lookup(plugin.root) ?? host.lookup((await realpathIfExists(plugin.root)) ?? plugin.root);
 	if (mapped !== undefined) return mapped;
 	const digest = new Bun.CryptoHasher("sha256").update(`codex:${plugin.id}`).digest("hex").slice(0, 16);
-	return path.join(getPluginsDir(ctx.home), "data", `codex-${plugin.name}-${digest}`);
+	const pluginsDir = ctx.withoutProject ? getHostPluginsDir(ctx.home) : getPluginsDir(ctx.home);
+	return path.join(pluginsDir, "data", `codex-${plugin.name}-${digest}`);
 }
 
 async function readStandardServers(
