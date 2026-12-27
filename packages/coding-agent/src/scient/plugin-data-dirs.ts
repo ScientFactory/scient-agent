@@ -12,8 +12,8 @@
  * is ignored: only the host uses this map, and a package it lists wins over any other of its name.
  */
 import * as path from "node:path";
-import { getDotenvProjectDir } from "@oh-my-pi/pi-utils/dotenv-pin";
-import { filterChildShellEnv, isRecord } from "@oh-my-pi/pi-utils";
+import { isRecord } from "@oh-my-pi/pi-utils";
+import { hostEnvValue } from "./host-env";
 
 export const PLUGIN_DATA_DIRS_ENV = "SCIENT_AGENT_PLUGIN_DATA_DIRS";
 
@@ -38,9 +38,7 @@ function rootKey(root: string): string {
 export function hostPluginDataDirs(env: Record<string, string | undefined> = process.env): HostPluginDataDirs {
 	const dirs = new Map<string, { root: string; dir: string }>();
 	const warnings: string[] = [];
-	const raw = (env === process.env ? filterChildShellEnv(env, getDotenvProjectDir()) : env)[
-		PLUGIN_DATA_DIRS_ENV
-	]?.trim();
+	const raw = env === process.env ? hostEnvValue(PLUGIN_DATA_DIRS_ENV) : env[PLUGIN_DATA_DIRS_ENV]?.trim();
 	if (raw) {
 		let parsed: unknown;
 		try {

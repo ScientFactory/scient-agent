@@ -386,7 +386,7 @@ export function withOmpOtelEnv<T>(fn: () => T): T {
 for (const file of [projectEnv, agentEnv, piEnv, homeEnv]) {
 	for (const key in file) {
 		// scient(SA-ROOT): begin - A host-assigned root owns the agent's own variables.
-		if (!dotenvMaySet(key, file === projectEnv || file === homeEnv)) continue;
+		if (!dotenvMaySet(key, file === projectEnv || file === homeEnv, file === projectEnv)) continue;
 		// scient(SA-ROOT): end
 		if (isMacosMallocStackLoggingEnvName(key)) continue;
 		if (file !== projectEnv && claimOmpOtelEnvFileEntry(key, file[key])) continue;

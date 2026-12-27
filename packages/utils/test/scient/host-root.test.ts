@@ -23,6 +23,8 @@ const AGENT_VARIABLES = [
 	"SCIENT_AGENT_AUTH_BROKER_URL",
 	"SCIENT_AGENT_NATIVES_DIR",
 	"SCIENT_AGENT_ENABLE_SOURCES",
+	"SCIENT_AGENT_DISABLE_PLUGIN_HOOKS",
+	"SCIENT_AGENT_PLUGIN_DATA_DIRS",
 	"XDG_DATA_HOME",
 	"XDG_STATE_HOME",
 	"XDG_CACHE_HOME",
@@ -121,6 +123,18 @@ describe("host-assigned config root", () => {
 			expect(assigned.env.SCIENT_AGENT_ENABLE_SOURCES).toBe("codex");
 		},
 	);
+
+	it("never takes the host's plugin hook variables from the project's .env, only from the user's", async () => {
+		const names = ["SCIENT_AGENT_DISABLE_PLUGIN_HOOKS", "SCIENT_AGENT_PLUGIN_DATA_DIRS"] as const;
+		const dirs = await scratch();
+		await Bun.write(path.join(dirs.project, ".env"), dotenv({ [names[0]]: "1", [names[1]]: "{}" }));
+		const absent = await probe(dirs, {});
+		expect(names.map(name => absent.env[name])).toEqual([null, null]);
+		const assigned = await probe(dirs, { [names[0]]: "1" });
+		expect(names.map(name => assigned.env[name])).toEqual(["1", null]);
+		await Bun.write(path.join(dirs.home, ".env"), dotenv({ [names[0]]: "yes" }));
+		expect((await probe(dirs, {})).env[names[0]]).toBe("yes");
+	});
 
 	it.each(["project", "home"] as const)(
 		"keeps the agent directory under the root when the %s .env names another one",
