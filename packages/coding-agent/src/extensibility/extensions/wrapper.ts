@@ -338,6 +338,9 @@ export class ExtensionToolWrapper<TParameters extends TSchema = TSchema, TDetail
 			(context as LoopAwareToolContext)[LOOP_DISPATCH_CONTEXT] = true;
 		}
 		const loopEmittedToolCall = this.runner.consumeToolCallEmitted(toolCallId, this.tool.name);
+		// scient(SA-AGENT-PLUGINS): begin - one portable id for this dispatch's hooks and its allow.
+		const portableCallId = this.runner.takePortableCallId?.(toolCallId, this.tool.name, loopEmittedToolCall);
+		// scient(SA-AGENT-PLUGINS): end
 		// Resolve approval settings up front. A `deny` on the original input short-circuits before the
 		// runner is touched — an already-denied tool never emits `tool_call` — while the full gate below
 		// re-resolves against the (possibly revised) input so a handler cannot rewrite into a denied or
@@ -402,7 +405,7 @@ export class ExtensionToolWrapper<TParameters extends TSchema = TSchema, TDetail
 					signal,
 					this.#agent,
 					// scient(SA-AGENT-PLUGINS): begin - portable PreToolUse needs the tool and its input.
-					{ tool: this.tool, args: this.#observableArgs(params, context) },
+					{ tool: this.tool, args: this.#observableArgs(params, context), callId: portableCallId },
 					// scient(SA-AGENT-PLUGINS): end
 				)) as ToolCallEventResult | undefined;
 
@@ -500,7 +503,8 @@ export class ExtensionToolWrapper<TParameters extends TSchema = TSchema, TDetail
 		// scient(SA-AGENT-PLUGINS): begin - a PreToolUse allow satisfies only the approval mode's own prompt, never a policy, restriction, safety check or interceptor rule.
 		// Consumed even when it cannot count, so an unused allow does not keep its input in memory.
 		const hookAllowed =
-			this.runner.portableHooks?.consumeAllow(toolCallId, [effectiveParams, observableArgs]) ?? false;
+			portableCallId !== undefined &&
+			this.runner.portableHooks?.consumeAllow(portableCallId, [effectiveParams, observableArgs]) === true;
 		const portableAllowed =
 			hookAllowed && resolved.policy === "prompt" && resolved.source === "mode" && pendingSafetyChecks.length === 0;
 		const approvalNeeded =
@@ -733,7 +737,12 @@ export class ExtensionToolWrapper<TParameters extends TSchema = TSchema, TDetail
 				},
 				this.#agent,
 				// scient(SA-AGENT-PLUGINS): begin - portable PostToolUse needs the tool, its input and whether it was aborted.
-				{ tool: this.tool, args: this.#observableArgs(effectiveParams, context), signal },
+				{
+					tool: this.tool,
+					args: this.#observableArgs(effectiveParams, context),
+					signal,
+					callId: portableCallId,
+				},
 				// scient(SA-AGENT-PLUGINS): end
 			);
 

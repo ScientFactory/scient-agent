@@ -712,9 +712,36 @@ describe("portable hooks in the runner", () => {
 		expect(added.join("\n")).toContain("Check the output.");
 		expect(added.join("\n")).toContain(`plugin="post plugin"`);
 		expect(calls(plugin).find(call => call.input.hook_event_name === "PostToolUse")?.input).toMatchObject({
-			tool_use_id: "call-4",
+			tool_use_id: calls(plugin).find(call => call.input.hook_event_name === "PreToolUse")?.input.tool_use_id,
 			tool_profile: { name: "shell", result: { output: "ran", exit_code: 0 } },
 		});
+	});
+
+	it("tells apart calls of the main agent and a subagent that share a provider id", async () => {
+		const plugin = makePlugin("shared-id", { PreToolUse: { output: { decision: "allow" } } });
+		const hooks = engine([plugin]);
+		const select = vi.fn(async () => "Approve");
+		const main = makeRunner(hooks, { ui: { select } });
+		const sub = makeRunner(hooks, { kind: "sub", ui: { select } });
+		const run = (runner: ExtensionRunner, command: string) =>
+			new ExtensionToolWrapper(bash([]), runner).execute(
+				"call_0",
+				{ command },
+				undefined,
+				undefined,
+				toolContext({ "tools.approvalMode": "always-ask" }),
+			);
+		await Promise.all([run(main.runner, "ls main"), run(sub.runner, "ls sub")]);
+		// Neither agent's allow was lost to, or taken by, the other's call of the same provider id.
+		expect(select).not.toHaveBeenCalled();
+		const ids = (command: string) =>
+			calls(plugin)
+				.filter(call => JSON.stringify(call.input.tool_input).includes(command))
+				.map(call => call.input.tool_use_id);
+		expect(ids("ls main")).toHaveLength(2);
+		expect(new Set(ids("ls main")).size).toBe(1);
+		expect(new Set(ids("ls sub")).size).toBe(1);
+		expect(ids("ls main")[0]).not.toBe(ids("ls sub")[0]);
 	});
 
 	it("runs tool hooks for a subagent with the root session's id, and Stop only for the main agent", async () => {
