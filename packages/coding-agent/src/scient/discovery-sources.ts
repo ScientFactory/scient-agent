@@ -14,9 +14,9 @@ export type PluginSource = "claude-plugins" | "codex-plugins";
  * that names the source, or includes disabled items, always sees it.
  */
 export function isUserSourceEnabled(source: PluginSource, ctx?: LoadContext): boolean {
-	if (!isProviderEnabled(source)) return false;
+	if (!isProviderEnabled(source, ctx?.withoutProject)) return false;
 	if (ctx?.explicitProviders?.has(source) || ctx?.includeOptOutUserSources) return true;
-	const settings = boundSettings();
+	const settings = ctx?.withoutProject ? boundSettings()?.grantAuthority() : boundSettings();
 	const enabled = [
 		...(settings ? cfgEnabledProviders.get(settings) : []),
 		...($env.SCIENT_AGENT_ENABLE_SOURCES ?? "").split(/[\s,]+/),

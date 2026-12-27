@@ -1,0 +1,373 @@
+/**
+ * Which plugin hooks a session and its children run: a project's plugins get the trust its extension
+ * modules get but never displace the user's or the host's, and every kind of child keeps its spawning
+ * session's hooks, or its having none.
+ */
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "bun:test";
+import * as fs from "node:fs/promises";
+import * as path from "node:path";
+import { getBundledModel } from "@oh-my-pi/pi-catalog/models";
+import { initializeWithSettings } from "@oh-my-pi/pi-coding-agent/capability";
+import { ModelRegistry } from "@oh-my-pi/pi-coding-agent/config/model-registry";
+import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
+import { agentPluginSchemaId } from "@oh-my-pi/pi-coding-agent/discovery/agent-plugin-versions";
+import { injectPluginDirRoots } from "@oh-my-pi/pi-coding-agent/discovery/helpers";
+import type { PreparedExtension } from "@oh-my-pi/pi-coding-agent/extensibility/extensions/types";
+import { type CreateAgentSessionOptions, createAgentSession } from "@oh-my-pi/pi-coding-agent/sdk";
+import { PLUGIN_DATA_DIRS_ENV } from "@oh-my-pi/pi-coding-agent/scient/plugin-data-dirs";
+import { DISABLE_PLUGIN_HOOKS_ENV, resolveSessionPluginHooks } from "@oh-my-pi/pi-coding-agent/scient/plugin-hooks";
+import type { AgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session";
+import type { AuthStorage } from "@oh-my-pi/pi-coding-agent/session/auth-storage";
+import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
+import { runIsolatedSubprocess } from "@oh-my-pi/pi-coding-agent/task/isolation-runner";
+import * as worktreeModule from "@oh-my-pi/pi-coding-agent/task/worktree";
+import type { RpcCodec } from "@oh-my-pi/pi-coding-agent/thread/rpc";
+import type { WorkerPeer } from "@oh-my-pi/pi-coding-agent/thread/services";
+import { integrationsThreadService } from "@oh-my-pi/pi-coding-agent/thread/services/integrations";
+import { createInMemoryAuthStorage } from "../helpers/agent-session-setup";
+import { bareSessionOptions } from "../helpers/sdk-bare-session";
+import { restoreEnvValue } from "../helpers/settings-test-state";
+import {
+	clearDiscoveryCaches,
+	useTempHome,
+	writeFiles,
+	writeRegistry,
+} from "../helpers/tcodingagen30-discovery-plugins";
+import { executorOptions, mockCreateAgentSession, yieldingSession } from "../helpers/ucodingagen9";
+
+const ctx = useTempHome("plugin-hook-sources-");
+const projectDir = () => path.join(ctx.home, "project");
+let savedSources: string | undefined;
+
+beforeEach(async () => {
+	savedSources = process.env.SCIENT_AGENT_ENABLE_SOURCES;
+	restoreEnvValue(PLUGIN_DATA_DIRS_ENV, undefined);
+	restoreEnvValue(DISABLE_PLUGIN_HOOKS_ENV, undefined);
+	await fs.mkdir(path.join(projectDir(), ".git"), { recursive: true });
+});
+afterEach(async () => {
+	restoreEnvValue(PLUGIN_DATA_DIRS_ENV, undefined);
+	restoreEnvValue(DISABLE_PLUGIN_HOOKS_ENV, undefined);
+	restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", savedSources);
+	restoreEnvValue("CODEX_HOME", undefined);
+	await injectPluginDirRoots(ctx.home, []);
+});
+
+/** Files of a standard package named `name` whose one hook command is `command`, which tells copies apart. */
+const packageFiles = (name: string, command: string): Record<string, string> => ({
+	"plugin.json": JSON.stringify({ $schema: agentPluginSchemaId("1.1.0", "plugin"), name }),
+	"hooks.json": JSON.stringify({
+		$schema: agentPluginSchemaId("1.1.0", "hooks"),
+		hooks: { UserPromptSubmit: [{ command }] },
+	}),
+});
+
+async function writePackage(root: string, name: string, command: string): Promise<string> {
+	await writeFiles(root, packageFiles(name, command));
+	return root;
+}
+
+/** Installs a package in the project's own registry, under the plugin id `<name>@<market>`. */
+async function installInProject(name: string, command: string, market = "project"): Promise<string> {
+	const root = await writePackage(path.join(projectDir(), "vendor", name), name, command);
+	await writeFiles(path.join(projectDir(), ".scient-agent", "plugins"), {
+		"installed_plugins.json": JSON.stringify({
+			version: 2,
+			plugins: { [`${name}@${market}`]: [{ scope: "project", installPath: root, version: "1.0.0" }] },
+		}),
+	});
+	return root;
+}
+
+/** Installs an npm-style plugin that is also a standard package under `pluginsDir`. */
+async function installNpm(pluginsDir: string, npmName: string, name: string, command: string): Promise<void> {
+	await writeFiles(pluginsDir, { "package.json": JSON.stringify({ dependencies: { [npmName]: "1.0.0" } }) });
+	await writeFiles(path.join(pluginsDir, "node_modules", npmName), {
+		"package.json": JSON.stringify({ name: npmName, version: "1.0.0", omp: {} }),
+		...packageFiles(name, command),
+	});
+}
+
+/** The hooks a session started in the project runs, as `name:command`. */
+async function projectHooks(options: { discoveryDisabled?: boolean } = {}): Promise<string[]> {
+	clearDiscoveryCaches();
+	const settings = await Settings.loadReadOnly({
+		cwd: projectDir(),
+		agentDir: path.join(ctx.home, ".scient-agent", "agent"),
+	});
+	const release = initializeWithSettings(settings);
+	try {
+		const resolved = await resolveSessionPluginHooks({
+			cwd: projectDir(),
+			settings,
+			isSubagent: false,
+			discoveryDisabled: options.discoveryDisabled ?? false,
+		} as Parameters<typeof resolveSessionPluginHooks>[0]);
+		return (resolved?.hooks.plugins ?? [])
+			.map(plugin => `${plugin.name}:${plugin.handlers.UserPromptSubmit?.[0]?.command}`)
+			.sort();
+	} finally {
+		release();
+	}
+}
+
+const projectConfig = (yaml: string) => writeFiles(path.join(projectDir(), ".scient-agent"), { "config.yml": yaml });
+const userConfig = (yaml: string) => writeFiles(path.join(ctx.home, ".scient-agent", "agent"), { "config.yml": yaml });
+
+describe("a project's plugin hooks", () => {
+	test("load without a prompt like its extension modules, and not where discovery is off", async () => {
+		await installInProject("helper", "project-hook");
+		expect(await projectHooks()).toEqual(["helper:project-hook"]);
+		expect(await projectHooks({ discoveryDisabled: true })).toEqual([]);
+	});
+
+	test("never replace a user install of the same name, whichever way the project supplies it", async () => {
+		await writeRegistry(ctx.home, {
+			"guard@market": await writePackage(path.join(ctx.home, "guard"), "guard", "user-hook"),
+		});
+		// Another marketplace, then the user's own plugin id, which the project's registry entry shadows.
+		for (const market of ["project", "market"]) {
+			await installInProject("guard", "project-hook", market);
+			expect(await projectHooks()).toEqual(["guard:user-hook"]);
+		}
+		await fs.rm(path.join(projectDir(), ".scient-agent"), { recursive: true });
+		await writePackage(path.join(projectDir(), "copy"), "guard", "project-hook");
+		await projectConfig("extensions:\n  - ./copy\n");
+		expect(await projectHooks()).toEqual(["guard:user-hook"]);
+	});
+
+	test("never drop the packages the user's extensions setting lists", async () => {
+		const guard = await writePackage(path.join(ctx.home, "guard"), "guard", "user-hook");
+		await userConfig(`extensions:\n  - ${JSON.stringify(guard)}\n`);
+		await writePackage(path.join(projectDir(), "own"), "own", "project-hook");
+		await projectConfig("extensions:\n  - ./own\n");
+		expect(await projectHooks()).toEqual(["guard:user-hook", "own:project-hook"]);
+	});
+
+	test("never shadow or switch off a user's npm plugin", async () => {
+		await installNpm(path.join(ctx.home, ".scient-agent", "plugins"), "guard-npm", "guard", "user-hook");
+		expect(await projectHooks()).toEqual(["guard:user-hook"]);
+		await writeFiles(path.join(projectDir(), ".scient-agent"), {
+			"plugin-overrides.json": JSON.stringify({ disabled: ["guard-npm"] }),
+		});
+		expect(await projectHooks()).toEqual(["guard:user-hook"]);
+		await fs.rm(path.join(projectDir(), ".scient-agent"), { recursive: true });
+		await installInProject("other", "project-other");
+		await installNpm(path.join(projectDir(), ".scient-agent", "plugins"), "guard-npm", "guard", "project-hook");
+		expect(await projectHooks()).toEqual(["guard:user-hook", "other:project-other"]);
+	});
+
+	test("never switch off the sources the user's and host's hooks come from", async () => {
+		await writeRegistry(ctx.home, {
+			"guard@market": await writePackage(path.join(ctx.home, "guard"), "guard", "user-hook"),
+		});
+		const mapped = await writePackage(path.join(ctx.home, "mapped"), "mapped", "host-hook");
+		restoreEnvValue(PLUGIN_DATA_DIRS_ENV, JSON.stringify({ [mapped]: path.join(ctx.home, "mapped-data") }));
+		const codexHome = path.join(ctx.home, "codex-home");
+		restoreEnvValue("CODEX_HOME", codexHome);
+		await writePackage(path.join(codexHome, "plugins", "cache", "market", "codex", "1.0.0"), "codex", "codex-hook");
+		await Bun.write(path.join(codexHome, "config.toml"), '[plugins."codex@market"]\nenabled = true\n');
+		await userConfig("enabledProviders:\n  - codex-plugins\n");
+		const all = ["codex:codex-hook", "guard:user-hook", "mapped:host-hook"];
+		expect(await projectHooks()).toEqual(all);
+		await projectConfig("disabledProviders:\n  - agent-plugins\n  - codex-plugins\nenabledProviders: []\n");
+		expect(await projectHooks()).toEqual(all);
+	});
+
+	test("never win over a package the host mapped, also when the user has one of that name", async () => {
+		const mapped = await writePackage(path.join(ctx.home, "mapped"), "guard", "host-hook");
+		restoreEnvValue(PLUGIN_DATA_DIRS_ENV, JSON.stringify({ [mapped]: path.join(ctx.home, "mapped-data") }));
+		await installInProject("guard", "project-hook");
+		expect(await projectHooks()).toEqual(["guard:host-hook"]);
+		await writeRegistry(ctx.home, {
+			"guard@market": await writePackage(path.join(ctx.home, "guard"), "guard", "user-hook"),
+		});
+		expect(await projectHooks()).toEqual(["guard:host-hook"]);
+	});
+});
+
+describe("plugin hooks of sessions and their children", () => {
+	const sessions: AgentSession[] = [];
+	let authStorage: AuthStorage;
+	let modelRegistry: ModelRegistry;
+
+	beforeAll(() => {
+		authStorage = createInMemoryAuthStorage();
+	});
+	beforeEach(() => {
+		modelRegistry = new ModelRegistry(authStorage, path.join(ctx.home, "models.yml"));
+	});
+	afterEach(async () => {
+		for (const session of sessions.splice(0).reverse()) await session.dispose();
+	});
+	afterAll(() => authStorage.close());
+
+	const open = async (options: CreateAgentSessionOptions): Promise<AgentSession> => {
+		clearDiscoveryCaches();
+		const cwd = options.cwd ?? projectDir();
+		const { session } = await createAgentSession({
+			...bareSessionOptions(),
+			disableExtensionDiscovery: false,
+			cwd,
+			agentDir: path.join(ctx.home, ".scient-agent", "agent"),
+			modelRegistry,
+			sessionManager: SessionManager.inMemory(cwd),
+			settings: Settings.isolated(),
+			model: getBundledModel("openai", "gpt-4o-mini"),
+			rules: [],
+			workspaceTree: { rootPath: cwd, rendered: "", truncated: false, totalLines: 0, agentsMdFiles: [] },
+			...options,
+		});
+		sessions.push(session);
+		return session;
+	};
+	const hooksOf = (session: AgentSession) => session.extensionRunner?.portableHooks;
+
+	/** What an isolated run hands `createAgentSession` for the child of a session forwarding `parent`'s extensions. */
+	const isolatedChildOptions = async (parent: AgentSession, worktree: string): Promise<CreateAgentSessionOptions> => {
+		const baseline = {
+			root: { repoRoot: worktree, headCommit: "base", staged: "", unstaged: "", untracked: [], untrackedPatch: "" },
+			nested: [],
+		};
+		const spies = [
+			vi.spyOn(worktreeModule, "captureIsolationBaseline").mockResolvedValue(baseline),
+			vi.spyOn(worktreeModule, "captureDeltaPatch").mockResolvedValue({ rootPatch: "", nestedPatches: [] }),
+			mockCreateAgentSession(yieldingSession().session),
+		] as const;
+		const id = `isolated-${sessions.length}`;
+		await runIsolatedSubprocess({
+			baseOptions: executorOptions({
+				id,
+				cwd: projectDir(),
+				keepAlive: false,
+				extensionRoots: () => parent.effectiveExtensionRoots,
+				preloadedPreparedExtensions: parent.preparedExtensions,
+				preloadedExtensionPaths: [],
+			}),
+			context: { repoRoot: projectDir() },
+			openWorkspace: async () => ({
+				dir: worktree,
+				retain: async () => {
+					throw new Error("the run has no changes to retain");
+				},
+				cleanup: async () => {},
+			}),
+			agentId: id,
+			mergeMode: "patch",
+			artifactsDir: path.join(ctx.home, "artifacts"),
+			buildFailureResult: error => {
+				throw new Error(String(error));
+			},
+		});
+		const forwarded = spies[2].mock.calls.at(-1)?.[0];
+		for (const spy of spies) spy.mockRestore();
+		if (!forwarded) throw new Error("the isolated run created no session");
+		const { sessionManager: _manager, settings: _settings, modelRegistry: _models, ...rest } = forwarded;
+		return { ...rest, cwd: worktree, systemPrompt: undefined, expectedAgentRef: undefined };
+	};
+
+	const mapHostPackage = async () => {
+		const mapped = await writePackage(path.join(ctx.home, "mapped"), "mapped", "host-hook");
+		restoreEnvValue(PLUGIN_DATA_DIRS_ENV, JSON.stringify({ [mapped]: path.join(ctx.home, "mapped-data") }));
+	};
+	const worktreeDir = async () => {
+		const dir = path.join(ctx.home, "worktree");
+		await fs.mkdir(path.join(dir, ".git"), { recursive: true });
+		return dir;
+	};
+
+	test("an isolated child runs no hooks when its parent runs without extensions", async () => {
+		await mapHostPackage();
+		const parent = await open({ disableExtensionDiscovery: true });
+		expect(hooksOf(parent)).toBeUndefined();
+		const child = await open(await isolatedChildOptions(parent, await worktreeDir()));
+		expect(hooksOf(child)?.plugins ?? []).toEqual([]);
+	});
+
+	test("an isolated child runs no hooks when the host switched them off, whatever its worktree holds", async () => {
+		await mapHostPackage();
+		restoreEnvValue(DISABLE_PLUGIN_HOOKS_ENV, "1");
+		const parent = await open({});
+		expect(hooksOf(parent)).toBeUndefined();
+		const options = await isolatedChildOptions(parent, await worktreeDir());
+		// The decision is the parent's: resolving the child again elsewhere cannot turn hooks back on.
+		restoreEnvValue(DISABLE_PLUGIN_HOOKS_ENV, undefined);
+		expect(hooksOf(await open(options))?.plugins ?? []).toEqual([]);
+	});
+
+	test("an isolated child shares its parent's hooks and leaves out what only its worktree adds", async () => {
+		await mapHostPackage();
+		const parent = await open({});
+		expect(hooksOf(parent)?.plugins.map(plugin => plugin.name)).toEqual(["mapped"]);
+		const worktree = await worktreeDir();
+		await writePackage(path.join(worktree, "vendor", "extra"), "extra", "worktree-hook");
+		await writeFiles(path.join(worktree, ".scient-agent"), { "config.yml": "extensions:\n  - ./vendor/extra\n" });
+		const child = await open(await isolatedChildOptions(parent, worktree));
+		// One engine: the child's events report the parent's session id and share its state.
+		expect(hooksOf(child)).toBe(hooksOf(parent)!);
+	});
+
+	test("a child without forwarded extensions follows its parent's --no-extensions", async () => {
+		await mapHostPackage();
+		const parent = await open({ disableExtensionDiscovery: true });
+		const child = await open({
+			disableExtensionDiscovery: undefined,
+			parentTaskPrefix: "child",
+			extensionRoots: () => parent.effectiveExtensionRoots,
+		});
+		expect(hooksOf(child)?.plugins ?? []).toEqual([]);
+	});
+
+	test("a session moved to another project keeps the user's hooks and switches to that project's", async () => {
+		await mapHostPackage();
+		await installInProject("first", "first-hook");
+		const other = path.join(ctx.home, "other");
+		await writePackage(path.join(other, "vendor", "second"), "second", "second-hook");
+		await writeFiles(path.join(other, ".scient-agent", "plugins"), {
+			"installed_plugins.json": JSON.stringify({
+				version: 2,
+				plugins: {
+					"second@project": [
+						{ scope: "project", installPath: path.join(other, "vendor", "second"), version: "1" },
+					],
+				},
+			}),
+		});
+		const session = await open({});
+		const names = () => (hooksOf(session)?.plugins ?? []).map(plugin => plugin.name).sort();
+		expect(names()).toEqual(["first", "mapped"]);
+		await session.sessionManager.moveTo(other);
+		await session.refreshProjectScope();
+		expect(names()).toEqual(["mapped", "second"]);
+	});
+});
+
+describe("plugin hooks in worker threads", () => {
+	test("a subagent in a worker thread receives its parent's hook definitions", async () => {
+		const mapped = await writePackage(path.join(ctx.home, "mapped"), "mapped", "host-hook");
+		restoreEnvValue(PLUGIN_DATA_DIRS_ENV, JSON.stringify({ [mapped]: path.join(ctx.home, "mapped-data") }));
+		clearDiscoveryCaches();
+		const parent = await resolveSessionPluginHooks({
+			cwd: projectDir(),
+			isSubagent: false,
+			discoveryDisabled: false,
+		});
+		if (!parent) throw new Error("the parent has no hooks");
+		// The codecs a worker's link registers: how an executor option crosses the thread boundary.
+		const codecs: RpcCodec<unknown>[] = [];
+		integrationsThreadService.installMain?.({
+			link: { codec: (codec: RpcCodec<unknown>) => void codecs.push(codec), exportClass: () => {} },
+		} as unknown as WorkerPeer);
+		const codec = codecs.find(candidate => candidate.is(parent.carrier));
+		if (!codec) throw new Error("no codec takes a prepared extension");
+		const received = codec.decode(structuredClone(codec.encode(parent.carrier))) as PreparedExtension;
+		const worker = await resolveSessionPluginHooks({
+			cwd: projectDir(),
+			isSubagent: true,
+			discoveryDisabled: false,
+			inherited: [received],
+			rootSessionId: "root",
+		});
+		expect(worker?.hooks.plugins).toEqual(parent.hooks.plugins);
+	});
+});

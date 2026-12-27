@@ -58,6 +58,9 @@ import {
 } from "./worktree";
 
 import { cfgTaskIsolationCommits } from "./settings";
+// scient(SA-AGENT-PLUGINS): begin - the child keeps its parent's plugin hooks.
+import { spawnerPluginHooks } from "../scient/plugin-hooks";
+// scient(SA-AGENT-PLUGINS): end
 
 type IsoBackendKind = natives.IsoBackendKind;
 
@@ -607,6 +610,9 @@ export async function runIsolatedSubprocess(opts: IsolatedRunOptions): Promise<S
 			launchReservation: reservation,
 			preloadedExtensionPaths: undefined,
 			preloadedPreparedExtensions: undefined,
+			// scient(SA-AGENT-PLUGINS): begin - the worktree's discovery must not decide which plugin hooks the child runs.
+			spawnerPluginHooks: spawnerPluginHooks(opts.baseOptions.preloadedPreparedExtensions),
+			// scient(SA-AGENT-PLUGINS): end
 			preloadedCustomToolPaths: undefined,
 			onCleanupDeferred: completion => {
 				deferredCleanup = completion;
