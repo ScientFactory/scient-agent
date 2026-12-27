@@ -14520,7 +14520,14 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		// live agent turn this message was queued into, counts as a claim.
 		const release = this.#maintenance.claimPendingResume();
 		const outcome: PromptDispatchOutcome = { sessionClaimed: false };
-		if (!release) return this.#dispatchCustomMessage(message, options, outcome);
+		// scient(SA-AGENT-PLUGINS): begin - What is sent as the user's keeps its place while hooks judge it.
+		const { attribution, excludeFromContext } = normalizeCustomMessagePayload<T>(message);
+		if (attribution === "user" && !excludeFromContext && options?.deliverAs !== "nextTurn") {
+			outcome.place = this.#takeSubmissionPlace(options?.deliverAs ?? "steer");
+		}
+		using _place = { [Symbol.dispose]: () => this.#settleSubmission(outcome) };
+		if (!release) return await this.#dispatchCustomMessage(message, options, outcome);
+		// scient(SA-AGENT-PLUGINS): end
 		try {
 			return await this.#dispatchCustomMessage(message, options, outcome);
 		} finally {
@@ -14547,6 +14554,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			options?.triggerTurn || options?.deliverAs === "aside"
 				? this.#maintenance.waitForContextReplacement()
 				: undefined;
+		// scient(SA-AGENT-PLUGINS): begin - What is sent as the user's keeps its place while hooks judge it.
+		this.#submissionOrder.yield(outcome.place, contextReplacement !== undefined);
+		// scient(SA-AGENT-PLUGINS): end
 		if (contextReplacement) {
 			const promptGeneration = this.#promptGeneration;
 			await contextReplacement;
@@ -14570,17 +14580,19 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		// scient(SA-AGENT-PLUGINS): begin - What an SDK host or an extension sends as the user's text is judged as
 		// `sendUserMessage` is. By default these messages are the agent's or the extension's own, and are not.
 		const { attribution, excludeFromContext } = normalizedPayload;
+		let hookContext: CustomMessage | undefined;
 		if (attribution === "user" && !excludeFromContext && this.#handlesPromptSubmit()) {
 			const promptGeneration = this.#promptGeneration;
-			const context = await this.#pluginPromptSubmit(this.#modelTextOf(normalizedPayload), "user");
+			hookContext = await this.#pluginPromptSubmit(this.#modelTextOf(normalizedPayload), "user");
+			// Steers and asides stay in order. A follow-up is held on its queue instead.
+			const delivery = options?.deliverAs ?? "steer";
+			if (outcome.place !== undefined && delivery !== "followUp") {
+				await this.#submissionOrder.earlier(outcome.place, delivery === "aside" ? "aside" : "steer");
+			}
 			if (this.#isDisposed || (await this.#sessionGenerationChanged(sessionGeneration))) return false;
 			// As above: an abort supersedes only the turn.
 			if (this.#promptGeneration !== promptGeneration) {
 				options = { ...options, triggerTurn: false, deliverAs: undefined };
-			}
-			if (context) {
-				const deliverAs = this.isStreaming ? options?.deliverAs : undefined;
-				await this.#dispatchCustomMessage(context, { deliverAs }, { sessionClaimed: false });
 			}
 		}
 		// scient(SA-AGENT-PLUGINS): end
@@ -14621,6 +14633,18 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				deliverAs: options?.deliverAs === "nextTurn" ? "nextTurn" : undefined,
 			};
 		}
+		// scient(SA-AGENT-PLUGINS): begin - The hooks' context goes right ahead of its message, on a queue as one group.
+		const { deliverAs } = options ?? {};
+		if (hookContext && !(this.isStreaming && deliverAs !== "nextTurn" && deliverAs !== "aside")) {
+			const context = hookContext;
+			hookContext = undefined;
+			await this.#dispatchCustomMessage(
+				context,
+				{ deliverAs: this.isStreaming ? deliverAs : undefined },
+				{ sessionClaimed: false },
+			);
+		}
+		// scient(SA-AGENT-PLUGINS): end
 		if (this.isStreaming) {
 			// Queued into a turn the agent owns: that turn holds the session. Busy only
 			// from another prompt's setup claims nothing (that prompt decides).
@@ -14640,15 +14664,23 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			}
 			this.#allowQueuedMessageDrainRetry();
 
+			// scient(SA-AGENT-PLUGINS): begin - What is sent as the user's keeps its place while hooks judge it.
+			const group = hookContext ? [hookContext, normalizedAppMessage] : [normalizedAppMessage];
 			if (options?.deliverAs === "followUp") {
-				this.agent.followUp(normalizedAppMessage);
+				for (const queued of group) this.agent.followUp(queued);
+				this.#arrangeQueued("followUp", group, outcome.place);
 			} else {
-				this.agent.steer(normalizedAppMessage);
+				for (const queued of group) this.agent.steer(queued);
+				this.#arrangeQueued("steering", group, outcome.place);
 			}
+			// scient(SA-AGENT-PLUGINS): end
 			this.#scheduleIdleQueueDrain();
 			return false;
 		}
 
+		// scient(SA-AGENT-PLUGINS): begin - From here on it is in the session or starts a run, which may take what came later.
+		this.#settleSubmission(outcome);
+		// scient(SA-AGENT-PLUGINS): end
 		if (options?.deliverAs === "nextTurn") {
 			if (options?.triggerTurn) {
 				if (this.#clientBridge?.deferAgentInitiatedTurns) {
