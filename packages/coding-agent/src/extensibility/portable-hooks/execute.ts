@@ -16,7 +16,7 @@ const IS_WINDOWS = process.platform === "win32";
 export const PORTABLE_HOOK_TIMEOUT_MS = 10 * 60_000;
 export const PORTABLE_HOOK_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 /** How long a handler that exited may leave its output open, through a process it started. */
-const OUTPUT_GRACE_MS = 1_000;
+export const OUTPUT_GRACE_MS = 1_000;
 const STDERR_TAIL_CHARS = 2048;
 
 export type HandlerOutcome =
