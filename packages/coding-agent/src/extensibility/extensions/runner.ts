@@ -166,7 +166,15 @@ export interface PortableToolCallSite {
 	args?: Record<string, unknown>;
 	/** The call's abort signal: hooks stop with the call, and an aborted call has no result to report. */
 	signal?: AbortSignal;
-	/** This dispatch's `tool_use_id`, from {@link ExtensionRunner.takePortableCallId}. */
+	/** This dispatch's `tool_use_id`; a call site without one gets a new id for each event. */
+	callId?: string;
+}
+/** What the agent loop did for one dispatch before its tool runs. */
+export interface LoopDispatch {
+	toolName: string;
+	/** Whether the loop emitted `tool_call` itself. */
+	emitted: boolean;
+	/** The dispatch's `tool_use_id`, when it did. */
 	callId?: string;
 }
 // scient(SA-AGENT-PLUGINS): end
@@ -837,83 +845,50 @@ export class ExtensionRunner {
 	 * takes effect, which is why the API documents load-time registration.
 	 */
 	#fileFallbackDisposers: Array<() => void> = [];
+	// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
 	/**
-	 * Dedup markers for `tool_call` emission, keyed `${toolCallId}:${toolName}`.
-	 * The agent loop emits `tool_call` at arg-prep time (before scheduling and
-	 * `tool_execution_start`) via the session's `beforeToolCall` wiring; the
-	 * marker tells `ExtensionToolWrapper.execute` not to emit a second event for
-	 * the same dispatch. Keyed by call id + tool name because a tool command run
-	 * inside a `bash` call reuses the model's toolCallId while dispatching under
-	 * its own name and must still emit its own event. Bounded: markers for calls whose
-	 * execute path never runs (policy deny, validation failure) would otherwise
-	 * accumulate for the session's lifetime.
+	 * What the agent loop did for a dispatch before its tool runs, keyed by the dispatch itself
+	 * ({@link ToolCallContext.dispatch}, or `currentToolDispatch()` where a host gives tools no context)
+	 * and never by the provider's call id, which another agent sharing this runner, or a later turn, may
+	 * use again. A dispatch whose tool never runs (blocked, denied, abandoned) therefore leaves nothing
+	 * another call could pick up.
+	 *
+	 * The loop emits `tool_call` at arg-prep time (before scheduling and `tool_execution_start`) via
+	 * the session's `beforeToolCall` wiring; `emitted` tells `ExtensionToolWrapper.execute` not to emit
+	 * a second event. A tool command run inside a `bash` call inherits its execution context while
+	 * dispatching under its own name, so the entry also names the tool and is taken once.
 	 */
-	#emittedToolCalls = new Set<string>();
-	#loopToolCalls = new Set<string>();
+	#dispatches = new WeakMap<object, LoopDispatch>();
 
-	/** Records that the loop already emitted `tool_call` for this dispatch. */
-	markToolCallEmitted(toolCallId: string, toolName: string): void {
-		if (this.#emittedToolCalls.size >= 512) {
-			const oldest = this.#emittedToolCalls.values().next().value;
-			if (oldest !== undefined) this.#emittedToolCalls.delete(oldest);
-		}
-		this.#emittedToolCalls.add(`${toolCallId}:${toolName}`);
+	#dispatchOf(dispatch: object | undefined, toolName: string): LoopDispatch | undefined {
+		const entry = dispatch && this.#dispatches.get(dispatch);
+		return entry?.toolName === toolName ? entry : undefined;
 	}
 
-	/** Consumes a {@link markToolCallEmitted} marker; true when the loop already emitted. */
-	consumeToolCallEmitted(toolCallId: string, toolName: string): boolean {
-		return this.#emittedToolCalls.delete(`${toolCallId}:${toolName}`);
+	/** Records that the agent loop prepared this dispatch, independent of extension handlers. */
+	markLoopToolCall(dispatch: object, toolName: string): void {
+		this.#dispatches.set(dispatch, { toolName, emitted: false });
 	}
 
-	/** Marks every dispatch prepared by the agent loop, independent of extension handlers. */
-	markLoopToolCall(toolCallId: string, toolName: string): void {
-		if (this.#loopToolCalls.size >= 512) {
-			const oldest = this.#loopToolCalls.values().next().value;
-			if (oldest !== undefined) this.#loopToolCalls.delete(oldest);
-		}
-		this.#loopToolCalls.add(`${toolCallId}:${toolName}`);
+	/** Records that the loop emits `tool_call` for this dispatch, and returns its `tool_use_id`. */
+	markToolCallEmitted(dispatch: object, toolName: string): string {
+		const callId = crypto.randomUUID();
+		this.#dispatches.set(dispatch, { toolName, emitted: true, callId });
+		return callId;
 	}
 
-	// scient(SA-AGENT-PLUGINS): begin - providers reuse call ids across turns and agents, so each dispatch gets an id of its own.
-	/** `tool_use_id`s given to calls whose `tool_call` ran ahead of the wrapper. Bounded like the markers above. */
-	#portableCallIds = new Map<string, string>();
-
-	/**
-	 * The `tool_use_id` of one dispatch, unique within the root session and its subagents, which all
-	 * report one `session_id` (spec §7.3.6): the one PreToolUse already reported if the loop
-	 * `emitted` that event, else a new one. Undefined without plugin hooks.
-	 */
-	takePortableCallId(toolCallId: string, toolName: string, emitted: boolean): string | undefined {
-		if (!this.#portableHooks) return undefined;
-		const key = `${toolCallId}:${toolName}`;
-		const known = emitted ? this.#portableCallIds.get(key) : undefined;
-		this.#portableCallIds.delete(key);
-		return known ?? crypto.randomUUID();
+	/** What the loop did for a dispatch whose tool runs now, once; undefined for any other execution. */
+	takeLoopToolCall(dispatch: object | undefined, toolName: string): LoopDispatch | undefined {
+		const entry = this.#dispatchOf(dispatch, toolName);
+		if (entry && dispatch) this.#dispatches.delete(dispatch);
+		return entry;
 	}
 
-	/** Gives a call the loop announces its `tool_use_id`, for {@link takePortableCallId} to hand on. */
-	#announcePortableCall(toolCallId: string, toolName: string): string {
-		if (this.#portableCallIds.size >= 512) {
-			const oldest = this.#portableCallIds.keys().next().value;
-			if (oldest !== undefined) this.#portableCallIds.delete(oldest);
-		}
-		const key = `${toolCallId}:${toolName}`;
-		const id = crypto.randomUUID();
-		this.#portableCallIds.delete(key);
-		this.#portableCallIds.set(key, id);
-		return id;
+	/** Forgets a dispatch blocked before its tool ran. */
+	clearLoopToolCall(dispatch: object): void {
+		this.#dispatches.delete(dispatch);
 	}
-
 	// scient(SA-AGENT-PLUGINS): end
-	/** Clears a loop marker when pre-dispatch blocked execution before the wrapper ran. */
-	clearLoopToolCall(toolCallId: string, toolName: string): void {
-		this.#loopToolCalls.delete(`${toolCallId}:${toolName}`);
-	}
-
-	/** Consumes the marker for a loop dispatch; false means non-loop execution. */
-	consumeLoopToolCall(toolCallId: string, toolName: string): boolean {
-		return this.#loopToolCalls.delete(`${toolCallId}:${toolName}`);
-	}
 
 	/**
 	 * Resolves a tool NAME to its native built-in implementation (the pre-extension-override,
@@ -2952,10 +2927,7 @@ export class ExtensionRunner {
 		if (hooks?.handles("PostToolUse") && !portable?.signal?.aborted) {
 			const items = await hooks.postToolUse(
 				{
-					toolUseId:
-						portable?.callId ??
-						this.takePortableCallId(event.toolCallId, event.toolName, true) ??
-						event.toolCallId,
+					toolUseId: portable?.callId ?? crypto.randomUUID(),
 					toolName: event.toolName,
 					toolInput: portable?.args ?? event.input,
 					tool: portable?.tool,
@@ -3048,7 +3020,7 @@ export class ExtensionRunner {
 		if (hooks?.handles("PreToolUse") && !signal?.aborted) {
 			const outcome = await hooks.preToolUse(
 				{
-					toolUseId: portable?.callId ?? this.#announcePortableCall(event.toolCallId, event.toolName),
+					toolUseId: portable?.callId ?? crypto.randomUUID(),
 					toolName: event.toolName,
 					toolInput: aggregated.input ?? portable?.args ?? (event.input as Record<string, unknown>),
 					tool: portable?.tool,
