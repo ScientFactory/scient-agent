@@ -42,6 +42,8 @@ import { COLLAB_PROMPT_MESSAGE_TYPE } from "@oh-my-pi/pi-coding-agent/collab/pro
 import { submitInteractiveInput } from "@oh-my-pi/pi-coding-agent/main";
 import { invokeSkillCommandFromText } from "@oh-my-pi/pi-coding-agent/modes/skill-command";
 import { AgentSession, PromptDroppedError } from "@oh-my-pi/pi-coding-agent/session/agent-session";
+import type { AgentSessionConfig } from "@oh-my-pi/pi-coding-agent/session/agent-session-types";
+import { runBtwTurn } from "@oh-my-pi/pi-coding-agent/session/btw-turn";
 import { AuthStorage } from "@oh-my-pi/pi-coding-agent/session/auth-storage";
 import { BTW_INJECT_MESSAGE_TYPE, convertToLlm } from "@oh-my-pi/pi-coding-agent/session/messages";
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
@@ -868,6 +870,7 @@ describe("portable hooks in the runner", () => {
 			delayMs = 0,
 			response?: MockResponse,
 			agentKind: "main" | "sub" = "main",
+			config: Partial<AgentSessionConfig> = {},
 		) {
 			authStorage.keys.setRuntime("anthropic", "test-key");
 			const mock = createMockModel({ handler: response ?? { content: ["done"], delayMs } });
@@ -884,6 +887,9 @@ describe("portable hooks in the runner", () => {
 				modelRegistry,
 				extensionRunner: runner,
 				agentKind,
+				// Side turns use a stream of their own: without this they would reach the real provider.
+				sideStreamFn: mock.stream,
+				...config,
 			});
 			return { session, mock, runner };
 		}
@@ -1523,6 +1529,111 @@ describe("portable hooks in the runner", () => {
 			).toEqual(["first", "second"]);
 			expect(mock.calls).toHaveLength(2);
 			expect(JSON.stringify(mock.calls[1].context.messages).match(/only for this request/g)).toHaveLength(2);
+		});
+
+		it.each(["deny", "context"] as const)("judges a side question before it reaches the model: %s", async verdict => {
+			const plugin = makePlugin(
+				"side",
+				{
+					UserPromptSubmit: {
+						output:
+							verdict === "deny"
+								? { decision: "deny", reason: "Not here." }
+								: { additional_context: "Mind the release notes." },
+					},
+				},
+				{ events: ["UserPromptSubmit"] },
+			);
+			const { session, mock } = sessionWith(plugin);
+			const asked = runBtwTurn(session, {
+				question: "What is the secret?",
+				conversationKey: "btw:1:0",
+				onTextDelta: () => {},
+				signal: new AbortController().signal,
+			});
+			if (verdict === "deny") {
+				await expect(asked).rejects.toThrow('Prompt blocked by plugin hook "side plugin": Not here.');
+				expect(mock.calls).toHaveLength(0);
+			} else {
+				expect((await asked).replyText).toBe("done");
+				expect(requestText(mock, 0)).toContain("Mind the release notes.");
+			}
+			expect(calls(plugin).map(call => call.input.prompt)).toEqual(["What is the secret?"]);
+		});
+
+		it("judges a side question asked while the main agent works, without holding its turn", async () => {
+			const plugin = promptPlugin("side-busy");
+			const { session, mock } = sessionWith(plugin, 1500);
+			const run = session.prompt("main work");
+			while (!mock.calls.length) await Bun.sleep(10);
+			await session.runEphemeralTurn({ promptText: "wrapped question", submission: "question" });
+			await run;
+			// A side turn the agent makes for itself is no submission.
+			await session.runEphemeralTurn({ promptText: "recap" });
+			expect(calls(plugin).map(call => call.input.prompt)).toEqual(["main work", "question"]);
+			expect(session.isJudgingPrompt).toBe(false);
+		});
+
+		it("cancels a side question while a hook judges it", async () => {
+			const plugin = promptPlugin("side-cancel", 5000);
+			const { session, mock } = sessionWith(plugin);
+			const controller = new AbortController();
+			const asked = session
+				.runEphemeralTurn({ promptText: "wrapped", submission: "question", signal: controller.signal })
+				.catch((error: unknown) => error);
+			while (!calls(plugin).length) await Bun.sleep(10);
+			controller.abort();
+			expect(await asked).toBeInstanceOf(Error);
+			expect(mock.calls).toHaveLength(0);
+		});
+
+		const toolCall = (id: string, command: string): MockResponse => ({
+			content: [{ type: "toolCall", id, name: "bash", arguments: { command } }],
+			stopReason: "toolUse",
+		});
+
+		it("gives the side model the context PostToolUse adds to its tool results", async () => {
+			const plugin = makePlugin(
+				"side-post",
+				{ PostToolUse: { output: { additional_context: "Generated file: do not trust." } } },
+				{ events: ["PostToolUse"] },
+			);
+			const wrapped: AgentTool[] = [];
+			const { session, mock, runner } = sessionWith(plugin, 0, undefined, "main", {
+				sideTools: { names: () => ["bash"], create: () => ({ tools: wrapped, release: () => {} }) },
+				sideGetToolContext: call =>
+					toolContext({ "tools.approvalMode": "yolo" }, { addAdditionalContext: call?.addAdditionalContext }),
+			});
+			wrapped.push(new ExtensionToolWrapper(bash([]), runner));
+			mock.push(toolCall("side-1", "ls"));
+			const result = await session.runEphemeralTurn({ promptText: "look", readTools: { names: ["bash"] } });
+			expect(calls(plugin)).toHaveLength(1);
+			expect(mock.calls).toHaveLength(2);
+			expect(requestText(mock, 1)).toContain("Generated file: do not trust.");
+			// A follow-up replays the round, its context included.
+			expect(JSON.stringify(result.messages)).toContain("Generated file: do not trust.");
+		});
+
+		it("gives each dispatch its own tool id, shared by its two events and its allow", async () => {
+			const plugin = makePlugin(
+				"ids",
+				{ PreToolUse: { output: { decision: "allow" } } },
+				{ events: ["PreToolUse", "PostToolUse"] },
+			);
+			const { session, mock, runner } = sessionWith(plugin);
+			const executed: unknown[] = [];
+			session.agent.setTools([new ExtensionToolWrapper(bash(executed), runner)]);
+			// Some providers number calls per response, so ids repeat within a session.
+			mock.push(toolCall("call_0", "ls one"));
+			mock.push(toolCall("call_0", "ls two"));
+			await session.prompt("work");
+			await session.waitForIdle();
+			expect(executed).toEqual([{ command: "ls one" }, { command: "ls two" }]);
+			const seen = calls(plugin).map(call => [call.input.hook_event_name, call.input.tool_use_id]);
+			expect(seen.map(([event]) => event)).toEqual(["PreToolUse", "PostToolUse", "PreToolUse", "PostToolUse"]);
+			expect(seen[0][1]).toBe(seen[1][1]);
+			expect(seen[2][1]).toBe(seen[3][1]);
+			expect(seen[0][1]).not.toBe(seen[2][1]);
 		});
 
 		it("judges ACP input joining a live turn", async () => {

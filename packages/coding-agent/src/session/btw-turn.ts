@@ -150,6 +150,9 @@ export function runBtwTurn(
 			inject: args.inject,
 			working: args.working,
 		}),
+		// scient(SA-AGENT-PLUGINS): begin - Plugin hooks judge the question itself, not the prompt around it.
+		submission: args.question,
+		// scient(SA-AGENT-PLUGINS): end
 		promptImages: args.images,
 		history,
 		conversationKey: args.conversationKey,
