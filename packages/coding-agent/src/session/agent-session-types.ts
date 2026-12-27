@@ -812,7 +812,7 @@ export interface EphemeralTurnOptions {
 	submission?: string;
 	/**
 	 * Called when hooks start to judge `submission` (without argument), and again with the judgment once they let
-	 * it through. A submission never let through must not be replayed to a model. Not called without such hooks.
+	 * it through, or once no such hook is left to ask. A submission never let through must not be replayed to a model.
 	 */
 	onSubmissionJudged?: (judged?: SubmissionJudgment) => void;
 	// scient(SA-AGENT-PLUGINS): end

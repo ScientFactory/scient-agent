@@ -18185,6 +18185,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				text: args.submission,
 				...(submissionContext !== undefined && { context: submissionContext }),
 			});
+		} else if (args.submission !== undefined) {
+			// Hooks that were on when the caller stored it have since gone.
+			args.onSubmissionJudged?.({ text: args.submission });
 		}
 		assertEphemeralTurnReady();
 		// A side question can be the root agent's first request: SessionStart precedes it (spec §7.3.4).
