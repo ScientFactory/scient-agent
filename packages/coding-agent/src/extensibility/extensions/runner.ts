@@ -1801,14 +1801,15 @@ export class ExtensionRunner {
 
 	/**
 	 * Runs SessionStart ahead of a new root session's first model request, whatever started it
-	 * (spec §7.3.4): the message that must join that request, if a handler supplied context.
+	 * (spec §7.3.4): the message that must join that request, if a handler supplied context. A `side`
+	 * request takes the context along and leaves it due for the first main one.
 	 */
-	async emitPortableSessionStart(signal?: AbortSignal): Promise<CustomMessage | undefined> {
+	async emitPortableSessionStart(signal?: AbortSignal, side = false): Promise<CustomMessage | undefined> {
 		const hooks = this.#portableHooks;
 		if (!hooks || this.agent.kind !== "main") return undefined;
 		const scope = this.#portableScope(signal);
 		if (!hooks.sessionStartPending(scope)) return undefined;
-		const items = await hooks.sessionStart(scope, this.#holdsNoConversation());
+		const items = await hooks.sessionStart(scope, this.#holdsNoConversation(), side);
 		if (items.length === 0) return undefined;
 		return {
 			role: "custom",
