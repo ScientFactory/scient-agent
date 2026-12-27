@@ -1650,10 +1650,10 @@ export class BtwController {
 				// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
 				onSubmissionJudged: judged => {
 					if (!isRunning(request.record)) return;
+					if (request.spanMessage && judged) request.spanMessage.judged = judged;
 					const record = judgedBtwTurn(request.record, judged);
 					if (!record) return;
 					request.record = record;
-					if (request.spanMessage && judged) request.spanMessage.judged = judged;
 					void this.#persist(request);
 				},
 				// scient(SA-AGENT-PLUGINS): end
