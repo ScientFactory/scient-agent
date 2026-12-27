@@ -11727,8 +11727,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		if (this.#handlesPromptSubmit(submitter)) {
 			// A prompt refused as busy was not submitted, so no handler sees it. A judged one holds its
 			// place for the next turn, so no later prompt starts first and makes it busy or late.
+			// A batch was admitted with its follow-ups: after a command that released its place, it waits its turn.
 			if (!options?.streamingBehavior) await this.#waitOutAgentStartedRuns(outcome);
-			this.#reserveJudgedTurn(outcome, options?.streamingBehavior, false);
+			this.#reserveJudgedTurn(outcome, followUps ? "followUp" : options?.streamingBehavior, false);
 			const pluginPromptContext = await this.#pluginPromptSubmit(expandedText, submitter);
 			// A follow-up stays behind an earlier prompt that is waiting out a run the agent started.
 			if (options?.streamingBehavior === "followUp") await this.#earlierJudgedTurns(outcome);
@@ -11929,7 +11930,8 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		let turnError: unknown;
 		let dispatchResult: boolean | CostCapRefusal;
 		// scient(SA-AGENT-PLUGINS): begin - The turn starts now: prompts waiting on this one's judgment find it.
-		this.#releaseJudgedTurn(outcome);
+		this.#releaseJudgedTurn(outcome, true);
+		if (followUps) this.#leadingBatches.add(followUps);
 		// scient(SA-AGENT-PLUGINS): end
 		try {
 			dispatchResult = await this.#promptWithMessage(message, input.display, {
@@ -12011,6 +12013,13 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			// scient(SA-AGENT-PLUGINS): begin - A busy batch must not reach a handler.
 			if (followUps) {
 				if (this.#handlesPromptSubmit()) {
+					// Wait for a judged prompt as a message without follow-ups does: it may yet be refused. Never
+					// during a run, which the judged prompt may be waiting out and which may be waiting for this one.
+					const generation = this.#promptGeneration;
+					if (!options?.streamingBehavior && !options?.queueOnly) {
+						while (this.isJudgingPrompt && !this.isStreaming) await this.#earlierJudgedTurns(outcome);
+						if (generation !== this.#promptGeneration) throw new PromptDroppedError();
+					}
 					this.#reserveJudgedTurn(outcome, options?.streamingBehavior, options?.queueOnly);
 				}
 				await this.#preparePromptFollowUps(followUps);
@@ -12220,7 +12229,8 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			return true;
 		}
 		// scient(SA-AGENT-PLUGINS): begin - The turn starts now: prompts waiting on this one's judgment find it.
-		this.#releaseJudgedTurn(outcome);
+		this.#releaseJudgedTurn(outcome, true);
+		if (followUps) this.#leadingBatches.add(followUps);
 		// scient(SA-AGENT-PLUGINS): end
 		const dispatchResult = await this.#promptWithMessage(preparedMessage, textContent, {
 			...options,
@@ -13564,7 +13574,11 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	/** The {@link PromptOptions.followUps} batch for one prompt, or undefined without follow-ups. */
 	#createPromptFollowUps(drafts: readonly PromptFollowUp[] | undefined): PromptFollowUps | undefined {
 		if (!drafts?.length) return undefined;
-		return new PromptFollowUps(drafts, released => {
+		// scient(SA-AGENT-PLUGINS): begin - A batch keeps its place while hooks judge it.
+		const before = this.#handlesPromptSubmit() ? new Set(this.agent.peekFollowUpQueue()) : undefined;
+		const batch: PromptFollowUps = new PromptFollowUps(drafts, released => {
+			const waiting = before && this.#leadingBatches.has(batch) ? [...this.agent.peekFollowUpQueue()] : [];
+			// scient(SA-AGENT-PLUGINS): end
 			this.#advisors.autoResumeSuppressed = false;
 			const timestamp = Date.now();
 			for (const item of released) {
@@ -13589,8 +13603,18 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 					rich,
 				);
 			}
+			// scient(SA-AGENT-PLUGINS): begin - What was queued after the batch arrived runs after it.
+			const later = waiting.filter(message => !before?.has(message));
+			if (later.length > 0) {
+				const queued = this.agent.peekFollowUpQueue().filter(message => !later.includes(message));
+				this.agent.replaceQueue("followUp", [...queued, ...later]);
+			}
+			// scient(SA-AGENT-PLUGINS): end
 			this.#scheduleIdleQueueDrain();
 		});
+		// scient(SA-AGENT-PLUGINS): begin - A batch keeps its place while hooks judge it.
+		return batch;
+		// scient(SA-AGENT-PLUGINS): end
 	}
 
 	async #preparePromptFollowUps(batch: PromptFollowUps): Promise<void> {
@@ -13648,6 +13672,12 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	/** Submissions whose hooks judge them, until each starts its turn, queues or drops; oldest first. */
 	#judgedTurns: { owner: PromptDispatchOutcome; done: Promise<void>; release: () => void }[] = [];
 
+	/**
+	 * Batches whose first message started a turn of its own. Their follow-ups go ahead of what was queued
+	 * since the batch arrived; behind a first message that was itself queued, they already are in place.
+	 */
+	readonly #leadingBatches = new WeakSet<PromptFollowUps>();
+
 	/** Whether a submission is being judged: it has the next turn, so a prompt sent now must queue behind it. */
 	get isJudgingPrompt(): boolean {
 		return this.#judgedTurns.length > 0;
@@ -13673,10 +13703,15 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		this.#judgedTurns.push({ owner, done: promise, release: resolve });
 	}
 
-	/** Ends `owner`'s hold, if it has one: its turn is starting, or it will not start one. */
-	#releaseJudgedTurn(owner: PromptDispatchOutcome): void {
+	/**
+	 * Ends `owner`'s hold, if it has one: its turn is `starting`, or it will not start one, and then
+	 * what was queued meanwhile may.
+	 */
+	#releaseJudgedTurn(owner: PromptDispatchOutcome, starting = false): void {
 		const index = this.#judgedTurns.findIndex(turn => turn.owner === owner);
-		if (index !== -1) this.#judgedTurns.splice(index, 1)[0].release();
+		if (index === -1) return;
+		this.#judgedTurns.splice(index, 1)[0].release();
+		if (!starting) this.#scheduleIdleQueueDrain();
 	}
 
 	/** Settles once the submissions judged before `owner` (all of them, if it is not judged) ended their holds. */
@@ -13843,6 +13878,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			this.#queuedMessageDrainScheduled ||
 			this.#queueDrainPauseDepth > 0 ||
 			this.#queuedMessageDrainBlocked ||
+			// scient(SA-AGENT-PLUGINS): begin - The next turn is the judged prompt's; its release drains the queue.
+			this.isJudgingPrompt ||
+			// scient(SA-AGENT-PLUGINS): end
 			!this.#canAutoContinueForFollowUp() ||
 			!this.agent.hasQueuedMessages()
 		) {
@@ -13854,6 +13892,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			queuedOnly: true,
 			shouldContinue: () => {
 				this.#queuedMessageDrainScheduled = false;
+				// scient(SA-AGENT-PLUGINS): begin - The next turn is the judged prompt's; its release drains the queue.
+				if (this.isJudgingPrompt) return false;
+				// scient(SA-AGENT-PLUGINS): end
 				return (
 					this.#queueDrainPauseDepth === 0 && this.#canAutoContinueForFollowUp() && this.agent.hasQueuedMessages()
 				);
