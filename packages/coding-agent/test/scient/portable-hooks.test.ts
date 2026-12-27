@@ -1865,7 +1865,7 @@ describe("portable hooks in the runner", () => {
 					await session.abort();
 					await submission;
 					expect(session.queuedMessageCount).toBe(0);
-					expect(dropped.mock.calls).toEqual([[{ text: "cancel me" }]]);
+					expect(dropped.mock.calls).toEqual([[{ text: "cancel me", joinsDraft: true }]]);
 				});
 				expect(mock.calls).toHaveLength(0);
 			});

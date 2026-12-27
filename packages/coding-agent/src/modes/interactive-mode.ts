@@ -31,7 +31,16 @@ import { type TrackSegment } from "./view-model/chrome/segment-track";
 import { actionKey } from "../ui/keys/hints";
 
 import { flattenRichText, type RichText, type RichTextPart, type TspText } from "@oh-my-pi/pi-wire";
-import { legacyTextToRichText, obfuscateRichText, richTextToPlainCopy, shiftImageAtoms } from "../atoms";
+// scient(SA-AGENT-PLUGINS): begin - a dropped prompt comes back with every attachment.
+import {
+	legacyTextToRichText,
+	obfuscateRichText,
+	richTextToPlainCopy,
+	shiftAudioAtoms,
+	shiftImageAtoms,
+} from "../atoms";
+import { restoreDetachedDraft } from "../slash-commands/helpers/draft";
+// scient(SA-AGENT-PLUGINS): end
 import {
 	$env,
 	errorMessage,
@@ -779,11 +788,19 @@ const IDLE_ACTIVITY_INACTIVE: Readonly<IdleMaintenanceActivity> = {
 type ModePromptInput = Pick<SubmittedUserInput, "richText" | "images" | "imageLinks" | "judged">;
 // scient(SA-AGENT-PLUGINS): end
 
+// scient(SA-AGENT-PLUGINS): begin - a dropped prompt comes back with every attachment.
 function recoveredPrompt(
-	input: Pick<SubmittedUserInput, "text" | "richText" | "followUps" | "images" | "imageLinks">,
-): { richText: RichText; images: readonly ImageContent[]; links?: readonly (string | undefined)[] } {
+	input: Pick<SubmittedUserInput, "text" | "richText" | "followUps" | "images" | "imageLinks" | "audios">,
+): {
+	richText: RichText;
+	images: readonly ImageContent[];
+	links?: readonly (string | undefined)[];
+	audios: readonly AudioContent[];
+} {
 	const richText = input.richText ?? legacyTextToRichText(input.text);
-	if (!input.followUps?.length) return { richText, images: input.images ?? [], links: input.imageLinks };
+	const audios = [...(input.audios ?? [])];
+	if (!input.followUps?.length) return { richText, images: input.images ?? [], links: input.imageLinks, audios };
+	// scient(SA-AGENT-PLUGINS): end
 	const images = [...(input.images ?? [])];
 	const links = images.map((_, i) => input.imageLinks?.[i]);
 	const messages: RichText[] = [richText];
@@ -792,13 +809,19 @@ function recoveredPrompt(
 			messages.push(legacyTextToRichText(entry));
 			continue;
 		}
-		messages.push(shiftImageAtoms(entry.richText, images.length, entry.images?.length ?? 0));
+		// scient(SA-AGENT-PLUGINS): begin - a dropped prompt comes back with every attachment.
+		const shifted = shiftImageAtoms(entry.richText, images.length, entry.images?.length ?? 0);
+		messages.push(shiftAudioAtoms(shifted, audios.length, entry.audios?.length ?? 0));
+		audios.push(...(entry.audios ?? []));
+		// scient(SA-AGENT-PLUGINS): end
 		for (const image of entry.images ?? []) {
 			images.push(image);
 			links.push(undefined);
 		}
 	}
-	return { richText: formatQueuedRichText(messages), images, links };
+	// scient(SA-AGENT-PLUGINS): begin - a dropped prompt comes back with every attachment.
+	return { richText: formatQueuedRichText(messages), images, links, audios };
+	// scient(SA-AGENT-PLUGINS): end
 }
 type PlanPreModelState = {
 	model?: Model;
@@ -3795,13 +3818,11 @@ export class InteractiveMode implements InteractiveModeContext {
 		// The rebuild drops transient notices, including the one that refused this prompt.
 		if (prompt.reason) this.showError(prompt.reason);
 		// The drop arrives asynchronously: never clobber a draft typed meanwhile.
-		if (!this.composer.text().trim()) {
-			const restored = recoveredPrompt(prompt);
-			// scient(SA-AGENT-PLUGINS): begin - a dropped prompt comes back with every attachment.
-			const { images, links: imageLinks } = restored;
-			replaceDraft(this.composer, restored.richText, { images, imageLinks, audios: prompt.audios });
-			// scient(SA-AGENT-PLUGINS): end
-		}
+		// scient(SA-AGENT-PLUGINS): begin - what a hook refused or held comes back beside a newer draft.
+		const { richText, images, links: imageLinks, audios } = recoveredPrompt(prompt);
+		if (prompt.joinsDraft) restoreDetachedDraft(this.composer, richText, images, imageLinks, audios);
+		else if (!this.composer.text().trim()) replaceDraft(this.composer, richText, { images, imageLinks, audios });
+		// scient(SA-AGENT-PLUGINS): end
 	}
 
 	markPendingSubmissionStarted(input: SubmittedUserInput): boolean {
