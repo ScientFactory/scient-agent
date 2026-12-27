@@ -26,6 +26,7 @@ import { AuthStorage } from "@oh-my-pi/pi-coding-agent/session/auth-storage";
 import { convertToLlm } from "@oh-my-pi/pi-coding-agent/session/messages";
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
 import { TempDir } from "@oh-my-pi/pi-utils";
+import { auditRequest, auditStored, settleAudit } from "./judged-text";
 
 /** The judging part of a session, for a route under test with a stand-in session: refuses `SECRET-PLAN`. */
 export function standInJudge() {
@@ -135,6 +136,7 @@ export function hookRunner(options: {
 export class HookSessions {
 	readonly #temp = TempDir.createSync("hook-session-");
 	readonly #open: AgentSession[] = [];
+	readonly #audits: (() => void)[] = [];
 	#auth: AuthStorage | undefined;
 
 	get dir(): string {
@@ -169,7 +171,13 @@ export class HookSessions {
 			: SessionManager.inMemory(this.dir);
 		const runner = hookRunner({ hooks, dir: this.dir, sessionManager: manager, modelRegistry, kind });
 		let index = 0;
-		const mock = createMockModel({ handler: context => options.reply?.(index++, context) ?? { content: ["done"] } });
+		const judges = () => runner.portableHooks?.handles("UserPromptSubmit") === true;
+		const mock = createMockModel({
+			handler: context => {
+				if (judges()) auditRequest(context.messages);
+				return options.reply?.(index++, context) ?? { content: ["done"] };
+			},
+		});
 		const settings = Settings.isolated({
 			"compaction.enabled": false,
 			"retry.enabled": false,
@@ -201,6 +209,9 @@ export class HookSessions {
 			...options.config,
 		});
 		this.#open.push(session);
+		this.#audits.push(() => {
+			if (judges()) auditStored(manager.buildSessionContext().messages);
+		});
 		const request = (call: number) => JSON.stringify(mock.calls[call]?.context.messages ?? []);
 		return {
 			session,
@@ -213,10 +224,13 @@ export class HookSessions {
 		};
 	}
 
+	/** Also fails the test when user text no hook let through reached a model or a session. */
 	async dispose(): Promise<void> {
+		for (const audit of this.#audits.splice(0)) audit();
 		for (const session of this.#open.splice(0)) await session.dispose();
 		this.#auth?.close();
 		this.#temp.removeSync();
+		settleAudit();
 	}
 }
 

@@ -701,6 +701,7 @@
 				"packages/coding-agent/test/scient/fixtures/host-command-extension.ts",
 				"packages/coding-agent/test/scient/fixtures/hooks-rpc-agent.ts",
 				"packages/coding-agent/test/scient/helpers/hook-session.ts",
+				"packages/coding-agent/test/scient/helpers/judged-text.ts",
 				"packages/coding-agent/test/scient/plugin-hook-refusal-modes.test.ts",
 				"packages/coding-agent/test/scient/plugin-hook-sources.test.ts",
 				"packages/coding-agent/test/scient/plugin-hooks-project-env.test.ts",
@@ -735,7 +736,6 @@
 				"packages/coding-agent/src/session/agent-session-types.ts",
 				"packages/coding-agent/src/session/btw-turn.ts",
 				"packages/coding-agent/src/task/executor.ts",
-				"packages/coding-agent/src/task/isolation-runner.ts",
 				"packages/coding-agent/src/thread/services/integrations.ts",
 				"packages/coding-agent/src/session/queued-messages.ts",
 				"packages/coding-agent/src/capability/mcp.ts",
@@ -785,7 +785,8 @@
 				"packages/coding-agent/test/modes/controllers/btw-controller.test.ts",
 				"packages/coding-agent/test/modes/controllers/tan-command-controller.test.ts",
 				"packages/coding-agent/test/rpc-wire/conformance.types.ts",
-				"packages/coding-agent/test/selector-controller-tree-summary.test.ts"
+				"packages/coding-agent/test/selector-controller-tree-summary.test.ts",
+				"packages/coding-agent/src/task/isolation-runner.ts"
 			],
 			"verification": [
 				"bun --cwd=packages/coding-agent test test/scient/agent-plugins-1-1.test.ts test/scient/portable-hooks.test.ts test/scient/portable-hook-profiles.test.ts test/scient/plugin-hook-refusal-modes.test.ts test/scient/plugin-hook-sources.test.ts test/scient/plugin-hooks-project-env.test.ts test/scient/submission-order.test.ts test/scient/submission-route-modes.test.ts test/scient/submission-routes.test.ts test/scient/tool-dispatch-hooks.test.ts test/discovery/agent-plugins.test.ts test/scient/runtime-info.test.ts test/acp-agent.test.ts"
