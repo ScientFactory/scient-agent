@@ -157,6 +157,29 @@ describe("a refused submission", () => {
 		await expectWithheld(created);
 	});
 
+	it.each(["steer", "followUp"] as const)(
+		"is judged once when it is queued as a %s with its judgment",
+		async deliverAs => {
+			const gate = Promise.withResolvers<void>();
+			const created = await sessions.create({
+				reply: async index => {
+					if (index === 0) await gate.promise;
+					return { content: ["done"] };
+				},
+			});
+			created.hooks.onPrompt = text => (text === "update" ? { context: "Mind the budget." } : undefined);
+			const run = created.session.prompt("start");
+			await until(() => created.mock.calls.length === 1, "the run to start");
+			const judged = await created.session.judgeSubmission("update");
+			await created.session.sendUserMessage("update", { deliverAs, judged });
+			gate.resolve();
+			await run;
+			await created.session.waitForIdle();
+			expect(created.hooks.prompts).toEqual(["start", "update"]);
+			expect(created.positions("update", "Mind the budget.").every(at => at > 0)).toBe(true);
+		},
+	);
+
 	it("is judged anew when a judgment was made for other text", async () => {
 		const created = await guarded();
 		await expect(created.session.prompt(REFUSED, { judged: { text: "something else" } })).rejects.toBeInstanceOf(

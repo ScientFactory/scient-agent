@@ -688,7 +688,7 @@ export interface SendUserMessageOptions {
 	/** Explicit billing/initiator attribution. */
 	attribution?: MessageAttribution;
 	// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
-	/** See {@link PromptOptions.judged}; a message queued with `deliverAs` is judged on its own. */
+	/** See {@link PromptOptions.judged}; it holds for a message queued with `deliverAs` as well. */
 	judged?: SubmissionJudgment;
 	// scient(SA-AGENT-PLUGINS): end
 }
