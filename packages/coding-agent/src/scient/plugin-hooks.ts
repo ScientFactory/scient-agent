@@ -13,7 +13,7 @@
  * Absent, nobody decided (an SDK host spawned the child itself) and the child looks for its own.
  */
 import { logger } from "@oh-my-pi/pi-utils";
-import { hostEnvValue } from "@oh-my-pi/pi-utils/scient/host-env";
+import { hostEnvValue, unsureEnvNames } from "@oh-my-pi/pi-utils/scient/host-env";
 import { type AgentPluginHooks, agentPluginHooksCapability } from "../capability/agent-plugin-hooks";
 import { loadCapability } from "../capability/index";
 import type { EffectiveExtensionRoots } from "../capability/types";
@@ -39,6 +39,19 @@ function pluginHooksDisabledByHost(): boolean {
 	return value !== undefined && value !== "" && value !== "0" && value !== "false";
 }
 
+let reportedUnsureEnv = false;
+
+/** Says once that hooks stay on though the system did not tell whose some of the environment is. */
+function reportUnsureEnv(): void {
+	const names = unsureEnvNames();
+	if (names.length === 0 || reportedUnsureEnv) return;
+	reportedUnsureEnv = true;
+	logger.warn(
+		"Plugin hooks: could not read the environment this agent was started with, and the project's .env repeats some of its variables. Mapped plugins stay on, and a switch that turns hooks off is ignored.",
+		{ names },
+	);
+}
+
 /** Where a session's plugins come from. */
 export interface PluginHookSources {
 	cwd: string;
@@ -50,7 +63,8 @@ export interface PluginHookSources {
 /**
  * The enabled plugins with hooks, one per name. Packages the host mapped come first, loaded for being
  * mapped alone. Then what the user set up, found with the user's own settings, directories and
- * environment as if the project had no files and no `.env`; then what the project adds.
+ * environment as if the project had no files and no `.env`; then what the project adds. A mapping that
+ * may be the project's comes after the user's own.
  */
 async function loadHookPlugins({ cwd, settings, extensionRoots }: PluginHookSources): Promise<AgentPluginHooks[]> {
 	const userSettings = await settings?.hostAuthority();
@@ -61,6 +75,7 @@ async function loadHookPlugins({ cwd, settings, extensionRoots }: PluginHookSour
 			configuredLevel: "user",
 		};
 	const { id } = agentPluginHooksCapability;
+	reportUnsureEnv();
 	const [mapped, own, merged] = await Promise.all([
 		loadHostMappedHooks(),
 		loadCapability<AgentPluginHooks>(id, {
@@ -78,7 +93,10 @@ async function loadHookPlugins({ cwd, settings, extensionRoots }: PluginHookSour
 	}
 	for (const warning of warnings) logger.warn("Plugin hooks", { warning });
 	const plugins = new Map<string, AgentPluginHooks>();
-	for (const item of [...mapped.items, ...own.items, ...merged.items]) {
+	const protectedItems = hostPluginDataDirs().certain
+		? [...mapped.items, ...own.items]
+		: [...own.items, ...mapped.items];
+	for (const item of [...protectedItems, ...merged.items]) {
 		if (plugins.has(item.name)) continue;
 		if (Object.values(item.handlers).some(list => (list?.length ?? 0) > 0)) plugins.set(item.name, item);
 	}
