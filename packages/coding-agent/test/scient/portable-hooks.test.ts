@@ -183,10 +183,13 @@ const shellTool = {
 /**
  * A Windows batch launcher, run through cmd.exe as plugins ship them: `start /b` leaves a holder that
  * inherits the output pipe, then a Bun step waits until the holder runs, writes `answer` and exits, at
- * `exitAt` (epoch ms) if given, and the launcher ends with it. The holder writes its pid, sleeps `holdMs`
+ * `exitAt` (epoch ms) if given, and the launcher ends with it, reporting `status` if given. The holder writes its pid, sleeps `holdMs`
  * and then marks `finished`. (A Bun parent cannot leave the holder: its children never share its pipe.)
  */
-function writeOutputHolder(plugin: PortableHookPlugin, options: { answer: string; holdMs: number; exitAt?: number }) {
+function writeOutputHolder(
+	plugin: PortableHookPlugin,
+	options: { answer: string; holdMs: number; exitAt?: number; status?: number },
+) {
 	const file = (name: string) => JSON.stringify(path.join(plugin.root, name));
 	fs.writeFileSync(
 		path.join(plugin.root, "holder.ts"),
@@ -214,6 +217,7 @@ function writeOutputHolder(plugin: PortableHookPlugin, options: { answer: string
 		[
 			`@start /b "" "${process.execPath}" "%~dp0..\\holder.ts"`,
 			`@"${process.execPath}" "%~dp0..\\answer.ts"`,
+			...(options.status === undefined ? [] : [`@exit /b ${options.status}`]),
 			"",
 		].join("\r\n"),
 	);
@@ -438,6 +442,20 @@ describe("portable hooks engine", () => {
 		await engine([{ ...plugin, handlers: { Stop: [command] } }], limitMs).stop(false, scope(reports));
 		expect(fs.existsSync(path.join(plugin.root, "started"))).toBe(true);
 		expect(reports.join(" ")).toContain("timed out");
+		await expectStopped(holderPid(plugin));
+		expect(fs.existsSync(path.join(plugin.root, "finished"))).toBe(false);
+	});
+
+	it("stops what a failed handler left behind within the grace, and reports the handler's own status", async () => {
+		const plugin = makePlugin("failed-launcher", {});
+		const reports: string[] = [];
+		const command = IS_WINDOWS
+			? writeOutputHolder(plugin, { answer: "", holdMs: 60_000, status: 7 })
+			: { command: "sh", args: ["-c", "sleep 30 & echo $! > holder.pid; echo broken >&2; exit 7"] };
+		const started = Date.now();
+		await engine([{ ...plugin, handlers: { Stop: [command] } }], 50_000).stop(false, scope(reports));
+		expect(Date.now() - started).toBeLessThan(IS_WINDOWS ? 30_000 : 10_000);
+		expect(reports.join(" ")).toContain("exited with status 7");
 		await expectStopped(holderPid(plugin));
 		expect(fs.existsSync(path.join(plugin.root, "finished"))).toBe(false);
 	});
