@@ -177,6 +177,48 @@ describe("submission order while hooks judge", () => {
 		ordered(created.positions('"A1"', '"A2"', '"B"'));
 	});
 
+	it.each(["followUp", "steer"] as const)(
+		"keeps a custom message sent for the user ahead of a later message, with its hook's context (%s)",
+		async deliverAs => {
+			const created = await busySession("FIRST");
+			const { session, finish, judge, hooks } = created;
+			const judgeSlowly = hooks.onPrompt;
+			hooks.onPrompt = async text => {
+				await judgeSlowly(text);
+				return text === "FIRST" ? { context: "Mind the budget." } : undefined;
+			};
+			const run = session.prompt("start");
+			await started(created);
+			const note = { customType: "host-note", content: "FIRST", display: true, attribution: "user" as const };
+			const sent = [
+				session.sendCustomMessage(note, { deliverAs }),
+				session.sendUserMessage("SECOND", { deliverAs }),
+			];
+			await settle();
+			judge();
+			await Promise.all(sent);
+			finish();
+			await run;
+			await session.waitForIdle();
+			expect(hooks.prompts).toEqual(["start", "FIRST", "SECOND"]);
+			ordered(created.positions("Mind the budget.", "FIRST", "SECOND"));
+		},
+	);
+
+	it("lets later messages reach the run a custom message sent for the user started", async () => {
+		const created = await busySession("");
+		const { session, finish } = created;
+		const note = { customType: "host-note", content: "FIRST", display: true, attribution: "user" as const };
+		const sent = session.sendCustomMessage(note, { triggerTurn: true });
+		await started(created);
+		// Resolves although the run it started goes on.
+		await session.sendUserMessage("SECOND", { deliverAs: "steer" });
+		finish();
+		await sent;
+		await session.waitForIdle();
+		ordered(created.positions("FIRST", "SECOND"));
+	});
+
 	it("leaves the queue alone in a session without hooks", async () => {
 		const created = await sessions.create({ hooks: new InProcessHooks([]) });
 		const { session } = created;
