@@ -8,6 +8,9 @@ import {
 	getBaseConfigRoot,
 	getConfigDirName,
 	getPluginsDir,
+	// scient(SA-AGENT-PLUGINS): begin - a load without the project ignores what its `.env` chose.
+	getHostPluginsDir,
+	// scient(SA-AGENT-PLUGINS): end
 	getProjectDir,
 	isEnoent,
 	isProjectTrusted,
@@ -1271,8 +1274,14 @@ export function registerPluginCacheInvalidator(invalidator: () => void): void {
 }
 
 /** The registry files {@link listClaudePluginRoots} reads for `home` and `cwd`. */
-async function resolvePluginRegistryFiles(home: string, cwd: string | undefined) {
-	const ompRegistryPath = path.join(getPluginsDir(home), "installed_plugins.json");
+// scient(SA-AGENT-PLUGINS): begin - a load without the project reads only the user's registries.
+async function resolvePluginRegistryFiles(
+	home: string,
+	cwd: string | undefined,
+	pluginsDir: string = getPluginsDir(home),
+) {
+	const ompRegistryPath = path.join(pluginsDir, "installed_plugins.json");
+	// scient(SA-AGENT-PLUGINS): end
 	const projectPath = cwd ? await resolveActiveProjectRegistryPath(cwd) : null;
 	const resolvedProjectPath =
 		projectPath && normalizePathForComparison(projectPath) !== normalizePathForComparison(ompRegistryPath)
@@ -1375,7 +1384,16 @@ async function readPluginRoots(
 	ctx?: LoadContext,
 ): Promise<PluginRootsResult> {
 	// scient(SA-DISCOVERY): end
-	const { ompRegistryPath, resolvedProjectPath, files } = await resolvePluginRegistryFiles(home, cwd);
+	// scient(SA-AGENT-PLUGINS): begin - a load without the project reads only the user's registries.
+	if (ctx?.withoutProject) cwd = undefined;
+	// scient(SA-AGENT-PLUGINS): end
+	// scient(SA-AGENT-PLUGINS): begin - a load without the project reads only the user's registries.
+	const { ompRegistryPath, resolvedProjectPath, files } = await resolvePluginRegistryFiles(
+		home,
+		cwd,
+		ctx?.withoutProject ? getHostPluginsDir(home) : getPluginsDir(home),
+	);
+	// scient(SA-AGENT-PLUGINS): end
 	// scient(SA-DISCOVERY): begin - An opt-out must not reuse cached foreign roots or touch their files.
 	const foreign = await resolveClaudeRegistry(home, cwd, resolvedProjectPath, ctx);
 	if (foreign) files.push(foreign.registryPath, ...foreign.settingsPaths);

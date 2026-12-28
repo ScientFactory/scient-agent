@@ -9,6 +9,10 @@ import {
 	type CleanseDiagnosticSuite,
 	discoverCleanseDiagnosticSuite,
 } from "./checkers";
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user typed for `cleanse`; its agents run the same hooks.
+import type { PortableHooks } from "../extensibility/portable-hooks";
+import { PluginHookPromptDeniedError } from "../extensibility/portable-hooks/prompt-denied";
+// scient(SA-AGENT-PLUGINS): end
 import { runCleanseLoop } from "./loop";
 import type { CleanseCommandResult, CleanseDiagnosticReport, CleanseLoopResult } from "./types";
 import type { CleanseStatusBoard } from "../modes/view-model/apps/cleanse-board";
@@ -28,6 +32,13 @@ export interface CleanseCommandOptions {
 	request?: string;
 	/** Run every discovered checker without the interactive picker. */
 	all?: boolean;
+	// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user typed for `cleanse`; its agents run the same hooks.
+	/**
+	 * The plugin hooks of the session this runs in, which judged every request it hands over; `null` when it
+	 * runs none. Absent for the standalone command, which finds its own and judges the request itself.
+	 */
+	pluginHooks?: PortableHooks | null;
+	// scient(SA-AGENT-PLUGINS): end
 }
 
 /** Rendering and prompting seam for one cleanse run; satisfied by the CLI streams and the TUI overlay. */
@@ -75,7 +86,10 @@ export async function runCleanse(
 		runtimePromise ??= (async () => {
 			board.phase(`Resolving model ${model}...`);
 			try {
-				runtime = await createCleanseAgentRuntime({ cwd, model, hooks });
+				// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user typed for `cleanse`; its agents run the same hooks.
+				const { pluginHooks } = options;
+				runtime = await createCleanseAgentRuntime({ cwd, model, hooks, pluginHooks });
+				// scient(SA-AGENT-PLUGINS): end
 			} finally {
 				board.phase(undefined);
 			}
@@ -245,6 +259,12 @@ export async function runCleanseCommand(options: CleanseCommandOptions = {}): Pr
 	};
 	try {
 		return await runCleanse(options, ui, abortController.signal);
+		// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user typed for `cleanse`; its agents run the same hooks.
+	} catch (error) {
+		if (!(error instanceof PluginHookPromptDeniedError)) throw error;
+		ui.printError(error.message);
+		return { exitCode: 1, status: "unsupported", report: { checks: [], diagnostics: [], skipped: [] } };
+		// scient(SA-AGENT-PLUGINS): end
 	} finally {
 		process.off("SIGINT", abort);
 		process.off("SIGTERM", abort);

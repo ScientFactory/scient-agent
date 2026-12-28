@@ -1,5 +1,6 @@
 import { $env } from "@oh-my-pi/pi-utils";
-import { boundSettings, isProviderEnabled } from "../capability";
+import { hostEnvValue } from "@oh-my-pi/pi-utils/scient/host-env";
+import { isProviderEnabled, loadSettings } from "../capability";
 import type { LoadContext } from "../capability/types";
 import { cfgEnabledProviders } from "../config/model-settings";
 
@@ -14,13 +15,11 @@ export type PluginSource = "claude-plugins" | "codex-plugins";
  * that names the source, or includes disabled items, always sees it.
  */
 export function isUserSourceEnabled(source: PluginSource, ctx?: LoadContext): boolean {
-	if (!isProviderEnabled(source)) return false;
+	if (!isProviderEnabled(source, ctx)) return false;
 	if (ctx?.explicitProviders?.has(source) || ctx?.includeOptOutUserSources) return true;
-	const settings = boundSettings();
-	const enabled = [
-		...(settings ? cfgEnabledProviders.get(settings) : []),
-		...($env.SCIENT_AGENT_ENABLE_SOURCES ?? "").split(/[\s,]+/),
-	];
+	const settings = loadSettings(ctx);
+	const listed = ctx?.withoutProject ? hostEnvValue("SCIENT_AGENT_ENABLE_SOURCES") : $env.SCIENT_AGENT_ENABLE_SOURCES;
+	const enabled = [...(settings ? cfgEnabledProviders.get(settings) : []), ...(listed ?? "").split(/[\s,]+/)];
 	return enabled.some(
 		id => id === source || id === "*" || id === "all" || (id === "claude" && source === "claude-plugins"),
 	);

@@ -3,6 +3,9 @@
  * `cleanse` dock slot above the editor, drives the shared cleanse core against it, and maps Esc to
  * cancel-then-dismiss (mirroring the `/omfg` panel).
  */
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
+import { judgeSubmission, withJudgmentContext } from "../../scient/submissions";
+// scient(SA-AGENT-PLUGINS): end
 import { runCleanse } from "../../cleanse";
 import type { CleanseCheckerDescriptor } from "../../cleanse/checkers";
 import { actionKey } from "../../ui/keys/hints";
@@ -87,9 +90,16 @@ export class CleanseCommandController {
 
 	async #run(run: ActiveCleanse, options: ParsedCleanseArgs): Promise<void> {
 		try {
+			// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+			const judging = judgeSubmission(this.ctx.session, options.request, { signal: run.abortController.signal });
+			const request = withJudgmentContext(options.request, judging && (await judging));
+			// scient(SA-AGENT-PLUGINS): end
 			const result = await runCleanse(
 				{
-					request: options.request,
+					// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+					request,
+					pluginHooks: this.ctx.session.pluginHooks ?? null,
+					// scient(SA-AGENT-PLUGINS): end
 					all: options.all,
 					includeTests: options.includeTests,
 					maxAgents: options.maxAgents,
@@ -140,7 +150,11 @@ export class CleanseCommandController {
 			kind: "user",
 		});
 		const trimmed = answer?.trim();
-		return trimmed ? trimmed : null;
+		// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+		if (!trimmed) return null;
+		const judging = judgeSubmission(this.ctx.session, trimmed, { signal: this.#active?.abortController.signal });
+		return withJudgmentContext(trimmed, judging && (await judging));
+		// scient(SA-AGENT-PLUGINS): end
 	}
 
 	#close(run: ActiveCleanse): void {

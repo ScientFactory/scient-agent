@@ -20,6 +20,9 @@ import { isWaitingOnOwnWork } from "@oh-my-pi/pi-coding-agent/task/task-details"
 import { EventBus } from "@oh-my-pi/pi-coding-agent/utils/event-bus";
 import { TempDir } from "@oh-my-pi/pi-utils";
 import { assistantMessage } from "../../helpers/tcodingagen17";
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+import { standInJudge } from "../../scient/helpers/hook-session";
+// scient(SA-AGENT-PLUGINS): end
 
 interface CapturedJobRunContext {
 	jobId: string;
@@ -267,6 +270,35 @@ afterEach(() => {
 });
 
 describe("TanCommandController", () => {
+	// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+	it("shows no model a refused request, not even the one that names the clone", async () => {
+		const harness = createContext();
+		Object.assign(harness.ctx.session, standInJudge());
+		await expect(new TanCommandController(harness.ctx).start("ship the SECRET-PLAN")).rejects.toThrow(
+			"Keep plans out.",
+		);
+		expect(harness.generateTitle).not.toHaveBeenCalled();
+		expect(harness.fork).not.toHaveBeenCalled();
+	});
+
+	it("hands the clone the judgment of an allowed request with it", async () => {
+		const harness = createContext();
+		const judge = standInJudge();
+		Object.assign(harness.ctx.session, judge);
+		const { clone } = createCloneStub();
+		vi.spyOn(sdkModule, "createAgentSession").mockResolvedValue({
+			session: clone,
+		} as unknown as CreateAgentSessionResult);
+		expect(await new TanCommandController(harness.ctx).start("write the notes")).toBe(true);
+		const { signal } = new AbortController();
+		await harness.capturedRun!({ jobId: "job-123", signal, reportProgress: async () => {} });
+		expect(judge.seen).toEqual(["write the notes"]);
+		expect(clone.prompt.mock.calls[0]?.[1]).toMatchObject({
+			judged: { text: "write the notes", context: "Mind the budget." },
+		});
+	});
+
+	// scient(SA-AGENT-PLUGINS): end
 	it("rejects empty work before forking", async () => {
 		const harness = createContext();
 		expect(await new TanCommandController(harness.ctx).start("   ")).toBe(false);

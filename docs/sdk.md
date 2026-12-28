@@ -280,6 +280,20 @@ Related APIs:
 
 `deliverAs: "aside"` (both APIs) delivers at the next agent step boundary without interrupting the current tool batch, instead of steering (which skips remaining tools) or waiting for the run to finish. The one exception is a running interruptible `wait` or `vibe_wait`, which an aside ends so the message is not delayed behind it. When the session is idle both start a turn instead (in plan mode the custom message is folded into context without a turn).
 
+<!-- scient(SA-AGENT-PLUGINS): begin - What plugin hooks mean for an SDK host. -->
+### Plugin hooks and submitted text
+
+A plugin's `UserPromptSubmit` hook judges text sent with `attribution: "user"`, before the session or a model holds it. For the prompt APIs that is the default; a custom message must say so. Whether a message is displayed makes no difference. A refusal rejects the call with `PluginHookPromptDeniedError`. Text sent with `attribution: "agent"`, and custom messages without an attribution, are the agent's or the extension's own and are not judged.
+
+`session.judgeSubmission(text)` judges text ahead of sending it. Pass the result as `judged` to `prompt` or `sendUserMessage`, queued or not, and the same text is not judged again.
+
+Three callbacks of the agent core receive extra values, with or without plugins. A callback that ignores the additions works as before:
+
+- `agent.addBeforeModelCallHook(hook)` calls `hook(signal, context, addInput)`. `addInput(message)` adds a recorded message to the request about to be sent.
+- `beforeToolCall` finds `dispatch` in its context: an object created for this one dispatch, which stays unique where a provider reuses a call id.
+- `getToolContext(toolCall)` finds the same object as `toolCall.dispatch`.
+
+<!-- scient(SA-AGENT-PLUGINS): end -->
 ## Idle maintenance
 
 A session starts no autonomous idle work until its owner opts in with `session.enableIdleMaintenance({ isBlocked?, scheduledTurn?, onRecap? })`; the interactive TUI does, SDK, RPC and print sessions do not. After a turn whose last message is a generated assistant reply (text, thinking or a tool call, even if the turn was then aborted), once nothing is live, admitted, queued or scheduled, the session generates the idle recap (`recap.*` settings), journals it in the history database and passes the full nonblank reply to `onRecap`; the recap never enters the transcript or model context. Idle compaction (`compaction.idle*` settings) also waits until no background job or delivery can wake the session. `isBlocked` says the owner wants no autonomous work (a draft being composed, a view that left, startup unfinished); `scheduledTurn` says the owner has decided to start a turn it has not yet admitted. Call `session.refreshIdleMaintenance()` when either answer changes: work that is no longer wanted is dropped and what the stretch still owes is re-armed with a fresh delay. Repeated activation keeps the first owner's options; session disposal owns cleanup.
@@ -348,6 +362,15 @@ const { session } = await createAgentSession({
 - `additionalExtensionPaths`: load extra extension files
 - `disableExtensionDiscovery`: disable ambient scanning; explicit paths and
   inline factories still load
+<!-- scient(SA-AGENT-PLUGINS): begin - An explicit opt-out covers plugin hooks. -->
+
+  With it set, Agent Plugins portable hooks do not run either, whatever `extensionRoots` says.
+
+- `pluginHooks`: the Agent Plugins hooks this session runs: another session's `session.pluginHooks`, or `null`
+  for none. Omitted, the session finds its own. Task, eval, `/tan` and revived children always get their
+  parent's decision this way, so a child runs its parent's hooks or none.
+
+<!-- scient(SA-AGENT-PLUGINS): end -->
 - `preloadedExtensions`: reuse an extension set loaded early by the same
   session-owning process. Never pass loaded extension instances from a parent
   to another session; use `preloadedPreparedExtensions` so each session gets its

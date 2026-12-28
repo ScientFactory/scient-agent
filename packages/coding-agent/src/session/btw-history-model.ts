@@ -11,6 +11,13 @@ export interface BtwHistoryTurn {
 	createdAt: number;
 	updatedAt: number;
 	error?: string;
+	// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+	/**
+	 * A plugin's `UserPromptSubmit` hook refused the question, or had not let it through when the turn ended.
+	 * It stays for the user to read and is left out of every later request.
+	 */
+	withheld?: true;
+	// scient(SA-AGENT-PLUGINS): end
 }
 
 export interface BtwHistoryRecord extends BtwHistoryTurn {
@@ -52,7 +59,9 @@ export function formatBtwConversation(
 	let text = "";
 	getBtwTurns(record).forEach((turn, index) => {
 		const answer = sanitizeDisplayText(turn.answer).trim();
-		if (!answer) return;
+		// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+		if (!answer || turn.withheld) return;
+		// scient(SA-AGENT-PLUGINS): end
 		if (text) text += "\n\n";
 		text += `Q: ${sanitizeDisplayText(question(turn, index)).trim()}\n\nA: ${answer}`;
 	});

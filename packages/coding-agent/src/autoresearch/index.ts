@@ -1,3 +1,6 @@
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
+import { judgeSubmission, submissionJudge } from "../scient/submissions";
+// scient(SA-AGENT-PLUGINS): end
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vcs from "@oh-my-pi/pi-natives/vcs";
@@ -165,6 +168,11 @@ export const createAutoresearchExtension: ExtensionFactory = api => {
 			}
 
 			const goalArg = trimmed.length > 0 ? trimmed : null;
+			// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+			// The goal names a git branch and joins every later turn's instructions, so a refused one stops here.
+			const judging = goalArg ? judgeSubmission(submissionJudge(ctx.sessionManager), goalArg) : undefined;
+			const judged = judging && (await judging);
+			// scient(SA-AGENT-PLUGINS): end
 			const branchResult = await ensureAutoresearchBranch(api, ctx.cwd, goalArg ?? runtime.goal);
 			if (!branchResult.ok) {
 				ctx.ui.notify(branchResult.error, "error");
@@ -198,13 +206,14 @@ export const createAutoresearchExtension: ExtensionFactory = api => {
 				setMode(ctx, true, runtime.goal, "on");
 				dashboard.updateWidget(ctx, runtime);
 				await api.setActiveTools([...new Set([...api.getActiveTools(), ...EXPERIMENT_TOOL_NAMES])]);
-				api.sendUserMessage(
-					prompt.render(commandResumeTemplate, {
-						branch_status_line: branchStatusLine,
-						has_resume_context: resumeContext.length > 0,
-						resume_context: resumeContext,
-					}),
-				);
+				// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+				const resume = prompt.render(commandResumeTemplate, {
+					branch_status_line: branchStatusLine,
+					has_resume_context: resumeContext.length > 0,
+					resume_context: resumeContext,
+				});
+				api.sendUserMessage(resume, judged && { judged: { ...judged, text: resume } });
+				// scient(SA-AGENT-PLUGINS): end
 				return;
 			}
 
@@ -212,7 +221,9 @@ export const createAutoresearchExtension: ExtensionFactory = api => {
 			dashboard.updateWidget(ctx, runtime);
 			await api.setActiveTools([...new Set([...api.getActiveTools(), ...EXPERIMENT_TOOL_NAMES])]);
 			if (goalArg !== null) {
-				api.sendUserMessage(goalArg);
+				// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+				api.sendUserMessage(goalArg, judged && { judged });
+				// scient(SA-AGENT-PLUGINS): end
 			} else {
 				ctx.ui.notify("Autoresearch enabled—describe what to optimize in your next message.", "info");
 			}

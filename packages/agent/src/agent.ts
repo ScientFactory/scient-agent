@@ -388,6 +388,15 @@ export interface AgentContinueOptions {
 	firstRequestEffort?: { model: Model; effort: Effort };
 }
 
+// scient(SA-AGENT-PLUGINS): begin - a before-model-call hook may add input to the request.
+/** Runs ahead of each model call with the loop's live context; `addInput` adds a recorded message to that request. */
+export type BeforeModelCallHook = (
+	signal: AbortSignal | undefined,
+	context: AgentContext,
+	addInput: (message: AgentMessage) => void,
+) => Promise<void> | void;
+
+// scient(SA-AGENT-PLUGINS): end
 /** Buffered Cursor exec-channel tool result waiting to be emitted after the assistant message. */
 interface CursorToolResultEntry {
 	toolResult: ToolResultMessage;
@@ -543,7 +552,9 @@ export class Agent {
 	#asideMessageProvider?: (boundary: AsideBoundary) => AsideMessage[] | Promise<AsideMessage[]>;
 	#telemetry?: AgentLoopConfig["telemetry"];
 	#beforeQueuedMessageDequeueHooks = new Set<(signal?: AbortSignal) => Promise<void> | void>();
-	#beforeModelCallHooks = new Set<(signal: AbortSignal | undefined, context: AgentContext) => Promise<void> | void>();
+	// scient(SA-AGENT-PLUGINS): begin - a before-model-call hook may add input to the request.
+	#beforeModelCallHooks = new Set<BeforeModelCallHook>();
+	// scient(SA-AGENT-PLUGINS): end
 
 	/**
 	 * Tool calls a dispatched request carried without a result; each encoder
@@ -568,6 +579,10 @@ export class Agent {
 	 * Unset, batches are taken as they are.
 	 */
 	queuedMessageGate?: QueuedMessageGate;
+	// scient(SA-AGENT-PLUGINS): begin - a submission keeps its place while plugin hooks judge it.
+	/** Whether a follow-up, with everything queued behind it, must wait on the queue. Unset, none does. */
+	holdsFollowUp?: (message: AgentMessage) => boolean;
+	// scient(SA-AGENT-PLUGINS): end
 	/**
 	 * Hook invoked after tool arguments are validated and before execution.
 	 * Reassign at any time to swap the implementation (e.g. on extension reload).
@@ -1302,17 +1317,19 @@ export class Agent {
 
 	/** Register an independently removable hook that runs immediately before each model call, with the
 	 *  loop's live context (mutating `context.messages` changes what this and later calls send). */
-	addBeforeModelCallHook(
-		hook: (signal: AbortSignal | undefined, context: AgentContext) => Promise<void> | void,
-	): () => void {
-		const registration = (signal: AbortSignal | undefined, context: AgentContext) => hook(signal, context);
+	// scient(SA-AGENT-PLUGINS): begin - `addInput` adds a recorded message to the request.
+	addBeforeModelCallHook(hook: BeforeModelCallHook): () => void {
+		const registration: BeforeModelCallHook = (signal, context, addInput) => hook(signal, context, addInput);
+		// scient(SA-AGENT-PLUGINS): end
 		this.#beforeModelCallHooks.add(registration);
 		return () => this.#beforeModelCallHooks.delete(registration);
 	}
 
-	async #runBeforeModelCallHooks(signal: AbortSignal | undefined, context: AgentContext): Promise<void> {
-		for (const hook of this.#beforeModelCallHooks) await hook(signal, context);
+	// scient(SA-AGENT-PLUGINS): begin - `addInput` adds a recorded message to the request.
+	async #runBeforeModelCallHooks(...args: Parameters<BeforeModelCallHook>): Promise<void> {
+		for (const hook of this.#beforeModelCallHooks) await hook(...args);
 	}
+	// scient(SA-AGENT-PLUGINS): end
 
 	async #runBeforeQueuedMessageDequeueHooks(signal?: AbortSignal): Promise<void> {
 		for (const hook of this.#beforeQueuedMessageDequeueHooks) await hook(signal);
@@ -1926,7 +1943,12 @@ export class Agent {
 	 */
 	#nextDeliveryBatch(queue: QueuedMessageQueue): AgentMessage[] {
 		const mode = queue === "steering" ? this.#steeringMode : this.#followUpMode;
-		let batch = this.#dequeueMessages(queue === "steering" ? this.#steeringQueue : this.#followUpQueue, mode);
+		// scient(SA-AGENT-PLUGINS): begin - a submission keeps its place while plugin hooks judge it.
+		let batch = this.#dequeueMessages(
+			queue === "steering" ? this.#steeringQueue : this.#deliverableFollowUps(this.#followUpQueue),
+			mode,
+		);
+		// scient(SA-AGENT-PLUGINS): end
 		const gate = this.queuedMessageGate;
 		if (!gate || batch.length === 0) return batch;
 		let claimedEarlier: AgentMessage[] | undefined;
@@ -1942,7 +1964,9 @@ export class Agent {
 			if (queue === "steering") this.#steeringQueue = kept;
 			else this.#followUpQueue = kept;
 			dropped = true;
-			batch = this.#dequeueMessages(kept, mode);
+			// scient(SA-AGENT-PLUGINS): begin - a submission keeps its place while plugin hooks judge it.
+			batch = this.#dequeueMessages(queue === "steering" ? kept : this.#deliverableFollowUps(kept), mode);
+			// scient(SA-AGENT-PLUGINS): end
 		}
 		if (claimedEarlier) {
 			const final = new Set(batch);
@@ -1953,6 +1977,14 @@ export class Agent {
 		return batch;
 	}
 
+	// scient(SA-AGENT-PLUGINS): begin - a submission keeps its place while plugin hooks judge it.
+	/** The follow-ups ahead of the first one held back. */
+	#deliverableFollowUps(pending: readonly AgentMessage[]): readonly AgentMessage[] {
+		const held = this.holdsFollowUp ? pending.findIndex(message => this.holdsFollowUp?.(message)) : -1;
+		return held === -1 ? pending : pending.slice(0, held);
+	}
+
+	// scient(SA-AGENT-PLUGINS): end
 	#dequeueSteeringMessages(): AgentMessage[] {
 		const messages = this.#nextDeliveryBatch("steering");
 		this.#steeringQueue = this.#steeringQueue.slice(messages.length);
@@ -2394,8 +2426,10 @@ export class Agent {
 			onSseEvent: this.#onSseEvent,
 			getApiKey: this.getApiKey,
 			getToolContext: this.#getToolContext,
-			syncContextBeforeModelCall: async (context, signal) => {
-				await this.#runBeforeModelCallHooks(signal, context);
+			// scient(SA-AGENT-PLUGINS): begin - `addInput` adds a recorded message to the request.
+			syncContextBeforeModelCall: async (context, signal, addInput) => {
+				await this.#runBeforeModelCallHooks(signal, context, addInput);
+				// scient(SA-AGENT-PLUGINS): end
 				if (this.#listeners.size > 0) {
 					await Bun.sleep(0);
 				}

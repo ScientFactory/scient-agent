@@ -6,7 +6,9 @@ import * as liveTransport from "../../src/live/transport";
 import type { LiveTransportOptions } from "../../src/live/transport";
 import { RpcLiveBridge, type RpcLiveSession } from "../../src/modes/rpc/rpc-live";
 import type { RpcLiveFrame } from "../../src/modes/rpc/rpc-types";
+import type { SubmissionJudgment } from "../../src/scient/submissions";
 import type { AgentSession } from "../../src/session/agent-session";
+import { settle, standInJudge } from "./helpers/hook-session";
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -18,7 +20,7 @@ const delegationCreated = (id: string, text: string): LiveServerEvent => ({
 });
 
 /** A controller on a stand-in transport, returning the transport's event callback. */
-async function startController(options: Partial<LiveSessionControllerOptions>, busy = false) {
+async function startController(options: Partial<LiveSessionControllerOptions>, busy = false, sessionParts = {}) {
 	let onEvent: ((event: LiveServerEvent) => void) | undefined;
 	let onSessionEvent: ((event: unknown) => void) | undefined;
 	const sentToModel: unknown[] = [];
@@ -52,6 +54,7 @@ async function startController(options: Partial<LiveSessionControllerOptions>, b
 		sendCustomMessage: async (message: { content: string }) => {
 			sentToSession.push(message.content);
 		},
+		...sessionParts,
 	} as unknown as LiveSessionControllerOptions["session"];
 	const controller = new LiveSessionController({
 		session,
@@ -71,6 +74,38 @@ async function startController(options: Partial<LiveSessionControllerOptions>, b
 		session: session as unknown as { settings: Settings; model?: { provider: string } },
 	};
 }
+
+describe("a spoken request plugin hooks judge", () => {
+	it("tells the voice why it was refused and never gives the agent its text", async () => {
+		const judge = { ...standInJudge(), addJudgmentContext: async () => {} };
+		const { controller, emit, sentToModel, sentToSession } = await startController({}, false, judge);
+		emit(delegationCreated("d1", "start the SECRET-PLAN"));
+		await settle();
+		expect(sentToSession).toEqual([]);
+		expect(JSON.stringify(sentToModel)).toContain("Keep plans out.");
+		expect(controller.phase).not.toBe("working");
+		emit(delegationCreated("d2", "list the files"));
+		await settle();
+		expect(judge.seen).toEqual(["start the SECRET-PLAN", "list the files"]);
+		expect(sentToSession).toEqual(["list the files"]);
+		await controller.stop();
+	});
+
+	it("gives the agent the hooks' context before an allowed one", async () => {
+		const order: string[] = [];
+		const { controller, emit, sentToSession } = await startController({}, false, {
+			...standInJudge(),
+			addJudgmentContext: async (judged: SubmissionJudgment) => {
+				order.push(`${judged.context} before ${sentToSession.length} requests`);
+			},
+		});
+		emit(delegationCreated("d1", "list the files"));
+		await settle();
+		expect(order).toEqual(["Mind the budget. before 0 requests"]);
+		expect(sentToSession).toEqual(["list the files"]);
+		await controller.stop();
+	});
+});
 
 describe("live host delegation", () => {
 	it("hands a spoken request to the delegate instead of starting a turn", async () => {

@@ -50,6 +50,9 @@ import {
 	executeInlineBuiltinSlashCommand,
 	lookupBuiltinSlashCommand,
 } from "../../slash-commands/builtin-registry";
+// scient(SA-AGENT-PLUGINS): begin - nothing sends refused text again by itself.
+import { pauseRefusedLoop } from "../../scient/refused-submission";
+// scient(SA-AGENT-PLUGINS): end
 import { restoreDetachedDraft } from "../../slash-commands/helpers/draft";
 import { parseSlashCommand } from "../../slash-commands/helpers/parse";
 import { parseConfiguredThinkingLevel } from "../../thinking/levels";
@@ -653,8 +656,11 @@ export class InputController {
 		images: readonly ImageContent[] | undefined,
 		imageLinks: readonly (string | undefined)[] | undefined,
 		error: unknown,
+		// scient(SA-AGENT-PLUGINS): begin - a refused draft comes back with every attachment.
+		audios?: readonly AudioContent[],
 	): void {
-		restoreDetachedDraft(this.ctx.composer, rich, images, imageLinks);
+		restoreDetachedDraft(this.ctx.composer, rich, images, imageLinks, audios);
+		// scient(SA-AGENT-PLUGINS): end
 		this.ctx.showError(error instanceof Error ? error.message : String(error));
 	}
 
@@ -679,7 +685,10 @@ export class InputController {
 			);
 			onForwarded(forwarded);
 		} catch (error) {
-			this.#restoreFailedSubmission(richText ?? text, images, imageLinks, error);
+			// scient(SA-AGENT-PLUGINS): begin - a refused draft comes back with every attachment.
+			this.#restoreFailedSubmission(richText ?? text, images, imageLinks, error, audios);
+			pauseRefusedLoop(this.ctx, text, error);
+			// scient(SA-AGENT-PLUGINS): end
 			onError?.();
 		}
 	}
@@ -2074,7 +2083,9 @@ export class InputController {
 				try {
 					await this.ctx.session.prompt(text, { images: inputImages, audios: inputAudios, richText });
 				} catch (error) {
-					this.#restoreFailedSubmission(richText ?? text, inputImages, inputImageLinks, error);
+					// scient(SA-AGENT-PLUGINS): begin - a refused draft comes back with every attachment.
+					this.#restoreFailedSubmission(richText ?? text, inputImages, inputImageLinks, error, inputAudios);
+					// scient(SA-AGENT-PLUGINS): end
 				}
 				return;
 			}
@@ -2762,6 +2773,9 @@ export class InputController {
 			return dispatched;
 		} catch (error) {
 			restoreDraft();
+			// scient(SA-AGENT-PLUGINS): begin - nothing sends refused text again by itself.
+			pauseRefusedLoop(this.ctx, text, error);
+			// scient(SA-AGENT-PLUGINS): end
 			this.ctx.showError(error instanceof Error ? error.message : String(error));
 			return true;
 		} finally {
@@ -3105,7 +3119,10 @@ export class InputController {
 		// queue rejection): restore both text AND pending images so an image-only
 		// or text+image draft can be retried, mirroring the main submit error path.
 		const restoreOnError = (error: unknown) => {
-			restoreDetachedDraft(this.ctx.composer, richText ?? text, images, imageLinks);
+			// scient(SA-AGENT-PLUGINS): begin - a refused draft comes back with every attachment.
+			restoreDetachedDraft(this.ctx.composer, richText ?? text, images, imageLinks, audios);
+			pauseRefusedLoop(this.ctx, text, error);
+			// scient(SA-AGENT-PLUGINS): end
 			this.ctx.showError(error instanceof Error ? error.message : String(error));
 		};
 

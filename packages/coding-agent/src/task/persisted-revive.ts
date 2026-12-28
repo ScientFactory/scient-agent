@@ -20,6 +20,9 @@ import { scopeMCPManager } from "../mcp/server-scope";
 import { initializeExtensions } from "../modes/runtime-init";
 import type { AsyncJobManagerApi } from "../async";
 import type { PreparedExtension } from "../extensibility/extensions/types";
+// scient(SA-AGENT-PLUGINS): begin - a child is told which plugin hooks its parent runs.
+import type { PortableHooks } from "../extensibility/portable-hooks";
+// scient(SA-AGENT-PLUGINS): end
 import { cfgDisabledExtensions, cfgSkills } from "../extensibility/settings";
 import { inheritableSkills, loadSkills, type Skill } from "../extensibility/skills";
 import type { PersistedSubagentReviverFactory } from "../registry/agent-lifecycle";
@@ -123,6 +126,9 @@ export interface PersistedReviveSpec {
 	/** The root's artifact manager at revive time; a revived agent adopts it. */
 	readonly artifactManager: ArtifactManagerApi | undefined;
 	readonly preparedExtensions: readonly PreparedExtension[] | undefined;
+	// scient(SA-AGENT-PLUGINS): begin - a child is told which plugin hooks its parent runs.
+	readonly pluginHooks: PortableHooks | null;
+	// scient(SA-AGENT-PLUGINS): end
 	/** {@link root}'s `allowRestrictedExtensionTools` policy, applied when the revived contract is restricted. */
 	readonly allowRestrictedExtensionTools: boolean;
 	readonly authStorage: AuthStorage;
@@ -239,6 +245,9 @@ export function createPersistedSubagentReviverFactory(
 				asyncJobManager: ctx.session.asyncJobManager,
 				artifactManager: ctx.session.sessionManager.getArtifactManager() ?? undefined,
 				preparedExtensions: ctx.session.preparedExtensions,
+				// scient(SA-AGENT-PLUGINS): begin - a child is told which plugin hooks its parent runs.
+				pluginHooks: ctx.session.pluginHooks,
+				// scient(SA-AGENT-PLUGINS): end
 				allowRestrictedExtensionTools: ctx.session.allowRestrictedExtensionTools,
 				authStorage: ctx.authStorage,
 				modelRegistry: ctx.modelRegistry,
@@ -555,6 +564,9 @@ export async function revivePersistedSubagent(spec: PersistedReviveSpec, expecte
 			// Inherit current owner policy, never extension authority from a transcript.
 			extensionRoots: spec.extensionRoots,
 			preloadedPreparedExtensions: spec.preparedExtensions,
+			// scient(SA-AGENT-PLUGINS): begin - a child is told which plugin hooks its parent runs.
+			pluginHooks: spec.pluginHooks,
+			// scient(SA-AGENT-PLUGINS): end
 			// Old files predate persisted spawns: deny re-spawning rather than let
 			// createAgentSession default to wildcard ("*").
 			spawns: init.spawns ?? "",

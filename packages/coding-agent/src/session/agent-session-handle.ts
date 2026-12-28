@@ -483,6 +483,10 @@ export interface AgentViewSession extends AgentSessionHandle {
 	spotlightAccessProbe?(): Promise<void> | undefined;
 	/** Run a side turn (e.g. /btw) against the session's model without touching its transcript. */
 	runEphemeralTurn(args: EphemeralTurnOptions): Promise<EphemeralTurnResult>;
+	// scient(SA-AGENT-PLUGINS): begin - Main knows whether a worker's session judges submissions, and a refusal when it gets one.
+	/** Whether plugin hooks judge what a person or host submits here. */
+	readonly judgesSubmissions: boolean;
+	// scient(SA-AGENT-PLUGINS): end
 	/** Whether an ephemeral turn's `maxTokens` reaches the provider unchanged. */
 	ephemeralMaxTokensPreservesRequest(): boolean;
 	/** Export the transcript to HTML; returns the written path. */

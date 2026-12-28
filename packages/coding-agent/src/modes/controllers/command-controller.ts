@@ -1,3 +1,6 @@
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
+import { judgeSubmission, withJudgmentContext } from "../../scient/submissions";
+// scient(SA-AGENT-PLUGINS): end
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -22,6 +25,10 @@ import { staticEnvironment } from "@oh-my-pi/pi-tui/term/paint";
 import { renderBlock } from "@oh-my-pi/pi-tui/term/render";
 import { visibleWidth } from "@oh-my-pi/pi-tui/text/width";
 import { formatDuration, logger, Snowflake, sanitizeText } from "@oh-my-pi/pi-utils";
+// scient(SA-AGENT-PLUGINS): begin - a relaunched agent still tells a project's `.env` values from the host's.
+import { getAgentDir, getHostAgentDir, getHostProfile } from "@oh-my-pi/pi-utils/dirs";
+import { projectEnvMarker } from "@oh-my-pi/pi-utils/scient/host-env";
+// scient(SA-AGENT-PLUGINS): end
 import type { TspText } from "@oh-my-pi/pi-wire";
 import { getActiveProfile, getConfigDirName } from "@oh-my-pi/pi-utils/dirs";
 import { unsavedModelPresetWarning } from "../../config/model-presets";
@@ -1692,7 +1699,10 @@ export class CommandController {
 		try {
 			const activeProfile = dependencies.getActiveProfile();
 			const activeModel = this.ctx.session.model;
-			if (activeProfile) childArgs.push("--profile", activeProfile);
+			// scient(SA-AGENT-PLUGINS): begin - a profile a project's `.env` names travels in the environment, marked as the project's.
+			const profileIsProjects = activeProfile === getActiveProfile() && activeProfile !== getHostProfile();
+			if (activeProfile && !profileIsProjects) childArgs.push("--profile", activeProfile);
+			// scient(SA-AGENT-PLUGINS): end
 			if (activeModel) childArgs.push("--model", `${activeModel.provider}/${activeModel.id}`);
 			const activeThinkingLevel = this.ctx.session.configuredThinkingLevel();
 			if (activeThinkingLevel !== undefined) childArgs.push("--thinking", activeThinkingLevel);
@@ -1718,6 +1728,9 @@ export class CommandController {
 					XDG_DATA_HOME: environment.XDG_DATA_HOME,
 					XDG_STATE_HOME: environment.XDG_STATE_HOME,
 					XDG_CACHE_HOME: environment.XDG_CACHE_HOME,
+					// scient(SA-AGENT-PLUGINS): begin - a relaunched agent still tells a project's `.env` values from the host's.
+					...projectEnvMarker(getAgentDir() === getHostAgentDir() ? [] : ["SCIENT_AGENT_DIR"]),
+					// scient(SA-AGENT-PLUGINS): end
 				}),
 				...dependencies.resolveCliEntryCmd(),
 				...childArgs,
@@ -2283,6 +2296,17 @@ export class CommandController {
 				options.readerModel,
 			);
 		}
+		// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+		const judging = judgeSubmission(this.ctx.session, customInstructions);
+		if (judging) {
+			try {
+				customInstructions = withJudgmentContext(customInstructions, await judging);
+			} catch (error) {
+				this.ctx.showError(error instanceof Error ? error.message : String(error));
+				return "failed";
+			}
+		}
+		// scient(SA-AGENT-PLUGINS): end
 		return this.executeCompaction(customInstructions, false, beforeFlush, mode, options?.readerModel);
 	}
 

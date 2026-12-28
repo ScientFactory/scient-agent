@@ -8,6 +8,9 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import {
 	getPluginsDir,
+	// scient(SA-AGENT-PLUGINS): begin - a load without the project ignores what its `.env` chose.
+	getHostPluginsDir,
+	// scient(SA-AGENT-PLUGINS): end
 	getPluginsLockfile,
 	hasFsCode,
 	isEacces,
@@ -32,9 +35,16 @@ installLegacyPiSpecifierShim();
 
 const enabledPluginsCache = new Map<string, Promise<ScopedInstalledPlugin[]>>();
 
-function enabledPluginsCacheKey(cwd: string, home: string | undefined, skipInvalid: boolean): string {
-	return `${path.resolve(cwd)}\0${home === undefined ? "" : path.resolve(home)}\0${skipInvalid ? 1 : 0}`;
+// scient(SA-AGENT-PLUGINS): begin - the user's plugins without the project's are a separate result.
+function enabledPluginsCacheKey(
+	cwd: string,
+	home: string | undefined,
+	skipInvalid: boolean,
+	withoutProject: boolean,
+): string {
+	return `${path.resolve(cwd)}\0${home === undefined ? "" : path.resolve(home)}\0${skipInvalid ? 1 : 0}\0${withoutProject ? 1 : 0}`;
 }
+// scient(SA-AGENT-PLUGINS): end
 
 function clearEnabledPluginsCache(): void {
 	enabledPluginsCache.clear();
@@ -266,14 +276,20 @@ async function collectPluginsAtRoot(
  */
 export async function getEnabledPlugins(
 	cwd: string,
-	opts: { home?: string; skipInvalid?: boolean } = {},
+	// scient(SA-AGENT-PLUGINS): begin - `withoutProject` skips the project's plugins and overrides.
+	opts: { home?: string; skipInvalid?: boolean; withoutProject?: boolean } = {},
 ): Promise<ScopedInstalledPlugin[]> {
-	const { home, skipInvalid = false } = opts;
-	const cacheKey = enabledPluginsCacheKey(cwd, home, skipInvalid);
+	const { home, skipInvalid = false, withoutProject = false } = opts;
+	const cacheKey = enabledPluginsCacheKey(cwd, home, skipInvalid, withoutProject);
+	// scient(SA-AGENT-PLUGINS): end
 	const cached = enabledPluginsCache.get(cacheKey);
 	if (cached) return cached;
 
-	const loadPromise = loadEnabledPlugins(cwd, home, skipInvalid);
+	// scient(SA-AGENT-PLUGINS): begin - `withoutProject` skips the project's plugins and overrides.
+	const loadPromise = withoutProject
+		? collectPluginsAtRoot(getHostPluginsDir(home), {}, "user", skipInvalid)
+		: loadEnabledPlugins(cwd, home, skipInvalid);
+	// scient(SA-AGENT-PLUGINS): end
 	enabledPluginsCache.set(cacheKey, loadPromise);
 	try {
 		return await loadPromise;

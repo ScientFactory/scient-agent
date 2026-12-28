@@ -14,6 +14,9 @@ import type { Settings } from "../config/settings";
 import { EditTool } from "../edit";
 import { checkPythonKernelAvailability } from "../eval/py/kernel";
 import type { ToolPathWithSource } from "../extensibility/custom-tools";
+// scient(SA-AGENT-PLUGINS): begin - a child is told which plugin hooks its parent runs.
+import type { PortableHooks } from "../extensibility/portable-hooks";
+// scient(SA-AGENT-PLUGINS): end
 import type {
 	BeforeSubagentSpawnEvent,
 	BeforeSubagentSpawnEventResult,
@@ -275,6 +278,10 @@ export interface ToolSession {
 	extensionPaths?: string[];
 	/** Imported extension factories safe to rebind in child sessions. */
 	preparedExtensions?: PreparedExtension[];
+	// scient(SA-AGENT-PLUGINS): begin - a child is told which plugin hooks its parent runs.
+	/** The plugin hooks this session runs, `null` for none; absent when the session's host did not say. */
+	pluginHooks?: PortableHooks | null;
+	// scient(SA-AGENT-PLUGINS): end
 	/**
 	 * Session-local extension roots for task-tool construction and post-startup
 	 * sub-discovery: explicit SDK roots, discovery mode, and configured

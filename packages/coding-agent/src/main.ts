@@ -123,6 +123,9 @@ import {
 import type { SubmittedUserInput } from "./modes/types";
 import { createWarpEventBridgeExtension } from "./modes/warp-events";
 import { AgentLifecycleManager, type PersistedSubagentReviverFactory } from "./registry/agent-lifecycle";
+// scient(SA-AGENT-PLUGINS): begin - A refused submission goes back to the composer.
+import { pauseRefusedLoop, restoreRefusedSubmission } from "./scient/refused-submission";
+// scient(SA-AGENT-PLUGINS): end
 import type { CreateAgentSessionOptions, CreateAgentSessionResult, createAgentSession } from "./sdk";
 import type { AgentSession } from "./session/agent-session";
 import {
@@ -465,7 +468,9 @@ export async function submitInteractiveInput(
 		| "optimisticSkillMessagePending"
 		| "restoreDroppedPrompt"
 	> &
-		Partial<Pick<InteractiveMode, "loopPrompt" | "pauseLoop">>,
+		// scient(SA-AGENT-PLUGINS): begin - A refused submission goes back to the composer.
+		Partial<Pick<InteractiveMode, "loopPrompt" | "pauseLoop" | "composer">>,
+	// scient(SA-AGENT-PLUGINS): end
 	session: Pick<AgentSession, "buildUserSkillPrompt" | "prompt" | "promptCustomMessage" | "resume" | "isStreaming">,
 	input: SubmittedUserInput,
 ): Promise<void> {
@@ -518,14 +523,24 @@ export async function submitInteractiveInput(
 					audios: input.audios,
 					streamingBehavior,
 					followUps: input.followUps,
+					// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+					...(input.judged && { judged: input.judged }),
+					// scient(SA-AGENT-PLUGINS): end
 				});
 			} catch (error: unknown) {
+				// scient(SA-AGENT-PLUGINS): begin - Enter already emptied the composer; what a hook refused goes back to it.
+				restoreRefusedSubmission(mode.composer, input, error);
+				// scient(SA-AGENT-PLUGINS): end
 				mode.showError(unknownErrorMessage(error));
 			}
 			// An armed loop body that failed or was consumed locally parks the loop instead of re-looping.
 			if (!forwarded && mode.loopPrompt === input.text) mode.pauseLoop?.();
 		}
 	} catch (error: unknown) {
+		// scient(SA-AGENT-PLUGINS): begin - A refused `/skill:` goes back to the composer too, and stops looping.
+		restoreRefusedSubmission(mode.composer, input, error);
+		pauseRefusedLoop(mode, input.text, error);
+		// scient(SA-AGENT-PLUGINS): end
 		mode.showError(unknownErrorMessage(error));
 	} finally {
 		mode.finishPendingSubmission(input);

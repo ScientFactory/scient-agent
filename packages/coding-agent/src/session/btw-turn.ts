@@ -2,13 +2,18 @@
  * Headless `/btw` turn lifecycle shared by the TUI controller and RPC mode:
  * record bookkeeping for a new topic or follow-up, and the ephemeral model turn.
  */
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
+import type { SubmissionJudgment } from "../scient/submissions";
+// scient(SA-AGENT-PLUGINS): end
 import type { ImageContent, Message, Model } from "@oh-my-pi/pi-ai";
 import { prompt, Snowflake } from "@oh-my-pi/pi-utils";
 import btwUserPrompt from "../prompts/system/btw-user.md" with { type: "text" };
 import btwSteerPrompt from "../prompts/steering/btw-steer.md" with { type: "text" };
 import type { AgentSession } from "./agent-session";
 import type { EphemeralTurnResult } from "./agent-session-types";
-import { type BtwHistoryRecord, type BtwHistoryTurn, getBtwTurns } from "./btw-history";
+// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+import { type BtwHistoryRecord, type BtwHistoryTurn, getBtwLatestTurn, getBtwTurns } from "./btw-history";
+// scient(SA-AGENT-PLUGINS): end
 
 export interface BtwTurnStart {
 	/** The record with the new turn appended, status `running`. */
@@ -38,6 +43,10 @@ export function beginBtwTurn(
 	previous?: BtwHistoryRecord,
 	images?: ImageContent[],
 	title?: string,
+	// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+	/** Hooks have yet to judge the question: it is stored `withheld` until they let it through. */
+	unjudged = false,
+	// scient(SA-AGENT-PLUGINS): end
 ): BtwTurnStart {
 	const now = Date.now();
 	const turn: BtwHistoryTurn = {
@@ -45,6 +54,9 @@ export function beginBtwTurn(
 		...(images?.length ? { images } : {}),
 		answer: "",
 		status: "running",
+		// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+		...(unjudged && { withheld: true as const }),
+		// scient(SA-AGENT-PLUGINS): end
 		createdAt: now,
 		updatedAt: now,
 	};
@@ -58,6 +70,14 @@ export function beginBtwTurn(
 	return { record, history, conversationKey: `btw:${record.id}:${transportEpoch}` };
 }
 
+// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+/** The record after `EphemeralTurnOptions.onSubmissionJudged`, or `undefined` when it already says so. */
+export function judgedBtwTurn(record: BtwHistoryRecord, judged?: SubmissionJudgment): BtwHistoryRecord | undefined {
+	const withheld = judged ? undefined : true;
+	return getBtwLatestTurn(record).withheld === withheld ? undefined : patchLatestBtwTurn(record, { withheld });
+}
+
+// scient(SA-AGENT-PLUGINS): end
 /** Patch the record's latest turn (the last follow-up, else the record itself). */
 export function patchLatestBtwTurn(record: BtwHistoryRecord, patch: Partial<BtwHistoryTurn>): BtwHistoryRecord {
 	const followUps = record.followUps;
@@ -114,6 +134,9 @@ export function btwHistoryMessages(
 ): Message[] {
 	const messages: Message[] = [];
 	for (const turn of turns) {
+		// scient(SA-AGENT-PLUGINS): begin - Never replay questions still awaiting approval or refused.
+		if (turn.withheld) continue;
+		// scient(SA-AGENT-PLUGINS): end
 		messages.push(btwPromptMessage(turn.question, turn.images, flags, turn.createdAt));
 		if (!turn.answer) continue;
 		// Saved BTW history contains visible text, not provider-native reasoning
@@ -158,6 +181,10 @@ export function runBtwTurn(
 		conversationKey: string;
 		onTextDelta: (delta: string) => void;
 		signal: AbortSignal;
+		// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+		/** See `EphemeralTurnOptions.onSubmissionJudged`: the turn is `withheld` between the two calls. */
+		onSubmissionJudged?: (judged?: SubmissionJudgment) => void;
+		// scient(SA-AGENT-PLUGINS): end
 	},
 ): Promise<EphemeralTurnResult> {
 	const model = session.model;
@@ -170,6 +197,10 @@ export function runBtwTurn(
 			working: args.working,
 			ternActions: args.ternActions,
 		}),
+		// scient(SA-AGENT-PLUGINS): begin - Plugin hooks judge the question itself, not the prompt around it.
+		submission: args.question,
+		...(args.onSubmissionJudged && { onSubmissionJudged: args.onSubmissionJudged }),
+		// scient(SA-AGENT-PLUGINS): end
 		promptImages: args.images,
 		history,
 		conversationKey: args.conversationKey,

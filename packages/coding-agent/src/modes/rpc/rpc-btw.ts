@@ -17,7 +17,9 @@ import {
 	getBtwLatestTurn,
 	getBtwRecordInject,
 } from "../../session/btw-history";
-import { beginBtwTurn, patchLatestBtwTurn, runBtwTurn } from "../../session/btw-turn";
+// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+import { beginBtwTurn, judgedBtwTurn, patchLatestBtwTurn, runBtwTurn } from "../../session/btw-turn";
+// scient(SA-AGENT-PLUGINS): end
 import { sideTernExe } from "../../tools/side-tern";
 import { cfgBtwTernActions } from "../settings";
 import type { RpcBtwDeltaFrame, RpcBtwHistoryRecord, RpcBtwRecordFrame } from "./rpc-types";
@@ -38,12 +40,20 @@ interface RunningBtw {
 const CANCELLED_WHILE_STARTING = "The /btw question was cancelled before it started";
 
 /** The TUI-only `title` heading stays off the wire; hosts head a topic by its question. */
-function toRpcRecord({ title: _title, ...record }: BtwHistoryRecord): RpcBtwHistoryRecord {
-	return record;
+// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+function toRpcRecord({ title: _title, withheld: _withheld, ...record }: BtwHistoryRecord): RpcBtwHistoryRecord {
+	if (!record.followUps?.some(turn => turn.withheld)) return record;
+	return { ...record, followUps: record.followUps.map(({ withheld: _held, ...turn }) => turn) };
 }
 
+type BtwSession = Pick<AgentSession, "model" | "runEphemeralTurn" | "sessionManager" | "settings"> &
+	Partial<Pick<AgentSession, "judgesSubmissions">>;
+// scient(SA-AGENT-PLUGINS): end
+
 export class RpcBtwController {
-	readonly #session: Pick<AgentSession, "model" | "runEphemeralTurn" | "sessionManager" | "settings">;
+	// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+	readonly #session: BtwSession;
+	// scient(SA-AGENT-PLUGINS): end
 	readonly #output: (frame: RpcBtwOutputFrame) => void;
 	#store: BtwHistoryStore | undefined;
 	/** `sessionId \0 artifactsDir` the store was opened for. */
@@ -59,7 +69,9 @@ export class RpcBtwController {
 	readonly #unsaved = new Map<string, RunningBtw>();
 
 	constructor(
-		session: Pick<AgentSession, "model" | "runEphemeralTurn" | "sessionManager" | "settings">,
+		// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+		session: BtwSession,
+		// scient(SA-AGENT-PLUGINS): end
 		output: (frame: RpcBtwOutputFrame) => void,
 	) {
 		this.#session = session;
@@ -90,7 +102,17 @@ export class RpcBtwController {
 			const manager = this.#session.sessionManager;
 			await manager.ensureOnDisk();
 			if (epoch !== this.#epoch) throw new Error(CANCELLED_WHILE_STARTING);
-			const { record, history, conversationKey } = beginBtwTurn(trimmed, manager.getLeafId(), previous);
+			// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+			// Withheld from its first save: a cancel or a crash before the verdict leaves it so.
+			const { record, history, conversationKey } = beginBtwTurn(
+				trimmed,
+				manager.getLeafId(),
+				previous,
+				undefined,
+				undefined,
+				this.#session.judgesSubmissions,
+			);
+			// scient(SA-AGENT-PLUGINS): end
 			try {
 				await store.upsert(record);
 			} catch (error) {
@@ -229,6 +251,15 @@ export class RpcBtwController {
 				ternActions: sideTernExe() !== undefined && cfgBtwTernActions.get(this.#session.settings),
 				conversationKey,
 				signal: running.abort.signal,
+				// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+				onSubmissionJudged: judged => {
+					if (this.#running !== running) return;
+					const record = judgedBtwTurn(running.record, judged);
+					if (!record) return;
+					running.record = record;
+					this.#checkpoint(running);
+				},
+				// scient(SA-AGENT-PLUGINS): end
 				onTextDelta: delta => {
 					if (this.#running !== running) return;
 					const latest = getBtwLatestTurn(running.record);
@@ -256,6 +287,13 @@ export class RpcBtwController {
 			record: toRpcRecord(running.record),
 			...(inject === undefined ? {} : { inject }),
 		});
+		// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+		this.#checkpoint(running);
+	}
+
+	/** Saves the topic as it is now. */
+	#checkpoint(running: RunningBtw): void {
+		// scient(SA-AGENT-PLUGINS): end
 		const write = running.store.upsert(running.record).then(
 			() => {
 				this.#unsaved.delete(running.record.id);

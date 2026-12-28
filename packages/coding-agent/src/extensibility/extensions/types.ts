@@ -57,9 +57,6 @@ import type { LoopConditionConfig } from "../../modes/view-model/status-line/loo
 import type { LivePhase } from "../../modes/view-model/apps/live-visualizer";
 import type { ConfiguredThinkingLevel } from "../../utils/render-utils";
 import type { ContextBreakdown } from "../../session/context-usage";
-// scient(SA-AGENT-PLUGINS): begin - Hook definitions a prepared extension carries to worker threads.
-import type { PortableHookPlugin } from "../../discovery/agent-plugin-hooks-format";
-// scient(SA-AGENT-PLUGINS): end
 import type {
 	Api,
 	AssistantMessage,
@@ -2955,9 +2952,6 @@ export interface Extension {
  * instances without evaluating its module graph again.
  */
 export interface PreparedExtension {
-	// scient(SA-AGENT-PLUGINS): begin - Serializable hook definitions for worker threads.
-	pluginHooks?: readonly PortableHookPlugin[];
-	// scient(SA-AGENT-PLUGINS): end
 	path: string;
 	resolvedPath: string;
 	factory: ExtensionFactory | null;

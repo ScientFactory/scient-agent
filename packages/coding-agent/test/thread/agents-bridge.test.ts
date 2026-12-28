@@ -25,6 +25,9 @@ import { agentsThreadService } from "../../src/thread/services/agents";
 import { identityThreadService } from "../../src/thread/services/identity";
 import { SubagentWorker } from "../../src/thread/subagent-worker";
 import { WriteTool } from "../../src/tools/write";
+// scient(SA-AGENT-PLUGINS): begin - Main knows whether a worker's session judges submissions, and a refusal when it gets one.
+import { PluginHookPromptDeniedError } from "../../src/extensibility/portable-hooks/prompt-denied";
+// scient(SA-AGENT-PLUGINS): end
 import type { AgentsProbe, AgentsProbeGlobals } from "../fixtures/agents-bridge-worker";
 import { mirrorOf, useAgentGlobals, waitFor } from "../helpers/t-coding-agen-34";
 
@@ -111,6 +114,32 @@ describe("agent bridging across subagent workers", () => {
 		expect(events).toContain("agent_end");
 	});
 
+	// scient(SA-AGENT-PLUGINS): begin - Main knows whether a worker's session judges submissions, and a refusal when it gets one.
+	it("tells main whether a worker's session judges submissions, and passes a refusal on as one", async () => {
+		const { probe } = await startWorker();
+		await probe.open("W1", { refuses: "SECRET-PLAN" });
+		await probe.open("W2", {});
+		const guarded = mirrorOf(liveRef("W1").session);
+		const free = mirrorOf(liveRef("W2").session);
+		// Unknown counts as judging: main learns the state of a session only while it watches it.
+		expect([guarded.judgesSubmissions, free.judgesSubmissions]).toEqual([true, true]);
+		cleanups.push(
+			free.subscribe(() => {}),
+			guarded.subscribe(() => {}),
+		);
+		await waitFor(() => !free.judgesSubmissions);
+		expect(guarded.judgesSubmissions).toBe(true);
+		const released: unknown[] = [];
+		const onSubmissionJudged = (judged?: object) => void released.push(judged);
+		await free.runEphemeralTurn({ promptText: "NOTE-1", submission: "NOTE-1", onSubmissionJudged });
+		expect(released).toEqual([{ text: "NOTE-1" }]);
+		const refusal = (sent: Promise<unknown>) => sent.catch((error: unknown) => error);
+		const side = { promptText: "the SECRET-PLAN", submission: "the SECRET-PLAN" };
+		expect(await refusal(guarded.prompt("the SECRET-PLAN"))).toBeInstanceOf(PluginHookPromptDeniedError);
+		expect(await refusal(guarded.runEphemeralTurn(side))).toBeInstanceOf(PluginHookPromptDeniedError);
+	});
+
+	// scient(SA-AGENT-PLUGINS): end
 	it("reports a worker session's tree credits and inherited extension roots on main as the session itself does, live", async () => {
 		const { probe } = await startWorker();
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-bridge-spend-"));

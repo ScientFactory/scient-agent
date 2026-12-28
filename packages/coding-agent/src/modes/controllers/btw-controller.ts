@@ -1,3 +1,6 @@
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
+import type { SubmissionJudgment } from "../../scient/submissions";
+// scient(SA-AGENT-PLUGINS): end
 import type { AgentMessage } from "@oh-my-pi/pi-agent-core";
 import type { AssistantMessage, ImageContent, Message } from "@oh-my-pi/pi-ai";
 import { jsx, type JSXNode, type KeyEvent, type PasteEvent, type Signal, signal, untrack } from "@oh-my-pi/pi-tui";
@@ -27,6 +30,9 @@ import {
 	btwHistoryMessages,
 	btwPromptMessage,
 	type BtwTurnStart,
+	// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+	judgedBtwTurn,
+	// scient(SA-AGENT-PLUGINS): end
 	patchLatestBtwTurn,
 	renderBtwSteerPrompt,
 	runBtwTurn,
@@ -54,6 +60,9 @@ import { TRUNCATE_LENGTHS } from "../../utils/render-utils";
 import { replaceTabs } from "../../utils/text-width";
 import { sideTernExe } from "../../tools/side-tern";
 import { cfgBtwInject, cfgBtwTernActions, cfgSteeringTarget } from "../settings";
+// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+import { PluginHookPromptDeniedError } from "../../extensibility/portable-hooks/prompt-denied";
+// scient(SA-AGENT-PLUGINS): end
 import type { InteractiveModeContext } from "../types";
 import { sanitizeErrorLine } from "../view-model/chrome/error-block";
 import { feedback } from "../view-model/chrome/status-notice";
@@ -84,6 +93,10 @@ interface BtwRequest extends BtwTurnStart {
 	spanMessage?: BtwSpanMessage;
 	/** Turn index in the span's topic (matches `getBtwTurns(record).length - 1`). */
 	spanTurnIndex?: number;
+	// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+	/** A hook refused the question, rather than the turn failing. */
+	refused?: boolean;
+	// scient(SA-AGENT-PLUGINS): end
 }
 
 /** A message sent while main works, as the side turn reads it and as the user typed it. */
@@ -93,6 +106,9 @@ export interface BtwSpanMessage {
 	images?: ImageContent[];
 	/** The submission as typed: sent to main in its place, or handed back to the composer. */
 	draft: { text: string; richText?: readonly RichTextPart[]; imageLinks?: readonly (string | undefined)[] };
+	// scient(SA-AGENT-PLUGINS): begin - A message its side turn already had judged is not judged again on its way to main.
+	judged?: SubmissionJudgment;
+	// scient(SA-AGENT-PLUGINS): end
 }
 
 /** Optimistic mid-turn aside preview shown immediately on Enter while allowing a double-Enter direct steer. */
@@ -1088,6 +1104,15 @@ export class BtwController {
 			getBtwLatestTurn(request.record).status === "error" &&
 			!this.#injects.has(getBtwTurnKey(request.record))
 		) {
+			// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+			// Refused: sending it on is the user's to decide (spec §7.3.5).
+			if (request.refused) {
+				this.#restoreDraft(request.spanMessage);
+				this.#error(getBtwLatestTurn(request.record).error ?? "A plugin hook refused the message");
+				void this.#pumpSpan(span);
+				return;
+			}
+			// scient(SA-AGENT-PLUGINS): end
 			const prev = span.metaByTurn.get(turnIndex) ?? { autoSteer: true };
 			span.metaByTurn.set(turnIndex, { ...prev, handBack: "agent", delivery: "sending" });
 			this.#syncSpanCards(span);
@@ -1137,7 +1162,9 @@ export class BtwController {
 				if (!sent) this.#hint(`Message not sent${reason ? `: ${reason}` : ""} · back in the editor`);
 			},
 			() => finish(false),
-			{ images: message.images, richText: message.draft.richText },
+			// scient(SA-AGENT-PLUGINS): begin - A message its side turn already had judged is not judged again on its way to main.
+			{ images: message.images, richText: message.draft.richText, judged: message.judged },
+			// scient(SA-AGENT-PLUGINS): end
 		);
 		await settled.promise;
 	}
@@ -1333,7 +1360,9 @@ export class BtwController {
 		settle: (sent: boolean, reason?: string) => void,
 		cancel: () => void,
 		/** The user's own submission (a verbatim send): its images and rich text go with it. */
-		submission?: { images?: ImageContent[]; richText?: readonly RichTextPart[] },
+		// scient(SA-AGENT-PLUGINS): begin - A message its side turn already had judged is not judged again on its way to main.
+		submission?: { images?: ImageContent[]; richText?: readonly RichTextPart[]; judged?: SubmissionJudgment },
+		// scient(SA-AGENT-PLUGINS): end
 		/**
 		 * A `btw → main` request's images (its question's), and the aside card already showing it: while that card
 		 * is on screen, main's transcript draws no `btw → main` block for it (one after a rebuild drops the card).
@@ -1410,6 +1439,9 @@ export class BtwController {
 					expandPromptTemplates: false,
 					images: submission.images,
 					richText: submission.richText,
+					// scient(SA-AGENT-PLUGINS): begin - A message its side turn already had judged is not judged again on its way to main.
+					...(submission.judged && { judged: submission.judged }),
+					// scient(SA-AGENT-PLUGINS): end
 				});
 			} else {
 				const images = inject?.images;
@@ -1647,7 +1679,9 @@ export class BtwController {
 			if (!previous && !spanTurn) this.#historyOverlay?.close();
 			if (!spanTurn) this.#activeBtwRequest?.panel?.close();
 			const leafId = sessionManager.getLeafId();
-			const started = beginBtwTurn(trimmedQuestion, leafId, previous, images, title);
+			// scient(SA-AGENT-PLUGINS): begin - Withhold the question from its first save until the hook approves it.
+			const started = beginBtwTurn(trimmedQuestion, leafId, previous, images, title, viewSession.judgesSubmissions);
+			// scient(SA-AGENT-PLUGINS): end
 			const spanTurnIndex = spanTurn ? getBtwTurns(started.record).length - 1 : undefined;
 			const request: BtwRequest = {
 				...started,
@@ -1914,7 +1948,12 @@ export class BtwController {
 			// A failed span turn hands its message to main verbatim (`#spanTurnSettled`): keep the card live until that send finishes.
 			if (patch.status === "error" && !this.#injects.has(getBtwTurnKey(request.record))) {
 				const prev = request.span.metaByTurn.get(request.spanTurnIndex) ?? { autoSteer: true };
-				request.span.metaByTurn.set(request.spanTurnIndex, { ...prev, handBack: "agent", delivery: "sending" });
+				// scient(SA-AGENT-PLUGINS): begin - Refused messages return to the editor.
+				request.span.metaByTurn.set(
+					request.spanTurnIndex,
+					request.refused ? { ...prev, handBack: "editor" } : { ...prev, handBack: "agent", delivery: "sending" },
+				);
+				// scient(SA-AGENT-PLUGINS): end
 			}
 			this.#syncSpanCards(request.span);
 		}
@@ -1980,6 +2019,16 @@ export class BtwController {
 					this.#publish(request);
 				},
 				signal: request.abortController.signal,
+				// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+				onSubmissionJudged: judged => {
+					if (!isRunning(request.record)) return;
+					if (request.spanMessage && judged) request.spanMessage.judged = judged;
+					const record = judgedBtwTurn(request.record, judged);
+					if (!record) return;
+					request.record = record;
+					void this.#persist(request);
+				},
+				// scient(SA-AGENT-PLUGINS): end
 			});
 			if (!isRunning(request.record)) return;
 			if (messages?.length) {
@@ -2027,6 +2076,9 @@ export class BtwController {
 			this.#replays.delete(request.record.id);
 			const cancelled = request.abortController.signal.aborted;
 			const message = toError(error).message;
+			// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
+			request.refused = error instanceof PluginHookPromptDeniedError;
+			// scient(SA-AGENT-PLUGINS): end
 			this.#updateRequest(request, {
 				status: cancelled ? "cancelled" : "error",
 				updatedAt: Date.now(),

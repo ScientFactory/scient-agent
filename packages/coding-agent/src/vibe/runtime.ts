@@ -1397,6 +1397,9 @@ export class VibeSessionRegistry {
 			rules: session.rules,
 			preloadedExtensionPaths: session.extensionPaths,
 			preloadedPreparedExtensions: session.preparedExtensions,
+			// scient(SA-AGENT-PLUGINS): begin - a child is told which plugin hooks its parent runs.
+			pluginHooks: session.pluginHooks,
+			// scient(SA-AGENT-PLUGINS): end
 			preloadedCustomToolPaths: session.customToolPaths,
 			localProtocolOptions,
 			parentArtifactManager: session.getArtifactManager?.() ?? undefined,

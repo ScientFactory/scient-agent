@@ -26,6 +26,9 @@ import {
 	profileOwningPath,
 	resolveProfileEnv,
 	setProfile,
+	// scient(SA-AGENT-PLUGINS): begin - a profile a project's `.env` names is not the user's choice.
+	setProfileFromEnv,
+	// scient(SA-AGENT-PLUGINS): end
 	// scient(SA-PRODUCT): begin - Scient Agent reports its own release. Removes Oh My Pi lines.
 	// scient(SA-PRODUCT): end
 } from "@oh-my-pi/pi-utils/dirs";
@@ -585,7 +588,9 @@ export async function runCli(argv: string[]): Promise<void> {
 			// validation here turns `SCIENT_AGENT_PROFILE=.. omp --version` into a clean error;
 			// calling setProfile keeps every later path helper on the env-selected
 			// profile instead of the default agent directory.
-			setProfile(resolveProfileEnv(process.env.SCIENT_AGENT_PROFILE, process.env.SCIENT_AGENT_PROFILE_FALLBACK));
+			// scient(SA-AGENT-PLUGINS): begin - a profile a project's `.env` names is not the user's choice.
+			setProfileFromEnv();
+			// scient(SA-AGENT-PLUGINS): end
 		}
 		if (extracted.aliasName !== undefined) {
 			// Command boundary: shell/path setup is used only by --alias.

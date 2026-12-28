@@ -702,6 +702,9 @@ export class SessionPublisher {
 			availableEffortSelectors: session.getAvailableEffortSelectors(),
 			serviceTierByFamily: toWireData(session.serviceTierByFamily),
 			fastModeActive: session.isFastModeActive(),
+			// scient(SA-AGENT-PLUGINS): begin - Main knows whether a worker's session judges submissions, and a refusal when it gets one.
+			judgesSubmissions: session.judgesSubmissions,
+			// scient(SA-AGENT-PLUGINS): end
 			anthropicSlowModeLabel: session.getAnthropicSlowModeLabel(),
 			prewalk: toWireData(session.getPrewalkState()),
 			goalMode: toWireData(session.getGoalModeState()),

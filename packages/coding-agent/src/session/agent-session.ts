@@ -38,6 +38,9 @@ import {
 	type BeforeToolCallContext,
 	type BeforeToolCallResult,
 	extractIntent,
+	// scient(SA-AGENT-PLUGINS): begin - Side turns deliver their tools' hook context as the main loop does.
+	joinAdditionalContext,
+	// scient(SA-AGENT-PLUGINS): end
 	type QueuedMessagePreparation,
 	type QueuedMessageQueue,
 	resolveTelemetry,
@@ -846,10 +849,13 @@ import { cfgTtsrJudge } from "../export/ttsr-settings";
 // scient(SA-PROMPT-CACHE): begin - A burst of late tools is one roster change.
 import type { LateToolInstall } from "../scient/late-tool-batch";
 // scient(SA-PROMPT-CACHE): end
-// scient(SA-AGENT-PLUGINS): begin - portable UserPromptSubmit judges each request a user or host submits.
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
+import { type SubmissionDelivery, SubmissionOrder } from "../scient/submission-order";
+import { setSubmissionJudge, type SubmissionJudgment } from "../scient/submissions";
 import {
 	PluginHookPromptDeniedError,
 	PORTABLE_HOOK_CONTEXT_MESSAGE_TYPE,
+	type PortableHooks,
 	type PortablePromptSubmitOutcome,
 } from "../extensibility/portable-hooks";
 // scient(SA-AGENT-PLUGINS): end
@@ -1149,7 +1155,9 @@ type AgentContinueOutcome =
  * prompt. A dispatch that `agent.prompt` rejects started no turn and claims
  * nothing.
  */
-type PromptDispatchOutcome = { sessionClaimed: boolean };
+// scient(SA-AGENT-PLUGINS): begin - its place among the submissions plugin hooks judge.
+type PromptDispatchOutcome = { sessionClaimed: boolean; place?: number };
+// scient(SA-AGENT-PLUGINS): end
 
 type CustomPromptOptions = Pick<
 	PromptOptions,
@@ -1405,6 +1413,13 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		return this.#preparedExtensions;
 	}
 
+	// scient(SA-AGENT-PLUGINS): begin - a child is told which plugin hooks its parent runs.
+	/** The plugin hooks this session runs, for the sessions it spawns; `null` when it runs none. */
+	get pluginHooks(): PortableHooks | null {
+		return this.#extensionRunner?.portableHooks ?? null;
+	}
+
+	// scient(SA-AGENT-PLUGINS): end
 	/** Source paths of the parent's loaded extensions; forwarded to `/tan` forks as the prepared-extension fallback. */
 	readonly #extensionPaths: readonly string[] | undefined;
 
@@ -2875,6 +2890,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			(previous, next) =>
 				isHiddenUserCompanion(previous) && (isHiddenUserCompanion(next) || isUserQueuedMessage(next)),
 		);
+		// scient(SA-AGENT-PLUGINS): begin - A submission keeps its place while hooks judge it.
+		this.agent.holdsFollowUp = message => this.#submissionOrder.holds(message);
+		// scient(SA-AGENT-PLUGINS): end
 		this.sessionManager = config.sessionManager;
 		// Only a recorded approval may turn a draft file into an execution reference.
 		for (const entry of this.sessionManager.getBranch().reverse()) {
@@ -3151,6 +3169,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		this.#promptTemplates = config.promptTemplates ?? [];
 		this.#slashCommands = config.slashCommands ?? [];
 		this.#extensionRunner = config.extensionRunner;
+		// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
+		setSubmissionJudge(config.sessionManager, this);
+		// scient(SA-AGENT-PLUGINS): end
 		this.#cacheWarmer = config.cacheWarmer;
 		if (config.cacheWarmer) {
 			const warmer = config.cacheWarmer;
@@ -4042,6 +4063,15 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		this.addDisposer(this.agent.addBeforeModelCallHook(() => this.#tools.reconcileHead()));
 		// Model and thinking changes are committed by the call that sends them, not when they are picked.
 		this.addDisposer(this.agent.addBeforeModelCallHook(() => this.#commitRequestShape()));
+		// scient(SA-AGENT-PLUGINS): begin - SessionStart precedes the first request of a new root session, whatever started its run.
+		this.addDisposer(
+			this.agent.addBeforeModelCallHook(async (signal, _context, addInput) => {
+				if (!this.#extensionRunner?.portableHooks) return;
+				const message = await this.#extensionRunner.emitPortableSessionStart(signal);
+				if (message) addInput(message);
+			}),
+		);
+		// scient(SA-AGENT-PLUGINS): end
 		// A session that moves to another file gets a new id for the same list: no list write tells the todo backend.
 		this.addDisposer(this.sessionManager.onPersistenceNotice(() => this.#mirrorTodoPhases()));
 		// A request past the cap mid-run stops the run before it is sent: no turn opens, nothing is billed.
@@ -5448,6 +5478,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			this.#promptDropped?.({
 				text: scheduled.text,
 				reason: `Scheduled prompt #${scheduled.id} was not sent: ${toError(error).message}`,
+				// scient(SA-AGENT-PLUGINS): begin - what a hook refused or held comes back beside a newer draft.
+				...(this.#handlesPromptSubmit() && { joinsDraft: true as const }),
+				// scient(SA-AGENT-PLUGINS): end
 			});
 			return "done";
 		}
@@ -7467,10 +7500,15 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	 */
 	async #beforeToolCall(ctx: BeforeToolCallContext, signal?: AbortSignal): Promise<BeforeToolCallResult | undefined> {
 		const runner = this.#extensionRunner;
-		runner?.markLoopToolCall?.(ctx.toolCall.id, ctx.tool.name);
+		// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
+		const dispatch = ctx.dispatch ?? {};
+		runner?.markLoopToolCall?.(dispatch, ctx.tool.name);
+		// scient(SA-AGENT-PLUGINS): end
 		const ttsrResult = await this.#ttsr.beforeToolCall(ctx);
 		if (ttsrResult) {
-			runner?.clearLoopToolCall?.(ctx.toolCall.id, ctx.tool.name);
+			// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
+			runner?.clearLoopToolCall?.(dispatch);
+			// scient(SA-AGENT-PLUGINS): end
 			return ttsrResult;
 		}
 		if (!runner?.hasHandlers("tool_call")) return undefined;
@@ -7488,7 +7526,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		const eventArgs = computer
 			? { actions: computer.actions, pendingSafetyChecks: computer.pendingSafetyChecks }
 			: ctx.args;
-		runner.markToolCallEmitted(ctx.toolCall.id, ctx.tool.name);
+		// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
+		const callId = runner.markToolCallEmitted(dispatch, ctx.tool.name);
+		// scient(SA-AGENT-PLUGINS): end
 		let callResult: Awaited<ReturnType<ExtensionRunner["emitToolCall"]>>;
 		try {
 			callResult = await runner.emitToolCall(
@@ -7501,15 +7541,19 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				signal,
 				// scient(SA-AGENT-PLUGINS): begin - portable PreToolUse needs the tool and its input.
 				undefined,
-				{ tool: ctx.tool, args: eventArgs },
+				{ tool: ctx.tool, args: eventArgs, callId },
 				// scient(SA-AGENT-PLUGINS): end
 			);
 		} catch (error) {
-			runner.clearLoopToolCall?.(ctx.toolCall.id, ctx.tool.name);
+			// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
+			runner.clearLoopToolCall?.(dispatch);
+			// scient(SA-AGENT-PLUGINS): end
 			throw obfuscateProviderError(this.#obfuscator, error);
 		}
 		if (callResult?.block) {
-			runner.clearLoopToolCall?.(ctx.toolCall.id, ctx.tool.name);
+			// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
+			runner.clearLoopToolCall?.(dispatch);
+			// scient(SA-AGENT-PLUGINS): end
 			return {
 				block: true,
 				reason:
@@ -11606,9 +11650,13 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		// count.
 		const claimEpoch = this.#inFlightEpoch;
 		this.#clientPromptInFlightCount++;
-		const followUps = this.#createPromptFollowUps(options?.followUps);
-		// scient(SA-AGENT-PLUGINS): begin - One owner from the first follow-up through dispatch.
+		// scient(SA-AGENT-PLUGINS): begin - One owner, in its place, from the first follow-up through dispatch.
 		const outcome: PromptDispatchOutcome = { sessionClaimed: false };
+		const submitted = !options?.synthetic && options?.attribution !== "agent";
+		if (submitted || options?.followUps?.length) {
+			outcome.place = this.#takeSubmissionPlace(options?.streamingBehavior);
+		}
+		const followUps = this.#createPromptFollowUps(options?.followUps, outcome);
 		// scient(SA-AGENT-PLUGINS): end
 		try {
 			this.#rejectQueuedExtensionCommands(options?.followUps);
@@ -11620,6 +11668,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				}
 				await this.#preparePromptFollowUps(followUps);
 			}
+			this.#submissionOrder.yield(outcome.place, this.#maintenance.waitForContextReplacement() !== undefined);
 			// scient(SA-AGENT-PLUGINS): end
 			// Blocking compaction rewrites history before the next prompt. A prompt
 			// parked by a manual pass supersedes its interrupted-turn resume only if
@@ -11641,6 +11690,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		} finally {
 			// scient(SA-AGENT-PLUGINS): begin - Setup can fail before dispatch.
 			this.#releaseJudgedTurn(outcome);
+			this.#settleSubmission(outcome);
 			// scient(SA-AGENT-PLUGINS): end
 			if (claimEpoch === this.#inFlightEpoch) {
 				this.#clientPromptInFlightCount = Math.max(0, this.#clientPromptInFlightCount - 1);
@@ -11800,6 +11850,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		// Slash/custom-command handling below rewrites `text`; keep the original
 		// so a dropped prompt is handed back exactly as the user typed it.
 		const typedText = options?.typedText ?? text;
+		// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+		const submittedText = text;
+		// scient(SA-AGENT-PLUGINS): end
 		// Model-bound admission: the prompt's own turn or a queue. Local commands get only `onPromptAdmitted`.
 		const reachedAgent = options?.onPromptReachedAgent;
 		const onPromptReachedAdmitted = reachedAgent
@@ -11816,7 +11869,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				}
 			: onPromptReachedAdmitted;
 		// scient(SA-AGENT-PLUGINS): begin - A matched command can await a prompt of its own. Release only on a match.
-		const onCommand = () => this.#releaseJudgedTurn(outcome);
+		const onCommand = () => {
+			this.#releaseJudgedTurn(outcome);
+			this.#settleSubmission(outcome);
+		};
 		// scient(SA-AGENT-PLUGINS): end
 		// A subagent owns a local command surface: a user-authored slash command runs
 		// against its own session (output lands in its transcript) instead of being
@@ -11902,11 +11958,16 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		const keywordNotices = options?.synthetic ? [] : this.#createMagicKeywordNotices(expandedText);
 		// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges the request; its context travels with it like a keyword notice.
 		const submitter = options?.synthetic ? "agent" : (options?.attribution ?? "user");
-		if (this.#handlesPromptSubmit(submitter)) {
+		const judged = options?.judged;
+		// A template or command rewrote the text since: what the model would get is judged as any prompt is.
+		if (judged && (options.synthetic || (judged.text === submittedText && expanded.text === submittedText))) {
+			if (judged.context) keywordNotices.push(this.#hookContextMessage(judged.context));
+		} else if (this.#handlesPromptSubmit(submitter)) {
 			// A prompt refused as busy was not submitted, so no handler sees it. A judged one holds its
 			// place for the next turn, so no later prompt starts first and makes it busy or late.
+			// A batch was admitted with its follow-ups: after a command that released its place, it waits its turn.
 			if (!options?.streamingBehavior) await this.#waitOutAgentStartedRuns(outcome);
-			this.#reserveJudgedTurn(outcome, options?.streamingBehavior, false);
+			this.#reserveJudgedTurn(outcome, followUps ? "followUp" : options?.streamingBehavior, false);
 			const pluginPromptContext = await this.#pluginPromptSubmit(expandedText, submitter);
 			// A follow-up stays behind an earlier prompt that is waiting out a run the agent started.
 			if (options?.streamingBehavior === "followUp") await this.#earlierJudgedTurns(outcome);
@@ -11965,6 +12026,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				onPromptAdmitted: onPromptQueuedAdmitted,
 				preparedInput: input,
 				promptGeneration: queueGeneration,
+				// scient(SA-AGENT-PLUGINS): begin - A submission keeps its place while hooks judge it.
+				owner: outcome,
+				// scient(SA-AGENT-PLUGINS): end
 			});
 			outcome.sessionClaimed = queued;
 			if (!queued) this.#reportDroppedPrompt(typedText, options, followUps);
@@ -12050,6 +12114,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				preparedInput: input,
 				onPromptAdmitted: onPromptQueuedAdmitted,
 				onPromptQueued: options?.onPromptQueued,
+				// scient(SA-AGENT-PLUGINS): begin - A submission keeps its place while hooks judge it.
+				owner: outcome,
+				// scient(SA-AGENT-PLUGINS): end
 			});
 			outcome.sessionClaimed = queued;
 			if (!queued) this.#reportDroppedPrompt(typedText, options, followUps);
@@ -12107,7 +12174,8 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		let turnError: unknown;
 		let dispatchResult: boolean | CostCapRefusal;
 		// scient(SA-AGENT-PLUGINS): begin - The turn starts now: prompts waiting on this one's judgment find it.
-		this.#releaseJudgedTurn(outcome);
+		this.#releaseJudgedTurn(outcome, true);
+		if (!followUps?.held) this.#settleSubmission(outcome);
 		// scient(SA-AGENT-PLUGINS): end
 		try {
 			dispatchResult = await this.#promptWithMessage(message, input.display, {
@@ -12166,19 +12234,30 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		message: Pick<CustomMessage<T>, "customType" | "content" | "display" | "details" | "attribution">,
 		options?: CustomPromptOptions,
 	): Promise<boolean> {
-		const followUps = this.#createPromptFollowUps(options?.followUps);
-		// scient(SA-AGENT-PLUGINS): begin - One owner from the first follow-up through dispatch.
+		// scient(SA-AGENT-PLUGINS): begin - One owner, in its place, from the first follow-up through dispatch.
 		const outcome: PromptDispatchOutcome = { sessionClaimed: false };
+		if (message.attribution === "user" || options?.followUps?.length) {
+			outcome.place = this.#takeSubmissionPlace(options?.streamingBehavior);
+		}
+		const followUps = this.#createPromptFollowUps(options?.followUps, outcome);
 		// scient(SA-AGENT-PLUGINS): end
 		try {
 			this.#rejectQueuedExtensionCommands(options?.followUps);
 			// scient(SA-AGENT-PLUGINS): begin - A busy batch must not reach a handler.
 			if (followUps) {
 				if (this.#handlesPromptSubmit()) {
+					// Wait for a judged prompt as a message without follow-ups does: it may yet be refused. Never
+					// during a run, which the judged prompt may be waiting out and which may be waiting for this one.
+					const generation = this.#promptGeneration;
+					if (!options?.streamingBehavior && !options?.queueOnly) {
+						while (this.isJudgingPrompt && !this.isStreaming) await this.#earlierJudgedTurns(outcome);
+						if (generation !== this.#promptGeneration) throw new PromptDroppedError();
+					}
 					this.#reserveJudgedTurn(outcome, options?.streamingBehavior, options?.queueOnly);
 				}
 				await this.#preparePromptFollowUps(followUps);
 			}
+			this.#submissionOrder.yield(outcome.place, this.#maintenance.waitForContextReplacement() !== undefined);
 			// scient(SA-AGENT-PLUGINS): end
 			// Same barrier/claim protocol as prompt(): skill invocations, collab peer
 			// prompts and the CLI initial message must not start during a blocking compaction.
@@ -12198,6 +12277,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			// scient(SA-AGENT-PLUGINS): begin - Setup can fail before dispatch.
 		} finally {
 			this.#releaseJudgedTurn(outcome);
+			this.#settleSubmission(outcome);
 			// scient(SA-AGENT-PLUGINS): end
 		}
 	}
@@ -12244,13 +12324,16 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			message.customType === SKILL_PROMPT_MESSAGE_TYPE && message.attribution === "user"
 				? readSkillPromptDetails(message.details)
 				: undefined;
-		const textContent = projectSkillPromptText(message.content, skillDetails, this.#obfuscator);
+		// scient(SA-AGENT-PLUGINS): begin - One projection for every route that judges a custom message.
+		const textContent = this.#modelTextOf(message);
+		// scient(SA-AGENT-PLUGINS): end
 		let keywordNotices: CustomMessage[] = [];
 		// scient(SA-AGENT-PLUGINS): begin - Judge what the user submitted: the expanded skill text the provider receives
-		// (skill metadata is optional), a collab guest's prompt, a `/btw` text sent to this agent (spec §7.3.5:
-		// whoever wrote its content). Messages of agents and extensions are not submissions.
+		// (skill metadata is optional), a collab guest's prompt, a `/btw` text sent to this agent, what an SDK host
+		// submits for the user without showing it (spec §7.3.5: whoever wrote its content). Messages of agents and
+		// extensions are not submissions.
 		const isSkill = message.customType === SKILL_PROMPT_MESSAGE_TYPE;
-		const judged = message.attribution === "user" && (isSkill || message.display) && this.#handlesPromptSubmit();
+		const judged = message.attribution === "user" && this.#handlesPromptSubmit();
 		if (judged) {
 			this.#reserveJudgedTurn(outcome, options?.streamingBehavior, options?.queueOnly);
 			const generation = this.#promptGeneration;
@@ -12302,6 +12385,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				prependMessages: queuedNotices,
 				onPromptAdmitted: onPromptQueuedAdmitted,
 				onPromptQueued: options?.onPromptQueued,
+				// scient(SA-AGENT-PLUGINS): begin - A submission keeps its place while hooks judge it.
+				owner: outcome,
+				// scient(SA-AGENT-PLUGINS): end
 			});
 			// Still held only if the message was not queued (an aside whose session changed while it was prepared).
 			this.#reportDroppedCustomPrompt(message, options, followUps);
@@ -12368,6 +12454,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				prependMessages: queuedNotices,
 				onPromptAdmitted: onPromptQueuedAdmitted,
 				onPromptQueued: options?.onPromptQueued,
+				// scient(SA-AGENT-PLUGINS): begin - A submission keeps its place while hooks judge it.
+				owner: outcome,
+				// scient(SA-AGENT-PLUGINS): end
 			});
 			// Still held only if the message was not queued (an aside whose session changed while it was prepared).
 			this.#reportDroppedCustomPrompt(message, options, followUps);
@@ -12379,7 +12468,8 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			return true;
 		}
 		// scient(SA-AGENT-PLUGINS): begin - The turn starts now: prompts waiting on this one's judgment find it.
-		this.#releaseJudgedTurn(outcome);
+		this.#releaseJudgedTurn(outcome, true);
+		if (!followUps?.held) this.#settleSubmission(outcome);
 		// scient(SA-AGENT-PLUGINS): end
 		const dispatchResult = await this.#promptWithMessage(preparedMessage, textContent, {
 			...options,
@@ -12582,15 +12672,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			const basePreparation = await this.#tools.buildSystemPromptForAgentStart(recallText, isCurrent, signal);
 			laps.lap("systemPromptMs");
 			if (!isCurrent()) return cancelled;
-			// scient(SA-AGENT-PLUGINS): begin - SessionStart handlers stop when this setup is cancelled.
-			const result = await this.#extensionRunner?.emitBeforeAgentStart(
-				prompt,
-				images,
-				basePreparation.systemPrompt,
-				undefined,
-				signal,
-			);
-			// scient(SA-AGENT-PLUGINS): end
+			const result = await this.#extensionRunner?.emitBeforeAgentStart(prompt, images, basePreparation.systemPrompt);
 			laps.lap("hooksMs");
 			if (!isCurrent()) return cancelled;
 			// Overrides are opaque replacements, not string patches. Re-run only policy preparation
@@ -13316,7 +13398,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		try {
 			// scient(SA-AGENT-PLUGINS): begin - Return a steer cancelled during its hook to the editor.
 			if (!(await preparing) && this.#handlesPromptSubmit(options?.attribution)) {
-				this.#reportDroppedPrompt(text, { images, richText: options?.richText }, undefined);
+				this.#reportDroppedPrompt(text, { ...options, images }, undefined);
 			}
 			// scient(SA-AGENT-PLUGINS): end
 		} finally {
@@ -13383,7 +13465,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			});
 			// scient(SA-AGENT-PLUGINS): begin - Preserve the original draft, before expansion.
 			if (!queued && this.#handlesPromptSubmit(options?.attribution)) {
-				this.#reportDroppedPrompt(text, { images, richText: options?.richText }, undefined);
+				this.#reportDroppedPrompt(text, { ...options, images }, undefined);
 			}
 			// scient(SA-AGENT-PLUGINS): end
 			return;
@@ -13408,6 +13490,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			// user's prompt anchor, matching the live agent_start clear.
 			synthetic: true,
 		};
+		// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+		if (options.judged?.context) this.agent.followUp(this.#hookContextMessage(options.judged.context));
+		// scient(SA-AGENT-PLUGINS): end
 		this.agent.followUp(directive);
 		options.onPromptQueued?.([directive]);
 		this.#scheduleIdleQueueDrain();
@@ -13570,8 +13655,19 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			 * message is not queued, matching prompt()'s idle drop.
 			 */
 			promptGeneration?: number;
+			// scient(SA-AGENT-PLUGINS): begin - A submission keeps its place while hooks judge it.
+			/** The prompt this message comes from; without one it takes a place of its own. */
+			owner?: PromptDispatchOutcome;
+			/** See {@link SendUserMessageOptions.judged}. */
+			judged?: SubmissionJudgment;
+			// scient(SA-AGENT-PLUGINS): end
 		},
 	): Promise<boolean> {
+		// scient(SA-AGENT-PLUGINS): begin - A submission keeps its place while hooks judge it.
+		const owner: PromptDispatchOutcome = options?.owner ?? { sessionClaimed: false };
+		if (!options?.owner && options?.attribution !== "agent") owner.place = this.#takeSubmissionPlace(mode);
+		using _place = options?.owner ? undefined : { [Symbol.dispose]: () => this.#settleSubmission(owner) };
+		// scient(SA-AGENT-PLUGINS): end
 		while (this.#inputBlocked) await this.#inputBlocked;
 		using _writer = this.#independentMoveWriter.enter();
 		const attribution = options?.attribution ?? "user";
@@ -13597,7 +13693,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			}));
 		// scient(SA-AGENT-PLUGINS): begin - Direct prompts already ran the hook on their prepared input.
 		let pluginContext: CustomMessage | undefined;
-		if (!options?.preparedInput && this.#handlesPromptSubmit(attribution)) {
+		const judged = options?.judged;
+		if (judged && judged.text === text) {
+			if (judged.context) pluginContext = this.#hookContextMessage(judged.context);
+		} else if (!options?.preparedInput && this.#handlesPromptSubmit(attribution)) {
 			if (this.#promptGeneration !== generation) return false;
 			pluginContext = await this.#pluginPromptSubmit(input.model, attribution);
 			if (this.#promptGeneration !== generation) return false;
@@ -13639,6 +13738,12 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		if (options?.audios?.length) {
 			content.push(...options.audios);
 		}
+		// scient(SA-AGENT-PLUGINS): begin - Steers stay in order. A follow-up is held on its queue instead, unless only this run may take it.
+		if (owner.place !== undefined && (mode !== "followUp" || options?.requireActiveRun)) {
+			await this.#submissionOrder.earlier(owner.place, mode);
+			if (this.#promptGeneration !== generation) return false;
+		}
+		// scient(SA-AGENT-PLUGINS): end
 		if (
 			(mode !== "aside" && this.#sessionGeneration !== sessionGeneration) ||
 			(options?.promptGeneration !== undefined && this.#promptGeneration !== options.promptGeneration)
@@ -13690,6 +13795,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			timestamp ?? Date.now(),
 			rawText,
 			richText,
+			// scient(SA-AGENT-PLUGINS): begin - A submission keeps its place while hooks judge it.
+			owner.place,
+			// scient(SA-AGENT-PLUGINS): end
 		);
 		options?.onPromptQueued?.(queued);
 		options?.onPromptAdmitted?.();
@@ -13714,6 +13822,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		timestamp: number,
 		rawText: string,
 		richText?: readonly RichTextPart[],
+		// scient(SA-AGENT-PLUGINS): begin - A submission keeps its place while hooks judge it.
+		place?: number,
+		// scient(SA-AGENT-PLUGINS): end
 	): AgentMessage[] {
 		this.#allowQueuedMessageDrainRetry();
 		const userMessage: AgentMessage = {
@@ -13729,9 +13840,15 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		const group = [...companions, userMessage];
 		if (mode === "followUp") {
 			for (const message of group) this.agent.followUp(message);
+			// scient(SA-AGENT-PLUGINS): begin - A submission keeps its place while hooks judge it.
+			this.#arrangeQueued("followUp", group, place);
+			// scient(SA-AGENT-PLUGINS): end
 			return group;
 		}
 		for (const message of group) this.agent.steer(message);
+		// scient(SA-AGENT-PLUGINS): begin - A submission keeps its place while hooks judge it.
+		this.#arrangeQueued("steering", group, place);
+		// scient(SA-AGENT-PLUGINS): end
 		// Wake any listener parked on steering arrival (the ACP permission
 		// gate): the message is on the queue now, so its wait ends even
 		// though the streaming boundary poll has not run yet. The whole
@@ -13743,9 +13860,16 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	}
 
 	/** The {@link PromptOptions.followUps} batch for one prompt, or undefined without follow-ups. */
-	#createPromptFollowUps(drafts: readonly PromptFollowUp[] | undefined): PromptFollowUps | undefined {
+	// scient(SA-AGENT-PLUGINS): begin - A batch keeps its place while hooks judge it.
+	#createPromptFollowUps(
+		drafts: readonly PromptFollowUp[] | undefined,
+		owner: PromptDispatchOutcome,
+	): PromptFollowUps | undefined {
 		if (!drafts?.length) return undefined;
 		return new PromptFollowUps(drafts, released => {
+			// Behind a command, which gave its place up, they follow whatever it sent.
+			owner.place ??= this.#takeSubmissionPlace("followUp");
+			// scient(SA-AGENT-PLUGINS): end
 			this.#advisors.autoResumeSuppressed = false;
 			const timestamp = Date.now();
 			for (const item of released) {
@@ -13768,8 +13892,14 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 					timestamp,
 					item.rawText,
 					rich,
+					// scient(SA-AGENT-PLUGINS): begin - A batch keeps its place while hooks judge it.
+					owner.place,
+					// scient(SA-AGENT-PLUGINS): end
 				);
 			}
+			// scient(SA-AGENT-PLUGINS): begin - What was queued after the batch arrived runs after it.
+			this.#settleSubmission(owner);
+			// scient(SA-AGENT-PLUGINS): end
 			this.#scheduleIdleQueueDrain();
 		});
 	}
@@ -13823,11 +13953,52 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		return attribution !== "agent" && this.#extensionRunner?.portableHooks?.handles("UserPromptSubmit") === true;
 	}
 
+	/** The text a model gets of a custom message: with a skill the user invoked, its structured arguments too. */
+	#modelTextOf(message: Pick<CustomMessage, "customType" | "content" | "details" | "attribution">): string {
+		const isUserSkill = message.customType === SKILL_PROMPT_MESSAGE_TYPE && message.attribution === "user";
+		const details = isUserSkill ? readSkillPromptDetails(message.details) : undefined;
+		return projectSkillPromptText(message.content, details, this.#obfuscator);
+	}
+
 	/** Settles once the last submission's hooks did. */
 	#promptSubmitTail: Promise<void> = Promise.resolve();
 
 	/** Submissions whose hooks judge them, until each starts its turn, queues or drops; oldest first. */
 	#judgedTurns: { owner: PromptDispatchOutcome; done: Promise<void>; release: () => void }[] = [];
+
+	/** The order submissions arrived in; see {@link SubmissionOrder}. Empty while no hook judges them. */
+	readonly #submissionOrder = new SubmissionOrder();
+
+	/** A place for a submission arriving now, when hooks judge submissions. */
+	#takeSubmissionPlace(delivery: SubmissionDelivery): number | undefined {
+		if (!this.#handlesPromptSubmit()) return undefined;
+		return this.#submissionOrder.take(delivery, [
+			...this.agent.peekSteeringQueue(),
+			...this.agent.peekFollowUpQueue(),
+		]);
+	}
+
+	/** `owner` no longer holds its place: what was queued behind it may run. */
+	#settleSubmission(owner: PromptDispatchOutcome): void {
+		const place = owner.place;
+		owner.place = undefined;
+		if (this.#submissionOrder.settle(place)) this.#scheduleIdleQueueDrain();
+	}
+
+	/** Moves `group`, just queued, ahead of what arrived after `place`. */
+	#arrangeQueued(queue: "steering" | "followUp", group: readonly AgentMessage[], place: number | undefined): void {
+		if (place === undefined) return;
+		const queued = queue === "steering" ? this.agent.peekSteeringQueue() : this.agent.peekFollowUpQueue();
+		const arranged = this.#submissionOrder.arrange(queued, group, place);
+		if (arranged) this.agent.replaceQueue(queue, arranged);
+	}
+
+	/** Whether nothing queued may run yet because all of it arrived after a submission hooks still judge. */
+	#queueHeldForSubmission(): boolean {
+		return (
+			this.agent.peekSteeringQueue().length === 0 && this.#submissionOrder.holds(this.agent.peekFollowUpQueue()[0])
+		);
+	}
 
 	/** Whether a submission is being judged: it has the next turn, so a prompt sent now must queue behind it. */
 	get isJudgingPrompt(): boolean {
@@ -13850,14 +14021,21 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			if (this.isStreaming) owner.sessionClaimed = this.agent.state.isStreaming;
 			throw new AgentBusyError();
 		}
+		// The text a command returned arrives now: whatever the command sent went ahead of it.
+		owner.place ??= this.#takeSubmissionPlace(streamingBehavior);
 		const { promise, resolve } = Promise.withResolvers<void>();
 		this.#judgedTurns.push({ owner, done: promise, release: resolve });
 	}
 
-	/** Ends `owner`'s hold, if it has one: its turn is starting, or it will not start one. */
-	#releaseJudgedTurn(owner: PromptDispatchOutcome): void {
+	/**
+	 * Ends `owner`'s hold, if it has one: its turn is `starting`, or it will not start one, and then
+	 * what was queued meanwhile may.
+	 */
+	#releaseJudgedTurn(owner: PromptDispatchOutcome, starting = false): void {
 		const index = this.#judgedTurns.findIndex(turn => turn.owner === owner);
-		if (index !== -1) this.#judgedTurns.splice(index, 1)[0].release();
+		if (index === -1) return;
+		this.#judgedTurns.splice(index, 1)[0].release();
+		if (!starting) this.#scheduleIdleQueueDrain();
 	}
 
 	/** Settles once the submissions judged before `owner` (all of them, if it is not judged) ended their holds. */
@@ -13876,7 +14054,11 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	 * earlier one.
 	 * @throws {PluginHookPromptDeniedError} when a hook refuses the request.
 	 */
-	async #pluginPromptSubmit(text: string, attribution: MessageAttribution): Promise<CustomMessage | undefined> {
+	async #pluginPromptSubmit(
+		text: string,
+		attribution: MessageAttribution,
+		signal?: AbortSignal,
+	): Promise<CustomMessage | undefined> {
 		const runner = this.#extensionRunner;
 		if (!runner || !this.#handlesPromptSubmit(attribution)) return undefined;
 		const controller = new AbortController();
@@ -13887,21 +14069,54 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		this.#promptSubmitTail = promise;
 		try {
 			await earlier;
-			outcome = await runner.emitPortablePromptSubmit(text, controller.signal);
+			outcome = await runner.emitPortablePromptSubmit(
+				text,
+				signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
+			);
 		} finally {
 			resolve();
 			this.#commandAbortControllers.delete(controller);
 		}
 		if (outcome?.denial !== undefined) throw new PluginHookPromptDeniedError(outcome.denial);
-		if (outcome?.context === undefined) return undefined;
+		return outcome?.context === undefined ? undefined : this.#hookContextMessage(outcome.context);
+	}
+
+	/** The hidden message that carries what hooks added for the agent. */
+	#hookContextMessage(context: string): CustomMessage {
 		return {
 			role: "custom",
 			customType: PORTABLE_HOOK_CONTEXT_MESSAGE_TYPE,
-			content: outcome.context,
+			content: context,
 			display: false,
 			attribution: "agent",
 			timestamp: Date.now(),
 		};
+	}
+
+	/** Whether plugin hooks judge what a person or host submits here. */
+	get judgesSubmissions(): boolean {
+		return this.#handlesPromptSubmit();
+	}
+
+	/**
+	 * Judges text a person or host submitted that does not itself become a prompt (see `scient/submissions.ts`).
+	 * @throws {PluginHookPromptDeniedError} when a hook refuses it, {@link PromptDroppedError} when it was cancelled.
+	 */
+	async judgeSubmission(
+		text: string,
+		options?: { richText?: readonly RichTextPart[]; signal?: AbortSignal },
+	): Promise<SubmissionJudgment> {
+		const generation = this.#promptGeneration;
+		const { model } = await this.#prepareUserInput(text, options?.richText, true, { deferMentions: true });
+		const context = await this.#pluginPromptSubmit(model, "user", options?.signal);
+		options?.signal?.throwIfAborted();
+		if (generation !== this.#promptGeneration || this.#isDisposed) throw new PromptDroppedError();
+		return { text, ...(context && { context: this.#getCustomMessageTextContent(context) }) };
+	}
+
+	/** Gives the agent the context of a judged text that reaches it as something other than a prompt. */
+	async addJudgmentContext(judged: SubmissionJudgment | undefined): Promise<void> {
+		if (judged?.context) await this.sendCustomMessage(this.#hookContextMessage(judged.context));
 	}
 	// scient(SA-AGENT-PLUGINS): end
 	/**
@@ -13910,7 +14125,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	 */
 	#reportDroppedPrompt(
 		text: string,
-		options: Pick<PromptOptions, "images" | "richText" | "synthetic"> | undefined,
+		// scient(SA-AGENT-PLUGINS): begin - a dropped prompt comes back with every attachment.
+		options: Pick<PromptOptions, "images" | "audios" | "richText" | "synthetic"> | undefined,
+		// scient(SA-AGENT-PLUGINS): end
 		followUps: PromptFollowUps | undefined,
 		reason?: string,
 	): void {
@@ -13920,8 +14137,14 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			text: this.#providerBoundary.obfuscateText(text) ?? text,
 			...(options?.richText && { richText: options.richText }),
 			...(options?.images?.length && { images: options.images }),
+			// scient(SA-AGENT-PLUGINS): begin - a dropped prompt comes back with every attachment.
+			...(options?.audios?.length && { audios: options.audios }),
+			// scient(SA-AGENT-PLUGINS): end
 			...(reason !== undefined && { reason }),
 			...(unsent.length > 0 && { followUps: unsent }),
+			// scient(SA-AGENT-PLUGINS): begin - what a hook refused or held comes back beside a newer draft.
+			...(this.#handlesPromptSubmit() && { joinsDraft: true as const }),
+			// scient(SA-AGENT-PLUGINS): end
 		});
 	}
 
@@ -14024,6 +14247,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			this.#queuedMessageDrainScheduled ||
 			this.#queueDrainPauseDepth > 0 ||
 			this.#queuedMessageDrainBlocked ||
+			// scient(SA-AGENT-PLUGINS): begin - The next turn is the judged prompt's; its release drains the queue.
+			this.isJudgingPrompt ||
+			this.#queueHeldForSubmission() ||
+			// scient(SA-AGENT-PLUGINS): end
 			!this.#canAutoContinueForFollowUp() ||
 			!this.agent.hasQueuedMessages()
 		) {
@@ -14035,6 +14262,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			queuedOnly: true,
 			shouldContinue: () => {
 				this.#queuedMessageDrainScheduled = false;
+				// scient(SA-AGENT-PLUGINS): begin - The next turn is the judged prompt's; its release drains the queue.
+				if (this.isJudgingPrompt || this.#queueHeldForSubmission()) return false;
+				// scient(SA-AGENT-PLUGINS): end
 				return (
 					this.#queueDrainPauseDepth === 0 && this.#canAutoContinueForFollowUp() && this.agent.hasQueuedMessages()
 				);
@@ -14334,6 +14564,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			onPromptAdmitted?: () => void;
 			/** Called synchronously with the messages pushed onto the queue. See {@link PromptOptions.onPromptQueued}. */
 			onPromptQueued?: (queued: readonly AgentMessage[]) => void;
+			// scient(SA-AGENT-PLUGINS): begin - A submission keeps its place while hooks judge it.
+			owner?: PromptDispatchOutcome;
+			// scient(SA-AGENT-PLUGINS): end
 		},
 	): Promise<boolean> {
 		// Captured before the normalization await below — see #sessionGeneration's doc comment.
@@ -14365,6 +14598,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		const normalizedAppMessage = preprocessed
 			? { ...appMessage, content: preprocessed.content }
 			: await this.#normalizeAgentMessageImages(appMessage);
+		// scient(SA-AGENT-PLUGINS): begin - Steers stay in order. A follow-up is held on its queue instead.
+		const place = options?.owner?.place;
+		if (place !== undefined && deliverAs !== "followUp") await this.#submissionOrder.earlier(place, deliverAs);
+		// scient(SA-AGENT-PLUGINS): end
 		if (deliverAs === "aside") {
 			if (await this.#sessionGenerationChanged(sessionGeneration)) return false;
 			// Non-interrupting: rides the same step-boundary aside poll as
@@ -14388,6 +14625,13 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			for (const notice of prependMessages) this.agent.steer(notice);
 			this.agent.steer(normalizedAppMessage);
 		}
+		// scient(SA-AGENT-PLUGINS): begin - A submission keeps its place while hooks judge it.
+		this.#arrangeQueued(
+			deliverAs === "followUp" ? "followUp" : "steering",
+			[...prependMessages, normalizedAppMessage],
+			place,
+		);
+		// scient(SA-AGENT-PLUGINS): end
 		onPromptQueued?.([...prependMessages, normalizedAppMessage]);
 		onPromptAdmitted?.();
 		this.#scheduleIdleQueueDrain();
@@ -14458,7 +14702,14 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 		// live agent turn this message was queued into, counts as a claim.
 		const release = this.#maintenance.claimPendingResume();
 		const outcome: PromptDispatchOutcome = { sessionClaimed: false };
-		if (!release) return this.#dispatchCustomMessage(message, options, outcome);
+		// scient(SA-AGENT-PLUGINS): begin - What is sent as the user's keeps its place while hooks judge it.
+		const { attribution, excludeFromContext } = normalizeCustomMessagePayload<T>(message);
+		if (attribution === "user" && !excludeFromContext && options?.deliverAs !== "nextTurn") {
+			outcome.place = this.#takeSubmissionPlace(options?.deliverAs ?? "steer");
+		}
+		using _place = { [Symbol.dispose]: () => this.#settleSubmission(outcome) };
+		if (!release) return await this.#dispatchCustomMessage(message, options, outcome);
+		// scient(SA-AGENT-PLUGINS): end
 		try {
 			return await this.#dispatchCustomMessage(message, options, outcome);
 		} finally {
@@ -14485,6 +14736,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			options?.triggerTurn || options?.deliverAs === "aside"
 				? this.#maintenance.waitForContextReplacement()
 				: undefined;
+		// scient(SA-AGENT-PLUGINS): begin - What is sent as the user's keeps its place while hooks judge it.
+		this.#submissionOrder.yield(outcome.place, contextReplacement !== undefined);
+		// scient(SA-AGENT-PLUGINS): end
 		if (contextReplacement) {
 			const promptGeneration = this.#promptGeneration;
 			await contextReplacement;
@@ -14505,6 +14759,25 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			}
 		}
 		const normalizedPayload = normalizeCustomMessagePayload<T>(message);
+		// scient(SA-AGENT-PLUGINS): begin - What an SDK host or an extension sends as the user's text is judged as
+		// `sendUserMessage` is. By default these messages are the agent's or the extension's own, and are not.
+		const { attribution, excludeFromContext } = normalizedPayload;
+		let hookContext: CustomMessage | undefined;
+		if (attribution === "user" && !excludeFromContext && this.#handlesPromptSubmit()) {
+			const promptGeneration = this.#promptGeneration;
+			hookContext = await this.#pluginPromptSubmit(this.#modelTextOf(normalizedPayload), "user");
+			// Steers and asides stay in order. A follow-up is held on its queue instead.
+			const delivery = options?.deliverAs ?? "steer";
+			if (outcome.place !== undefined && delivery !== "followUp") {
+				await this.#submissionOrder.earlier(outcome.place, delivery === "aside" ? "aside" : "steer");
+			}
+			if (this.#isDisposed || (await this.#sessionGenerationChanged(sessionGeneration))) return false;
+			// As above: an abort supersedes only the turn.
+			if (this.#promptGeneration !== promptGeneration) {
+				options = { ...options, triggerTurn: false, deliverAs: undefined };
+			}
+		}
+		// scient(SA-AGENT-PLUGINS): end
 		const suppressQueueChip = options?.deliverAs === "nextTurn" || options?.deliverAs === "aside";
 		const details =
 			options?.queueChipText && !suppressQueueChip
@@ -14542,6 +14815,18 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				deliverAs: options?.deliverAs === "nextTurn" ? "nextTurn" : undefined,
 			};
 		}
+		// scient(SA-AGENT-PLUGINS): begin - The hooks' context goes right ahead of its message, on a queue as one group.
+		const { deliverAs } = options ?? {};
+		if (hookContext && !(this.isStreaming && deliverAs !== "nextTurn" && deliverAs !== "aside")) {
+			const context = hookContext;
+			hookContext = undefined;
+			await this.#dispatchCustomMessage(
+				context,
+				{ deliverAs: this.isStreaming ? deliverAs : undefined },
+				{ sessionClaimed: false },
+			);
+		}
+		// scient(SA-AGENT-PLUGINS): end
 		if (this.isStreaming) {
 			// Queued into a turn the agent owns: that turn holds the session. Busy only
 			// from another prompt's setup claims nothing (that prompt decides).
@@ -14561,15 +14846,23 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			}
 			this.#allowQueuedMessageDrainRetry();
 
+			// scient(SA-AGENT-PLUGINS): begin - What is sent as the user's keeps its place while hooks judge it.
+			const group = hookContext ? [hookContext, normalizedAppMessage] : [normalizedAppMessage];
 			if (options?.deliverAs === "followUp") {
-				this.agent.followUp(normalizedAppMessage);
+				for (const queued of group) this.agent.followUp(queued);
+				this.#arrangeQueued("followUp", group, outcome.place);
 			} else {
-				this.agent.steer(normalizedAppMessage);
+				for (const queued of group) this.agent.steer(queued);
+				this.#arrangeQueued("steering", group, outcome.place);
 			}
+			// scient(SA-AGENT-PLUGINS): end
 			this.#scheduleIdleQueueDrain();
 			return false;
 		}
 
+		// scient(SA-AGENT-PLUGINS): begin - From here on it is in the session or starts a run, which may take what came later.
+		this.#settleSubmission(outcome);
+		// scient(SA-AGENT-PLUGINS): end
 		if (options?.deliverAs === "nextTurn") {
 			if (options?.triggerTurn) {
 				if (this.#clientBridge?.deferAgentInitiatedTurns) {
@@ -14689,6 +14982,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				!(await this.#queueUserMessage(text, images, queueMode, {
 					attribution: options?.attribution,
 					rawText: text,
+					// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+					...(options?.judged && { judged: options.judged }),
+					// scient(SA-AGENT-PLUGINS): end
 				}))
 			) {
 				throw new PromptDroppedError();
@@ -14712,6 +15008,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 			images,
 			streamingBehavior: deliveredAsAside ? "aside" : "steer",
 			throwOnDrop: true,
+			// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+			...(options?.judged && { judged: options.judged }),
+			// scient(SA-AGENT-PLUGINS): end
 		});
 	}
 
@@ -18139,6 +18438,32 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				`Model ${modelDescription} does not support tools: false for ephemeral turns because its transport requires native tools.`,
 			);
 		}
+		// scient(SA-AGENT-PLUGINS): begin - A side question is a submission of its own (spec §7.3.5), judged without holding main's turn.
+		let submissionContext: string | undefined;
+		if (args.submission !== undefined && this.#handlesPromptSubmit()) {
+			args.onSubmissionJudged?.();
+			const judgment = await this.#extensionRunner?.emitPortablePromptSubmit(args.submission, args.signal);
+			assertEphemeralTurnReady();
+			if (judgment?.denial !== undefined) throw new PluginHookPromptDeniedError(judgment.denial);
+			submissionContext = judgment?.context;
+			args.onSubmissionJudged?.({
+				text: args.submission,
+				...(submissionContext !== undefined && { context: submissionContext }),
+			});
+		} else if (args.submission !== undefined) {
+			// Hooks that were on when the caller stored it have since gone.
+			args.onSubmissionJudged?.({ text: args.submission });
+		}
+		assertEphemeralTurnReady();
+		// A side question can be the root agent's first request: SessionStart precedes it (spec §7.3.4).
+		const started =
+			args.submission === undefined
+				? undefined
+				: await this.#extensionRunner?.emitPortableSessionStart(args.signal, true);
+		assertEphemeralTurnReady();
+		const startContext = started && this.#getCustomMessageTextContent(started);
+		const promptText = [startContext, submissionContext, args.promptText].filter(Boolean).join("\n\n");
+		// scient(SA-AGENT-PLUGINS): end
 		// Images, those of earlier side turns too, get a prompt's handling: normalized for the model. The
 		// provider-context transform describes them for a text-only one.
 		const promptImages = await this.#normalizeImagesForModel(args.promptImages);
@@ -18170,7 +18495,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 					})
 				: sideChannelNoToolsReminder;
 		const snapshot = this.#buildEphemeralSnapshot(
-			args.promptText,
+			// scient(SA-AGENT-PLUGINS): begin - The prompt carries its hook context.
+			promptText,
+			// scient(SA-AGENT-PLUGINS): end
 			history,
 			promptImages,
 			args.conversationKey,
@@ -18297,6 +18624,10 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				const runnableStop = roundMessage.stopReason === "toolUse" || roundMessage.stopReason === "stop";
 				if (calls.length === 0 || resolved || !runnableStop) break;
 				const batch = { batchId: `side:${Snowflake.next()}`, total: calls.length, toolCalls: calls };
+				// scient(SA-AGENT-PLUGINS): begin - PostToolUse context reaches the side model that made the calls (spec §7.3.7).
+				const reported: string[][] = calls.map(() => []);
+				const collects = this.#extensionRunner?.portableHooks?.handles("PostToolUse") === true;
+				// scient(SA-AGENT-PLUGINS): end
 				// Past the budget, one last round answers every call with a refusal so the model replies.
 				const results = await Promise.all(
 					calls.map((call, index) =>
@@ -18306,11 +18637,25 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 									index,
 									total: batch.total,
 									toolCalls: batch.toolCalls.map(({ id, name }) => ({ id, name })),
+									// scient(SA-AGENT-PLUGINS): begin - As the main loop does, collect what the call's handlers add.
+									...(collects && { addAdditionalContext: text => reported[index].push(text) }),
+									// scient(SA-AGENT-PLUGINS): end
 								})
 							: sideToolResult(call, "The tool budget for this side turn is spent; answer from what you have."),
 					),
 				);
 				roundMessages.push(roundMessage, ...results);
+				// scient(SA-AGENT-PLUGINS): begin - After the results it belongs to, as in the main loop.
+				const additionalContext = joinAdditionalContext(reported.flat());
+				if (additionalContext !== undefined) {
+					roundMessages.push({
+						role: "developer",
+						content: [{ type: "text", text: additionalContext }],
+						attribution: "agent",
+						timestamp: Date.now(),
+					});
+				}
+				// scient(SA-AGENT-PLUGINS): end
 				assertEphemeralTurnReady();
 				context = obfuscateProviderContext(this.#obfuscator, {
 					...sideContext,
@@ -18341,6 +18686,9 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 				args.dedupeReply === false ? replyText.trim() : dedupeEphemeralReply(replyText.trim(), args.replyMaxBytes),
 			assistantMessage: sanitizedMessage,
 			messages: [...roundMessages, sanitizedMessage],
+			// scient(SA-AGENT-PLUGINS): begin - A retry of one submission needs the context it was given.
+			...(submissionContext && { submissionContext }),
+			// scient(SA-AGENT-PLUGINS): end
 		};
 	}
 

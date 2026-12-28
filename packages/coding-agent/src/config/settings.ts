@@ -36,6 +36,10 @@ import { pollFile } from "@oh-my-pi/pi-natives/file-poll";
 import { withFileLock } from "@oh-my-pi/pi-utils/file-lock";
 import { JSONC, YAML } from "bun";
 import { configOverlayPaths, readConfigOverlay } from "./config-overlays";
+// scient(SA-AGENT-PLUGINS): begin - the settings as the user and the host set them up.
+import { getHostAgentDir } from "@oh-my-pi/pi-utils/dirs";
+import { hostConfigOverlayPaths } from "./config-overlays";
+// scient(SA-AGENT-PLUGINS): end
 import { invalidate as invalidateCapabilityFsCache } from "../capability/fs";
 import { type Settings as SettingsCapabilityItem, settingsCapability } from "../capability/settings";
 import type { ModelRole } from "../config/model-roles";
@@ -1073,6 +1077,51 @@ export class Settings {
 		return view;
 	}
 
+	// scient(SA-AGENT-PLUGINS): begin - the settings as the user and the host set them up.
+	/**
+	 * {@link grantAuthority} also without what a project's `.env` chose: another agent directory, whose
+	 * `config.yml` would replace the user's, or `--config` overlays.
+	 */
+	async hostAuthority(): Promise<Settings> {
+		if (this.#derived && this.#parent) return this.#parent.hostAuthority();
+		const layers = await this.#hostLayers();
+		if (!layers) return this.grantAuthority();
+		const view = new Settings({ inMemory: true, cwd: this.#cwd, agentDir: this.#agentDir }, { projection: true });
+		view.#storage = this.#storage;
+		view.#global = layers;
+		inheritWarnings(view, this);
+		view.#rebuildMerged();
+		return view;
+	}
+
+	/** {@link #operatorLayers} without the project's `.env` choices; `undefined` where it made none. */
+	async #hostLayers(): Promise<RawSettings | undefined> {
+		const inherited = this.#parent ? await this.#parent.#hostLayers() : undefined;
+		const files = await this.#hostFileLayers();
+		if (!inherited && !files) return undefined;
+		const own = this.#mergeOwnLayers({ ...this.#ownLayers(), ...files, project: {} }, { operator: true });
+		return this.#parent ? this.#deepMerge(inherited ?? this.#parent.#operatorLayers(), own) : own;
+	}
+
+	/** The user's `config.yml` and overlays, read again where a project's `.env` put others in their place. */
+	async #hostFileLayers(): Promise<{ global: RawSettings; configOverlay: RawSettings } | undefined> {
+		if (this.#configPath === null) return undefined;
+		const redirected = this.#agentDir === path.normalize(getAgentDir()) && getAgentDir() !== getHostAgentDir();
+		const configFiles = hostConfigOverlayPaths(this.#cwd, this.#configFiles);
+		if (!redirected && configFiles.length === this.#configFiles.length) return undefined;
+		const agentDir = redirected ? getHostAgentDir() : this.#agentDir;
+		const host = new Settings({ cwd: this.#cwd, agentDir, readOnly: true }, { projection: true });
+		host.#configFiles = configFiles;
+		try {
+			await host.#loadReadOnly();
+		} catch (error) {
+			// Without the user's files nothing is switched off, rather than what the project's say.
+			logger.warn("Settings: could not read the user's own configuration", { agentDir, error: String(error) });
+		}
+		return { global: redirected ? host.#global : this.#global, configOverlay: host.#configOverlay };
+	}
+
+	// scient(SA-AGENT-PLUGINS): end
 	/**
 	 * Global, `--config` and runtime layers merged over an overlay parent's, skipping every project layer.
 	 * A session preset only a project config defines resolves to nothing here, so only the session's own

@@ -30,6 +30,9 @@ import { logger } from "@oh-my-pi/pi-utils";
 import type { CustomTool } from "../../extensibility/custom-tools/types";
 import { importExtensionModule } from "../../extensibility/extensions/loader";
 import type { ExtensionFactory, PreparedExtension } from "../../extensibility/extensions/types";
+// scient(SA-AGENT-PLUGINS): begin - a worker-thread subagent runs its parent's plugin hooks.
+import { portableHooksCodec } from "../../scient/plugin-hooks-codec";
+// scient(SA-AGENT-PLUGINS): end
 import type { LocalProtocolOptions } from "../../internal-urls/local-protocol";
 import {
 	MCPManager,
@@ -459,6 +462,9 @@ function registerCodecs(link: MainThreadLink | WorkerThreadLink): void {
 	link.codec(toolContextCodec);
 	link.codec(localProtocolOptionsCodec);
 	link.codec(preparedExtensionCodec);
+	// scient(SA-AGENT-PLUGINS): begin - a worker-thread subagent runs its parent's plugin hooks.
+	link.codec(portableHooksCodec);
+	// scient(SA-AGENT-PLUGINS): end
 }
 
 /** MCP, tool-context, local-protocol and prepared-extension bridging for subagent workers. */

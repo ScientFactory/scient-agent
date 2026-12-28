@@ -7,8 +7,9 @@
  * something its event does not define) is reported and contributes nothing: it never blocks the
  * user and never decides anything.
  */
-import { filterChildShellEnv, logger, prompt } from "@oh-my-pi/pi-utils";
-import { getDotenvProjectDir } from "@oh-my-pi/pi-utils/dotenv-pin";
+import { logger, untilAborted, prompt } from "@oh-my-pi/pi-utils";
+import { filterProcessEnv, stripGitRepoLocationEnv } from "@oh-my-pi/pi-utils/env";
+import { hostEnv } from "@oh-my-pi/pi-utils/scient/host-env";
 import type {
 	PortableHookEvent,
 	PortableHookHandler,
@@ -27,6 +28,7 @@ import {
 } from "./tool-profiles";
 
 export type { PortableHookEvent, PortableHookPlugin } from "../../discovery/agent-plugin-hooks-format";
+export { PluginHookPromptDeniedError } from "./prompt-denied";
 export { isPortableProfiledTool, type PortableProfiledTool, type PortableToolProfile } from "./tool-profiles";
 
 /** Custom message type of hook-supplied context in the transcript. */
@@ -79,14 +81,24 @@ export interface PortableHooksOptions {
 	maxOutputBytes?: number;
 }
 
+/** SessionStart of one root session, until a main request carries its context. */
+interface SessionStartRun {
+	/** What each handler that ran to its end answered. */
+	finished: Map<string, HandlerOutcome>;
+	/** Settles when no request is running handlers. */
+	tail: Promise<void>;
+}
+
 interface HandlerResult {
 	plugin: PortableHookPlugin;
 	value: Record<string, unknown>;
 }
 
-/** The environment the agent's own `bash` commands start from. */
-function agentShellEnv(): Record<string, string> {
-	return { ...filterChildShellEnv(process.env, getDotenvProjectDir()), ...buildNonInteractiveEnv() };
+/** The host's and the user's environment, set up as for the agent's own `bash` commands. */
+function handlerEnv(): Record<string, string> {
+	const env = filterProcessEnv(hostEnv());
+	stripGitRepoLocationEnv(env);
+	return { ...env, ...buildNonInteractiveEnv() };
 }
 
 function nonEmptyString(value: unknown): value is string {
@@ -148,39 +160,54 @@ export interface PortablePromptSubmitOutcome {
 	context?: string;
 }
 
-/** A request a UserPromptSubmit hook refused; nothing of it reaches the agent (spec §7.3.5). */
-export class PluginHookPromptDeniedError extends Error {
-	constructor(message: string) {
-		super(message);
-		this.name = "PluginHookPromptDeniedError";
-	}
-}
-
 export class PortableHooks {
-	readonly #plugins: readonly PortableHookPlugin[];
+	#plugins: readonly PortableHookPlugin[];
 	readonly #options: PortableHooksOptions;
-	#rootSessionId: (() => string) | undefined;
-	/** Root sessions whose SessionStart already ran. */
+	#rootSessionId: (() => string | undefined) | undefined;
+	/** Root sessions past SessionStart: its context, if any, joined their first main request. */
 	readonly #started = new Set<string>();
+	/** SessionStart runs whose context no main request carries yet, by root session. */
+	readonly #starting = new Map<string, SessionStartRun>();
 	/** Root sessions known to be new: a SessionStart still applies though they hold messages (a fork). */
 	readonly #fresh = new Set<string>();
 	/** Allows still valid for one pending call, keyed by `tool_use_id`, with the input they were given for. */
 	readonly #allowed = new Map<string, string>();
 	/** Failure diagnostics already shown, so a broken handler does not flood the user. */
-	readonly #reported = new Set<string>();
+	readonly #reported: Set<string>;
 
-	constructor(plugins: readonly PortableHookPlugin[], options: PortableHooksOptions = {}) {
+	/** `spawner`: the hooks of the session that spawned this one, which reports the same root session. */
+	constructor(plugins: readonly PortableHookPlugin[], options: PortableHooksOptions = {}, spawner?: PortableHooks) {
 		this.#plugins = plugins;
 		this.#options = options;
+		this.#reported = spawner ? spawner.#reported : new Set();
+		if (spawner) this.#rootSessionId = () => spawner.#rootSessionId?.();
+	}
+
+	/**
+	 * The hooks for a session spawned now: those this one runs, whatever either of them switches to
+	 * later, reporting the same root session.
+	 */
+	forSpawned(): PortableHooks {
+		return new PortableHooks(this.#plugins, this.#options, this);
 	}
 
 	get plugins(): readonly PortableHookPlugin[] {
 		return this.#plugins;
 	}
 
+	/** Runs `plugins` from the next event on; an event already running keeps the handlers it started. */
+	replacePlugins(plugins: readonly PortableHookPlugin[]): void {
+		this.#plugins = plugins;
+	}
+
 	/** Whether any enabled plugin has a handler for `event`. */
 	handles(event: PortableHookEvent): boolean {
 		return this.#plugins.some(plugin => (plugin.handlers[event]?.length ?? 0) > 0);
+	}
+
+	/** The root session's id now, once one is bound. */
+	get rootSessionId(): string | undefined {
+		return this.#rootSessionId?.();
 	}
 
 	/** Binds the root session whose live id every invocation reports as `session_id`. */
@@ -193,24 +220,51 @@ export class PortableHooks {
 		this.#fresh.add(sessionId);
 	}
 
+	/** Whether the root session has yet to pass SessionStart, which its first model request does. */
+	sessionStartPending(scope: PortableHookScope): boolean {
+		return !this.#started.has(this.#sessionId(scope));
+	}
+
 	/**
-	 * Runs SessionStart once for a new root session before its first model request. `isNew` is
-	 * whether the session held no conversation when the request was prepared; a resumed session
-	 * with the same id does not qualify (spec §7.3.4).
+	 * Runs SessionStart for a new root session before its first model request and returns the context
+	 * that request must carry. `isNew` is whether the session held no conversation when the request was
+	 * prepared; a resumed session with the same id does not qualify (spec §7.3.4).
+	 *
+	 * Each handler runs to its end once. A request abandoned meanwhile stops only the handlers still
+	 * running; the next request runs those and carries every result. A `side` request (`/btw` before any
+	 * main request) needs the context too, and leaves it for the first main request, whose history
+	 * does not hold the side one.
 	 */
-	async sessionStart(scope: PortableHookScope, isNew: boolean): Promise<PortableHookContribution[]> {
+	async sessionStart(scope: PortableHookScope, isNew: boolean, side = false): Promise<PortableHookContribution[]> {
 		const sessionId = this.#sessionId(scope);
 		if (this.#started.has(sessionId)) return [];
-		this.#started.add(sessionId);
-		if (!isNew && !this.#fresh.delete(sessionId)) return [];
-		if (!this.handles("SessionStart")) return [];
-		const results = await this.#invoke("SessionStart", {}, scope);
-		// The request was abandoned, so its context never reached the agent: the session is still new
-		// and its next request runs SessionStart again, even if the abandoned one left a message behind.
-		if (scope.signal?.aborted) {
-			this.#started.delete(sessionId);
-			this.#fresh.add(sessionId);
-			return [];
+		let run = this.#starting.get(sessionId);
+		if (!run) {
+			if (!isNew && !this.#fresh.has(sessionId)) {
+				this.#started.add(sessionId);
+				return [];
+			}
+			run = { finished: new Map(), tail: Promise.resolve() };
+			this.#starting.set(sessionId, run);
+		}
+		const earlier = run.tail;
+		const { promise, resolve } = Promise.withResolvers<void>();
+		run.tail = Promise.all([earlier, promise]).then(() => {});
+		let results: HandlerResult[];
+		try {
+			await untilAborted(scope.signal, earlier).catch(() => {});
+			if (scope.signal?.aborted) return [];
+			if (this.#started.has(sessionId)) return [];
+			results = await this.#invoke("SessionStart", {}, scope, run.finished);
+		} finally {
+			resolve();
+		}
+		// Abandoned: no request carries the context yet.
+		if (scope.signal?.aborted) return [];
+		if (!side) {
+			this.#started.add(sessionId);
+			this.#starting.delete(sessionId);
+			this.#fresh.delete(sessionId);
 		}
 		return results.map(({ plugin, value }) => ({
 			plugin: plugin.displayName,
@@ -294,11 +348,15 @@ export class PortableHooks {
 		return this.#rootSessionId?.() ?? scope.sessionId;
 	}
 
-	/** Invokes every handler for `event` concurrently with one input; returns the valid results. */
+	/**
+	 * Invokes every handler for `event` concurrently with one input; returns the valid results. A handler
+	 * with an outcome in `finished` is not run again, and those that end before an abort are added to it.
+	 */
 	async #invoke(
 		event: PortableHookEvent,
 		fields: Record<string, unknown>,
 		scope: PortableHookScope,
+		finished?: Map<string, HandlerOutcome>,
 	): Promise<HandlerResult[]> {
 		const jobs: Array<{ plugin: PortableHookPlugin; handler: PortableHookHandler }> = [];
 		for (const plugin of this.#plugins) {
@@ -306,16 +364,22 @@ export class PortableHooks {
 		}
 		if (jobs.length === 0) return [];
 		const input = { hook_event_name: event, session_id: this.#sessionId(scope), cwd: scope.cwd, ...fields };
-		const env = (this.#options.env ?? agentShellEnv)();
+		const env = (this.#options.env ?? handlerEnv)();
 		const outcomes = await Promise.all(
-			jobs.map(({ plugin, handler }) =>
-				invokePortableHookHandler(plugin, handler, input, {
+			jobs.map(async ({ plugin, handler }) => {
+				// The plugin's position of the handler, not its object: a refresh reads the same plugin anew.
+				const key = `${plugin.root}\0${plugin.handlers[event]?.indexOf(handler)}\0${JSON.stringify([handler.command, handler.args])}`;
+				const known = finished?.get(key);
+				if (known) return known;
+				const outcome = await invokePortableHookHandler(plugin, handler, input, {
 					env,
 					timeoutMs: this.#options.timeoutMs,
 					maxOutputBytes: this.#options.maxOutputBytes,
 					signal: scope.signal,
-				}).catch((error: unknown): HandlerOutcome => ({ kind: "failure", message: String(error) })),
-			),
+				}).catch((error: unknown): HandlerOutcome => ({ kind: "failure", message: String(error) }));
+				if (outcome.kind !== "failure" || !scope.signal?.aborted) finished?.set(key, outcome);
+				return outcome;
+			}),
 		);
 		const results: HandlerResult[] = [];
 		outcomes.forEach((outcome, index) => {

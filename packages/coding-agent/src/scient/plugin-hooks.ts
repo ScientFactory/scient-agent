@@ -2,18 +2,28 @@
  * Which portable plugin hooks a session runs, and how its subagents inherit them.
  *
  * A root session loads the hooks of every enabled Agent Plugin (agent-plugins roots, `--plugin-dir`,
- * opted-in Codex plugins) unless the host turned them off. Its subagents share the same
- * {@link PortableHooks}, so every event reports the root session's id; the engine travels with the
- * prepared extensions every spawn path already forwards. A subagent that cannot share the object (a
- * worker thread receives only plain data; an isolated worktree run discovers its own extensions)
- * uses the forwarded plugin definitions or discovers its own and reports the root id it was given.
+ * opted-in Codex plugins, packages the host maps) unless the host turned them off. A project's own
+ * plugins count too, on the terms its extension modules get: they load without a prompt wherever
+ * extension discovery runs, follow the session's project, and never where discovery is off. What a
+ * project adds never replaces, hides or switches off a hook the user or the host set up.
+ *
+ * Its subagents run the hooks it runs when it spawns them and report its session id; what either
+ * switches to later is its own. Every spawn path hands them on as `pluginHooks`: the hooks, or `null`
+ * for a session that runs none, so a switch decided for the parent is never decided again for the child.
+ * Absent, nobody decided (an SDK host spawned the child itself) and the child looks for its own.
  */
-import { filterChildShellEnv, logger } from "@oh-my-pi/pi-utils";
-import { getDotenvProjectDir } from "@oh-my-pi/pi-utils/dotenv-pin";
+import { logger } from "@oh-my-pi/pi-utils";
+import { hostEnvValue, unsureEnvNames } from "@oh-my-pi/pi-utils/scient/host-env";
 import { type AgentPluginHooks, agentPluginHooksCapability } from "../capability/agent-plugin-hooks";
 import { loadCapability } from "../capability/index";
-import type { PreparedExtension } from "../extensibility/extensions/types";
-import { PortableHooks } from "../extensibility/portable-hooks";
+import type { EffectiveExtensionRoots } from "../capability/types";
+import type { Settings } from "../config/settings";
+import { loadHostMappedHooks } from "../discovery/agent-plugins";
+import { formatPortableHookContext, formatPortablePromptDenial, PortableHooks } from "../extensibility/portable-hooks";
+import { PluginHookPromptDeniedError } from "../extensibility/portable-hooks/prompt-denied";
+import { cfgExtensions } from "../extensibility/settings";
+import { hostPluginDataDirs } from "./plugin-data-dirs";
+import { withJudgmentContext } from "./submissions";
 
 /**
  * Host switch: `SCIENT_AGENT_DISABLE_PLUGIN_HOOKS=1` runs the session and its subagents without
@@ -22,85 +32,153 @@ import { PortableHooks } from "../extensibility/portable-hooks";
  */
 export const DISABLE_PLUGIN_HOOKS_ENV = "SCIENT_AGENT_DISABLE_PLUGIN_HOOKS";
 
-/** Source id of the prepared-extension entry that carries a tree's hooks to its subagents. */
-export const PLUGIN_HOOKS_SOURCE_ID = "<agent-plugin-hooks>";
-
-const sharedHooks = new WeakMap<PreparedExtension, PortableHooks>();
-
 /**
- * Whether the host turned portable plugin hooks off for this process. The runtime loads the launch
- * folder's `.env` into `process.env`; a project must not switch off the user's deny hooks that way.
+ * Whether the host turned portable plugin hooks off for this process. A project must not switch off
+ * the user's deny hooks through its `.env`.
  */
 function pluginHooksDisabledByHost(): boolean {
-	const env = filterChildShellEnv(process.env, getDotenvProjectDir());
-	const value = env[DISABLE_PLUGIN_HOOKS_ENV]?.trim().toLowerCase();
+	const value = hostEnvValue(DISABLE_PLUGIN_HOOKS_ENV)?.trim().toLowerCase();
 	return value !== undefined && value !== "" && value !== "0" && value !== "false";
 }
 
-async function loadPluginHooks(cwd: string): Promise<PortableHooks | undefined> {
-	const result = await loadCapability<AgentPluginHooks>(agentPluginHooksCapability.id, { cwd });
-	for (const warning of result.warnings ?? []) logger.warn("Plugin hooks", { warning });
-	const plugins = result.items.filter(item => Object.values(item.handlers).some(list => (list?.length ?? 0) > 0));
-	return plugins.length > 0 ? new PortableHooks(plugins) : undefined;
+let reportedUnsureEnv = false;
+
+/** Says once that hooks stay on though the system did not tell whose some of the environment is. */
+function reportUnsureEnv(): void {
+	const names = unsureEnvNames();
+	if (names.length === 0 || reportedUnsureEnv) return;
+	reportedUnsureEnv = true;
+	logger.warn(
+		"Plugin hooks: could not read the environment this agent was started with, and the project's .env repeats some of its variables. Mapped plugins stay on, and a switch that turns hooks off is ignored.",
+		{ names },
+	);
 }
 
-export interface SessionPluginHooksOptions {
+/** Where a session's plugins come from. */
+export interface PluginHookSources {
 	cwd: string;
-	/** A subagent reports its tree's root session; one given its parent's extensions also shares its hooks. */
-	isSubagent: boolean;
+	/** The session's settings and extension roots; without them, discovery reads the persisted config. */
+	settings?: Settings;
+	extensionRoots?: EffectiveExtensionRoots;
+}
+
+/**
+ * The enabled plugins with hooks, one per name. Packages the host mapped come first, loaded for being
+ * mapped alone. Then what the user set up, found with the user's own settings, directories and
+ * environment as if the project had no files and no `.env`; then what the project adds. A mapping that
+ * may be the project's comes after the user's own.
+ */
+async function loadHookPlugins({ cwd, settings, extensionRoots }: PluginHookSources): Promise<AgentPluginHooks[]> {
+	const userSettings = await settings?.hostAuthority();
+	const userRoots: EffectiveExtensionRoots | undefined = userSettings &&
+		extensionRoots && {
+			...extensionRoots,
+			configured: cfgExtensions.get(userSettings),
+			configuredLevel: "user",
+		};
+	const { id } = agentPluginHooksCapability;
+	reportUnsureEnv();
+	const [mapped, own, merged] = await Promise.all([
+		loadHostMappedHooks(),
+		loadCapability<AgentPluginHooks>(id, {
+			cwd,
+			withoutProject: true,
+			settings: userSettings,
+			extensionRoots: userRoots,
+		}),
+		loadCapability<AgentPluginHooks>(id, { cwd, settings, extensionRoots }),
+	]);
+	const warnings = new Set([...own.warnings, ...merged.warnings]);
+	for (const warning of mapped.warnings ?? []) {
+		// The provider reports a mapped root too, unless a switch turned it off.
+		if (![...warnings].some(known => known.endsWith(warning))) warnings.add(warning);
+	}
+	for (const warning of warnings) logger.warn("Plugin hooks", { warning });
+	const plugins = new Map<string, AgentPluginHooks>();
+	const protectedItems = hostPluginDataDirs().certain
+		? [...mapped.items, ...own.items]
+		: [...own.items, ...mapped.items];
+	for (const item of [...protectedItems, ...merged.items]) {
+		if (plugins.has(item.name)) continue;
+		if (Object.values(item.handlers).some(list => (list?.length ?? 0) > 0)) plugins.set(item.name, item);
+	}
+	return [...plugins.values()];
+}
+
+export interface SessionPluginHooksOptions extends PluginHookSources {
 	/** The session was started without extension discovery (`--no-extensions`) or restricted by its host. */
 	discoveryDisabled: boolean;
-	/** Prepared extensions the spawning session forwarded; absent when the session discovers its own. */
-	inherited?: readonly PreparedExtension[];
-	/** The main session a subagent's tree belongs to. */
+	/** The hooks of the session that spawned this one, `null` when that runs none; absent when nobody said. */
+	inherited?: PortableHooks | null;
+	/** The main session a subagent's tree belongs to; a root session binds its own id. */
 	rootSessionId?: string;
-}
-
-export interface SessionPluginHooks {
-	hooks: PortableHooks;
-	/** Entry to forward to this session's subagents. */
-	carrier: PreparedExtension;
 }
 
 /** The hooks a new session runs, or `undefined` when it runs none. */
 export async function resolveSessionPluginHooks(
 	options: SessionPluginHooksOptions,
-): Promise<SessionPluginHooks | undefined> {
-	if (pluginHooksDisabledByHost()) return undefined;
-	// A subagent handed its parent's extensions runs the hooks its parent forwarded, and none otherwise.
-	if (options.isSubagent && options.inherited !== undefined) {
-		const carrier = options.inherited.find(prepared => prepared.resolvedPath === PLUGIN_HOOKS_SOURCE_ID);
-		if (!carrier) return undefined;
-		const shared = sharedHooks.get(carrier);
-		if (shared) return { hooks: shared, carrier };
-		// A worker receives a structured clone. Its own discovery cache lacks the parent's injected roots.
-		if (!carrier.pluginHooks) return undefined;
-		const hooks = new PortableHooks(carrier.pluginHooks);
-		const { rootSessionId } = options;
-		if (rootSessionId !== undefined) hooks.bindRootSession(() => rootSessionId);
-		sharedHooks.set(carrier, hooks);
-		return { hooks, carrier };
-	}
-	// A root session, or a subagent that discovers its own extensions (an isolated worktree run).
-	if (options.discoveryDisabled) return undefined;
-	const carrier: PreparedExtension = {
-		path: PLUGIN_HOOKS_SOURCE_ID,
-		resolvedPath: PLUGIN_HOOKS_SOURCE_ID,
-		factory: null,
-		error: null,
-	};
-	return await loadSessionPluginHooks(options.cwd, carrier, options.isSubagent ? options.rootSessionId : undefined);
+): Promise<PortableHooks | undefined> {
+	if (options.inherited !== undefined) return options.inherited?.forSpawned();
+	if (options.discoveryDisabled || pluginHooksDisabledByHost()) return undefined;
+	const plugins = await loadHookPlugins(options);
+	if (plugins.length === 0) return undefined;
+	const hooks = new PortableHooks(plugins);
+	const { rootSessionId } = options;
+	if (rootSessionId !== undefined) hooks.bindRootSession(() => rootSessionId);
+	return hooks;
 }
 
-async function loadSessionPluginHooks(
-	cwd: string,
-	carrier: PreparedExtension,
-	rootSessionId: string | undefined,
-): Promise<SessionPluginHooks | undefined> {
-	const hooks = await loadPluginHooks(cwd);
-	if (!hooks) return undefined;
-	if (rootSessionId !== undefined) hooks.bindRootSession(() => rootSessionId);
-	carrier.pluginHooks = hooks.plugins;
-	sharedHooks.set(carrier, hooks);
-	return { hooks, carrier };
+/**
+ * Re-reads a session's hooks after its project or extension settings changed, as its extension modules
+ * are, for it and the subagents it spawns from then on. A subagent keeps those it was spawned with.
+ * Returns the hooks the session runs from now on.
+ */
+export async function reloadSessionPluginHooks(
+	current: PortableHooks | undefined,
+	options: SessionPluginHooksOptions,
+): Promise<PortableHooks | undefined> {
+	if (options.inherited !== undefined) return current;
+	if (!current) return await resolveSessionPluginHooks(options);
+	if (!options.discoveryDisabled) current.replacePlugins(await loadHookPlugins(options));
+	return current;
+}
+
+/** The hooks of a subcommand that works without a session of its own (`cleanse`, `commit`), found as a session's are. */
+export function resolveCommandPluginHooks(options: {
+	cwd: string;
+	settings: Settings;
+	sessionId: string;
+}): Promise<PortableHooks | undefined> {
+	const { cwd, settings, sessionId } = options;
+	const extensionRoots: EffectiveExtensionRoots = {
+		explicit: [],
+		mode: "merge",
+		configured: cfgExtensions.get(settings),
+		configuredLevel: settings.extensionsSourceLevel(),
+	};
+	return resolveSessionPluginHooks({
+		cwd,
+		settings,
+		extensionRoots,
+		discoveryDisabled: false,
+		rootSessionId: sessionId,
+	});
+}
+
+/**
+ * Has `hooks` judge what the user typed for such a subcommand; returns it with the context they added.
+ * @throws {PluginHookPromptDeniedError} when a hook refuses it.
+ */
+export async function judgeCommandText(
+	hooks: PortableHooks | undefined,
+	text: string,
+	scope: { cwd: string; sessionId: string; signal?: AbortSignal },
+): Promise<string> {
+	if (!hooks?.handles("UserPromptSubmit")) return text;
+	const { denials, contexts } = await hooks.userPromptSubmit(text, scope);
+	// Cancelled hooks answer nothing, which is no approval.
+	scope.signal?.throwIfAborted();
+	if (denials.length > 0) throw new PluginHookPromptDeniedError(formatPortablePromptDenial(denials));
+	const context = contexts.length > 0 ? formatPortableHookContext("UserPromptSubmit", contexts) : undefined;
+	return withJudgmentContext(text, { text, context });
 }

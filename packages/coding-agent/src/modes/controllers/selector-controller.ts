@@ -1,3 +1,6 @@
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
+import { judgeSubmission, withJudgmentContext } from "../../scient/submissions";
+// scient(SA-AGENT-PLUGINS): end
 import { type AgentMessage, type AgentToolResult, ThinkingLevel } from "@oh-my-pi/pi-agent-core";
 import type { Model, UsageReport } from "@oh-my-pi/pi-ai";
 import { LoginCancelledError } from "@oh-my-pi/pi-ai/error";
@@ -875,6 +878,9 @@ export class SelectorController {
 			activeModelPattern,
 			defaultModelPattern,
 			model => this.ctx.session.effectiveServiceTier(model),
+			// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+			this.ctx.session,
+			// scient(SA-AGENT-PLUGINS): end
 		);
 		const size = this.ctx.shell.size;
 		let hub: AgentsHubHandle | undefined;
@@ -1859,7 +1865,16 @@ export class SelectorController {
 						{ kind: "user" },
 					);
 					// Cancelling the custom prompt returns to the summary choice.
-					if (customInstructions !== undefined) break;
+					// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+					if (customInstructions === undefined) continue;
+					try {
+						const judging = judgeSubmission(this.ctx.session, customInstructions);
+						customInstructions = withJudgmentContext(customInstructions, judging && (await judging));
+						break;
+					} catch (error) {
+						this.ctx.showError(error instanceof Error ? error.message : String(error));
+					}
+					// scient(SA-AGENT-PLUGINS): end
 				}
 			}
 

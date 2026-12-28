@@ -9,15 +9,18 @@
  * and MCP servers itself. A listed root that also reaches the agent another way (`--plugin-dir`, a
  * registry install) is the same package: it loads once, and its MCP servers use the same directory.
  * Any other root keeps the directory Scient Agent derives for it. A value from a project's `.env`
- * is ignored: only the host decides which hooks run.
+ * is ignored: only the host uses this map, and a package it lists wins over any other of its name. Where
+ * the system does not tell whose value it is, the listing counts, but wins over nothing the user set up.
  */
 import * as path from "node:path";
-import { getDotenvProjectDir } from "@oh-my-pi/pi-utils/dotenv-pin";
-import { filterChildShellEnv, isRecord } from "@oh-my-pi/pi-utils";
+import { isRecord } from "@oh-my-pi/pi-utils";
+import { hostEnvValue, possibleHostEnvValue } from "@oh-my-pi/pi-utils/scient/host-env";
 
 export const PLUGIN_DATA_DIRS_ENV = "SCIENT_AGENT_PLUGIN_DATA_DIRS";
 
 export interface HostPluginDataDirs {
+	/** Whether the listing is known to be the host's own. */
+	readonly certain: boolean;
 	/** The roots the host listed, as normalized absolute paths in the host's own spelling. */
 	readonly roots: readonly string[];
 	/** Whether `a` and `b` name the same plugin root. */
@@ -38,9 +41,8 @@ function rootKey(root: string): string {
 export function hostPluginDataDirs(env: Record<string, string | undefined> = process.env): HostPluginDataDirs {
 	const dirs = new Map<string, { root: string; dir: string }>();
 	const warnings: string[] = [];
-	const raw = (env === process.env ? filterChildShellEnv(env, getDotenvProjectDir()) : env)[
-		PLUGIN_DATA_DIRS_ENV
-	]?.trim();
+	const own = env === process.env;
+	const raw = (own ? possibleHostEnvValue(PLUGIN_DATA_DIRS_ENV) : env[PLUGIN_DATA_DIRS_ENV])?.trim();
 	if (raw) {
 		let parsed: unknown;
 		try {
@@ -63,6 +65,7 @@ export function hostPluginDataDirs(env: Record<string, string | undefined> = pro
 		}
 	}
 	return {
+		certain: !own || !raw || hostEnvValue(PLUGIN_DATA_DIRS_ENV) !== undefined,
 		roots: [...dirs.values()].map(entry => entry.root),
 		sameRoot: (a, b) => rootKey(a) === rootKey(b),
 		lookup: root => dirs.get(rootKey(root))?.dir,

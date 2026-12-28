@@ -535,15 +535,22 @@ export interface AgentLoopConfig extends SimpleStreamOptions, AgentToolCallingOp
 	 */
 	getToolContext?: (toolCall?: ToolCallContext) => AgentToolContext | undefined;
 
+	// scient(SA-AGENT-PLUGINS): begin - `addInput` adds a message to the request about to be sent.
 	/**
 	 * Refreshes prompt/tool context from live session state before each model call.
 	 * Use this when tool availability or the system prompt can change mid-turn.
 	 *
 	 * Runs after pending messages are folded in and before provider conversion.
 	 * Mutate the agent context here; use `beforeModelCall` to inspect the
-	 * provider-bound context.
+	 * provider-bound context. `addInput` adds a message to this request and records it with the
+	 * request's other new input, so the transcript keeps it even if the request is never sent.
 	 */
-	syncContextBeforeModelCall?: (context: AgentContext, signal?: AbortSignal) => void | Promise<void>;
+	syncContextBeforeModelCall?: (
+		context: AgentContext,
+		signal: AbortSignal | undefined,
+		addInput: (message: AgentMessage) => void,
+	) => void | Promise<void>;
+	// scient(SA-AGENT-PLUGINS): end
 
 	/**
 	 * Asked after the complete provider context has been built, including
@@ -815,6 +822,10 @@ export interface ToolCallContext {
 	 * next provider request. Blank values are ignored.
 	 */
 	addAdditionalContext?: (context: string) => void;
+	// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
+	/** The dispatch {@link AgentLoopConfig.beforeToolCall} prepared; absent when no loop dispatched the call. */
+	dispatch?: object;
+	// scient(SA-AGENT-PLUGINS): end
 }
 
 /** A single tool-call content block emitted by an assistant message. */
@@ -969,6 +980,13 @@ export interface BeforeToolCallContext {
 	args: Record<string, unknown>;
 	/** Current agent context at the time the tool call is prepared. */
 	context: AgentContext;
+	// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
+	/**
+	 * The dispatch being prepared; its execution gets the same object as {@link ToolCallContext.dispatch},
+	 * or from `currentToolDispatch()` when the host gives its tools no context.
+	 */
+	dispatch?: object;
+	// scient(SA-AGENT-PLUGINS): end
 }
 
 /** Context passed to `afterToolCall`. */

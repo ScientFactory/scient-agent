@@ -68,12 +68,12 @@ import {
 	formatPortableStopContinuation,
 	formatPortableToolDenial,
 	PORTABLE_HOOK_CONTEXT_MESSAGE_TYPE,
-	type PortableHookContribution,
 	type PortableHookEvent,
 	type PortableHooks,
 	type PortableHookScope,
 	type PortablePromptSubmitOutcome,
 } from "../portable-hooks";
+import type { CustomMessage } from "../../session/messages";
 // scient(SA-AGENT-PLUGINS): end
 import { createNoOpUIContext } from "./noop-ui-context";
 import {
@@ -166,6 +166,16 @@ export interface PortableToolCallSite {
 	args?: Record<string, unknown>;
 	/** The call's abort signal: hooks stop with the call, and an aborted call has no result to report. */
 	signal?: AbortSignal;
+	/** This dispatch's `tool_use_id`; a call site without one gets a new id for each event. */
+	callId?: string;
+}
+/** What the agent loop did for one dispatch before its tool runs. */
+export interface LoopDispatch {
+	toolName: string;
+	/** Whether the loop emitted `tool_call` itself. */
+	emitted: boolean;
+	/** The dispatch's `tool_use_id`, when it did. */
+	callId?: string;
 }
 // scient(SA-AGENT-PLUGINS): end
 /** Combined result from all before_agent_start handlers */
@@ -851,52 +861,50 @@ export class ExtensionRunner {
 	 * takes effect, which is why the API documents load-time registration.
 	 */
 	#fileFallbackDisposers: Array<() => void> = [];
+	// scient(SA-AGENT-PLUGINS): begin - each dispatch has an identity of its own; providers reuse call ids.
 	/**
-	 * Dedup markers for `tool_call` emission, keyed `${toolCallId}:${toolName}`.
-	 * The agent loop emits `tool_call` at arg-prep time (before scheduling and
-	 * `tool_execution_start`) via the session's `beforeToolCall` wiring; the
-	 * marker tells `ExtensionToolWrapper.execute` not to emit a second event for
-	 * the same dispatch. Keyed by call id + tool name because a tool command run
-	 * inside a `bash` call reuses the model's toolCallId while dispatching under
-	 * its own name and must still emit its own event. Bounded: markers for calls whose
-	 * execute path never runs (policy deny, validation failure) would otherwise
-	 * accumulate for the session's lifetime.
+	 * What the agent loop did for a dispatch before its tool runs, keyed by the dispatch itself
+	 * ({@link ToolCallContext.dispatch}, or `currentToolDispatch()` where a host gives tools no context)
+	 * and never by the provider's call id, which another agent sharing this runner, or a later turn, may
+	 * use again. A dispatch whose tool never runs (blocked, denied, abandoned) therefore leaves nothing
+	 * another call could pick up.
+	 *
+	 * The loop emits `tool_call` at arg-prep time (before scheduling and `tool_execution_start`) via
+	 * the session's `beforeToolCall` wiring; `emitted` tells `ExtensionToolWrapper.execute` not to emit
+	 * a second event. A tool command run inside a `bash` call inherits its execution context while
+	 * dispatching under its own name, so the entry also names the tool and is taken once.
 	 */
-	#emittedToolCalls = new Set<string>();
-	#loopToolCalls = new Set<string>();
+	#dispatches = new WeakMap<object, LoopDispatch>();
 
-	/** Records that the loop already emitted `tool_call` for this dispatch. */
-	markToolCallEmitted(toolCallId: string, toolName: string): void {
-		if (this.#emittedToolCalls.size >= 512) {
-			const oldest = this.#emittedToolCalls.values().next().value;
-			if (oldest !== undefined) this.#emittedToolCalls.delete(oldest);
-		}
-		this.#emittedToolCalls.add(`${toolCallId}:${toolName}`);
+	#dispatchOf(dispatch: object | undefined, toolName: string): LoopDispatch | undefined {
+		const entry = dispatch && this.#dispatches.get(dispatch);
+		return entry?.toolName === toolName ? entry : undefined;
 	}
 
-	/** Consumes a {@link markToolCallEmitted} marker; true when the loop already emitted. */
-	consumeToolCallEmitted(toolCallId: string, toolName: string): boolean {
-		return this.#emittedToolCalls.delete(`${toolCallId}:${toolName}`);
+	/** Records that the agent loop prepared this dispatch, independent of extension handlers. */
+	markLoopToolCall(dispatch: object, toolName: string): void {
+		this.#dispatches.set(dispatch, { toolName, emitted: false });
 	}
 
-	/** Marks every dispatch prepared by the agent loop, independent of extension handlers. */
-	markLoopToolCall(toolCallId: string, toolName: string): void {
-		if (this.#loopToolCalls.size >= 512) {
-			const oldest = this.#loopToolCalls.values().next().value;
-			if (oldest !== undefined) this.#loopToolCalls.delete(oldest);
-		}
-		this.#loopToolCalls.add(`${toolCallId}:${toolName}`);
+	/** Records that the loop emits `tool_call` for this dispatch, and returns its `tool_use_id`. */
+	markToolCallEmitted(dispatch: object, toolName: string): string {
+		const callId = crypto.randomUUID();
+		this.#dispatches.set(dispatch, { toolName, emitted: true, callId });
+		return callId;
 	}
 
-	/** Clears a loop marker when pre-dispatch blocked execution before the wrapper ran. */
-	clearLoopToolCall(toolCallId: string, toolName: string): void {
-		this.#loopToolCalls.delete(`${toolCallId}:${toolName}`);
+	/** What the loop did for a dispatch whose tool runs now, once; undefined for any other execution. */
+	takeLoopToolCall(dispatch: object | undefined, toolName: string): LoopDispatch | undefined {
+		const entry = this.#dispatchOf(dispatch, toolName);
+		if (entry && dispatch) this.#dispatches.delete(dispatch);
+		return entry;
 	}
 
-	/** Consumes the marker for a loop dispatch; false means non-loop execution. */
-	consumeLoopToolCall(toolCallId: string, toolName: string): boolean {
-		return this.#loopToolCalls.delete(`${toolCallId}:${toolName}`);
+	/** Forgets a dispatch blocked before its tool ran. */
+	clearLoopToolCall(dispatch: object): void {
+		this.#dispatches.delete(dispatch);
 	}
+	// scient(SA-AGENT-PLUGINS): end
 
 	/**
 	 * Resolves a tool NAME to its native built-in implementation (the pre-extension-override,
@@ -1827,7 +1835,15 @@ export class ExtensionRunner {
 	/** Installs the Agent Plugins portable hooks this session runs; a root session binds its live id. */
 	setPortableHooks(hooks: PortableHooks | undefined): void {
 		this.#portableHooks = hooks;
-		if (hooks && this.agent.kind === "main") hooks.bindRootSession(() => this.sessionId);
+		if (hooks && this.agent.kind === "main") {
+			hooks.bindRootSession(() => this.sessionId);
+			// Seen before any request writes to it, so an entry recorded ahead of the first request does not age it.
+			if (this.#holdsNoConversation()) hooks.markNewRootSession(this.sessionId);
+		}
+	}
+
+	#holdsNoConversation(): boolean {
+		return !this.sessionManager.getEntries().some(entry => entry.type === "message");
 	}
 
 	get portableHooks(): PortableHooks | undefined {
@@ -1844,8 +1860,6 @@ export class ExtensionRunner {
 				return "PostToolUse";
 			case "session_stop":
 				return main ? "Stop" : undefined;
-			case "before_agent_start":
-				return main ? "SessionStart" : undefined;
 			default:
 				return undefined;
 		}
@@ -1860,15 +1874,25 @@ export class ExtensionRunner {
 		};
 	}
 
-	#portableContextMessage(
-		event: PortableHookEvent,
-		items: PortableHookContribution[],
-	): NonNullable<BeforeAgentStartEventResult["message"]> {
+	/**
+	 * Runs SessionStart ahead of a new root session's first model request, whatever started it
+	 * (spec §7.3.4): the message that must join that request, if a handler supplied context. A `side`
+	 * request takes the context along and leaves it due for the first main one.
+	 */
+	async emitPortableSessionStart(signal?: AbortSignal, side = false): Promise<CustomMessage | undefined> {
+		const hooks = this.#portableHooks;
+		if (!hooks || this.agent.kind !== "main") return undefined;
+		const scope = this.#portableScope(signal);
+		if (!hooks.sessionStartPending(scope)) return undefined;
+		const items = await hooks.sessionStart(scope, this.#holdsNoConversation(), side);
+		if (items.length === 0) return undefined;
 		return {
+			role: "custom",
 			customType: PORTABLE_HOOK_CONTEXT_MESSAGE_TYPE,
-			content: formatPortableHookContext(event, items),
+			content: formatPortableHookContext("SessionStart", items),
 			display: false,
 			attribution: "agent",
+			timestamp: Date.now(),
 		};
 	}
 
@@ -2979,7 +3003,7 @@ export class ExtensionRunner {
 		if (hooks?.handles("PostToolUse") && !portable?.signal?.aborted) {
 			const items = await hooks.postToolUse(
 				{
-					toolUseId: event.toolCallId,
+					toolUseId: portable?.callId ?? crypto.randomUUID(),
 					toolName: event.toolName,
 					toolInput: portable?.args ?? event.input,
 					tool: portable?.tool,
@@ -3072,7 +3096,7 @@ export class ExtensionRunner {
 		if (hooks?.handles("PreToolUse") && !signal?.aborted) {
 			const outcome = await hooks.preToolUse(
 				{
-					toolUseId: event.toolCallId,
+					toolUseId: portable?.callId ?? crypto.randomUUID(),
 					toolName: event.toolName,
 					toolInput: aggregated.input ?? portable?.args ?? (event.input as Record<string, unknown>),
 					tool: portable?.tool,
@@ -3427,9 +3451,6 @@ export class ExtensionRunner {
 		images: ImageContent[] | undefined,
 		systemPrompt: string[],
 		reason: BeforeAgentStartEvent["reason"] = "prompt",
-		// scient(SA-AGENT-PLUGINS): begin - SessionStart handlers stop when the request's setup is cancelled.
-		signal?: AbortSignal,
-		// scient(SA-AGENT-PLUGINS): end
 	): Promise<BeforeAgentStartCombinedResult | undefined> {
 		if (!this.hasHandlers("before_agent_start")) return undefined;
 		const ctx = this.createContext();
@@ -3471,14 +3492,6 @@ export class ExtensionRunner {
 			}
 		}
 
-		// scient(SA-AGENT-PLUGINS): begin - SessionStart context joins the first request of a new root session.
-		const hooks = this.#portableHooks;
-		if (hooks && this.#portableEvent("before_agent_start") && hooks.handles("SessionStart")) {
-			const isNew = !this.sessionManager.getEntries().some(entry => entry.type === "message");
-			const items = await hooks.sessionStart(this.#portableScope(signal), isNew);
-			if (items.length > 0) messages.unshift(this.#portableContextMessage("SessionStart", items));
-		}
-		// scient(SA-AGENT-PLUGINS): end
 		if (messages.length > 0 || systemPromptModified) {
 			return {
 				messages: messages.length > 0 ? messages : undefined,

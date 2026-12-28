@@ -16,7 +16,7 @@ const IS_WINDOWS = process.platform === "win32";
 export const PORTABLE_HOOK_TIMEOUT_MS = 10 * 60_000;
 export const PORTABLE_HOOK_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 /** How long a handler that exited may leave its output open, through a process it started. */
-const OUTPUT_GRACE_MS = 1_000;
+export const OUTPUT_GRACE_MS = 1_000;
 const STDERR_TAIL_CHARS = 2048;
 
 export type HandlerOutcome =
@@ -82,10 +82,14 @@ function quoteCmdArgument(arg: string): string {
 }
 
 /** The argv that launches `executable` with `args`, through cmd.exe for a Windows batch file. */
-function launchArgv(executable: string, args: readonly string[]): { cmd: string[]; verbatim: boolean } {
+function launchArgv(
+	executable: string,
+	args: readonly string[],
+	env: Record<string, string>,
+): { cmd: string[]; verbatim: boolean } {
 	if (!IS_WINDOWS || !/\.(cmd|bat)$/i.test(executable)) return { cmd: [executable, ...args], verbatim: false };
 	const line = [executable.replace(CMD_META, "^$1"), ...args.map(quoteCmdArgument)].join(" ");
-	return { cmd: [process.env.ComSpec ?? "cmd.exe", "/d", "/s", "/c", `"${line}"`], verbatim: true };
+	return { cmd: [getEnv(env, "ComSpec") ?? "cmd.exe", "/d", "/s", "/c", `"${line}"`], verbatim: true };
 }
 
 /** The last bytes of the handler's diagnostics, for a failure message. */
@@ -114,7 +118,7 @@ export async function invokePortableHookHandler(
 	if (executable === undefined) return { kind: "failure", message: `command not found: ${handler.command}` };
 	if (options.signal?.aborted) return { kind: "failure", message: "cancelled before launch" };
 
-	const { cmd, verbatim } = launchArgv(executable, handler.args);
+	const { cmd, verbatim } = launchArgv(executable, handler.args, env);
 	// They end a cmd.exe command line early.
 	if (verbatim && [executable, ...handler.args].some(token => /[\0\r\n]/.test(token))) {
 		return { kind: "failure", message: "a batch command and its arguments cannot contain NUL, CR or LF" };
@@ -149,13 +153,14 @@ export async function invokePortableHookHandler(
 	options.signal?.addEventListener("abort", onAbort, { once: true });
 	// A handler still running when the agent exits is stopped with it.
 	const cancelExitCleanup = postmortem.register(`portable-hook:${child.pid}`, () => stop("the agent exited"));
-	// The handler's answer is complete once it exits. A process it left behind may hold the pipe
-	// open; stop that process then, and keep the answer.
+	// The handler's answer is complete once it exits. A process it left behind may hold its pipes
+	// open; stop that process then, and keep the answer. Timed from the process itself: ptree
+	// reports a failed exit only once stderr closes, which is what such a process prevents.
 	let graceTimer: NodeJS.Timeout | undefined;
 	const onExit = () => {
 		graceTimer = setTimeout(() => stopper.abort(new Error("the handler exited")), OUTPUT_GRACE_MS);
 	};
-	child.exited.then(onExit, () => {});
+	child.proc.exited.then(onExit, onExit);
 	try {
 		const limit = options.maxOutputBytes ?? PORTABLE_HOOK_MAX_OUTPUT_BYTES;
 		const bytes = await child.readStdoutBytes(size => {
@@ -167,7 +172,9 @@ export async function invokePortableHookHandler(
 		try {
 			exitCode = await child.exited;
 		} catch {
-			// Killed: by this function (reported below) or by something else.
+			// Killed: by this function (reported below) or by something else. A handler that had
+			// exited by then, leaving a process to stop, keeps its own status.
+			exitCode = child.proc.exitCode ?? undefined;
 		}
 		if (stopped !== undefined) return { kind: "failure", message: stopped };
 		if (exitCode === undefined) return { kind: "failure", message: "was killed before it finished" };

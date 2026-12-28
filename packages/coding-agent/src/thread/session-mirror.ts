@@ -379,6 +379,9 @@ export interface SessionViewState {
 	availableEffortSelectors: ConfiguredThinkingLevel[];
 	serviceTierByFamily: ServiceTierByFamily;
 	fastModeActive: boolean;
+	// scient(SA-AGENT-PLUGINS): begin - Main knows whether a worker's session judges submissions, and a refusal when it gets one.
+	judgesSubmissions: boolean;
+	// scient(SA-AGENT-PLUGINS): end
 	anthropicSlowModeLabel: string | undefined;
 	prewalk: Prewalk | undefined;
 	goalMode: GoalModeState | undefined;

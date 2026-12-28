@@ -74,7 +74,7 @@ async function parseHandler(
 ): Promise<{ handler: PortableHookHandler } | { error: string }> {
 	if (!isRecord(raw)) return { error: "handler must be an object" };
 	for (const key in raw) {
-		if (!HANDLER_FIELDS[key]) return { error: `unknown field "${key}"` };
+		if (!Object.hasOwn(HANDLER_FIELDS, key)) return { error: `unknown field "${key}"` };
 	}
 	const command = raw.command;
 	if (typeof command !== "string" || command.length === 0) return { error: `"command" must be a non-empty string` };

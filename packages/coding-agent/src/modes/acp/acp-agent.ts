@@ -1598,7 +1598,12 @@ export class AcpAgent implements Agent {
 		if (builtinResult !== false) {
 			if ("prompt" in builtinResult) {
 				const residualBaseline = new Set(record.extensionUserMessageTasks);
-				const residualAgentInvoked = await record.session.prompt(builtinResult.prompt, { images });
+				// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+				const residualAgentInvoked = await record.session.prompt(builtinResult.prompt, {
+					images,
+					...(builtinResult.judged && { judged: builtinResult.judged }),
+				});
+				// scient(SA-AGENT-PLUGINS): end
 				// A residual prompt can itself resolve locally (extension command,
 				// custom-TS command, file prompt template). No agent turn means no
 				// `agent_end`, so the prompt turn must be settled here — same pairing

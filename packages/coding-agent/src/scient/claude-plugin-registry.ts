@@ -4,6 +4,7 @@
  */
 import * as path from "node:path";
 import { tryParseJson } from "@oh-my-pi/pi-utils";
+import { hostEnvValue } from "@oh-my-pi/pi-utils/scient/host-env";
 import { readFile } from "../capability/fs";
 import type { LoadContext } from "../capability/types";
 import { resolveClaudePaths } from "../config/claude-paths";
@@ -39,7 +40,8 @@ export async function resolveClaudeRegistry(
 	ctx: LoadContext | undefined,
 ): Promise<ClaudeRegistry | undefined> {
 	if (!isUserSourceEnabled("claude-plugins", ctx)) return undefined;
-	const configDir = resolveClaudePaths(home).configDir;
+	const env = ctx?.withoutProject ? { CLAUDE_CONFIG_DIR: hostEnvValue("CLAUDE_CONFIG_DIR") } : process.env;
+	const configDir = resolveClaudePaths(home, env).configDir;
 	// A project registry sits at <root>/.scient-agent/plugins/installed_plugins.json.
 	const projectRoot = projectRegistry ? path.dirname(path.dirname(path.dirname(projectRegistry))) : cwd;
 	const [project, canonicalCwd] = await Promise.all([

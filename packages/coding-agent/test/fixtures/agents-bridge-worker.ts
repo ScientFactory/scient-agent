@@ -28,6 +28,9 @@ import { type RpcFrame, RpcLink } from "../../src/thread/rpc";
 import type { ThreadService } from "../../src/thread/services";
 import { agentsThreadService } from "../../src/thread/services/agents";
 import { identityThreadService } from "../../src/thread/services/identity";
+// scient(SA-AGENT-PLUGINS): begin - Main knows whether a worker's session judges submissions, and a refusal when it gets one.
+import { hookRunner, InProcessHooks } from "../scient/helpers/hook-session";
+// scient(SA-AGENT-PLUGINS): end
 
 /** What a worker-side peer handle reports about a session homed elsewhere. */
 export interface PeerReport {
@@ -51,6 +54,10 @@ export interface AgentsProbeOpenOptions {
 	monitored?: boolean;
 	parentId?: string;
 	parentSessionKey?: string;
+	// scient(SA-AGENT-PLUGINS): begin - Main knows whether a worker's session judges submissions, and a refusal when it gets one.
+	/** A plugin hook refuses submissions holding this text. */
+	refuses?: string;
+	// scient(SA-AGENT-PLUGINS): end
 }
 
 /** Operations the test drives on the worker. */
@@ -161,14 +168,27 @@ async function makeSession(id: string, gated: boolean, options: AgentsProbeOpenO
 	});
 	const authStorage = await AuthStorage.create(":memory:");
 	authStorage.keys.setRuntime("anthropic", "test-key");
+	// scient(SA-AGENT-PLUGINS): begin - Main knows whether a worker's session judges submissions, and a refusal when it gets one.
+	const sessionManager = options.sessionDir
+		? SessionManager.create(options.sessionDir, options.sessionDir)
+		: SessionManager.inMemory();
+	const modelRegistry = new ModelRegistry(authStorage);
+	const { refuses } = options;
+	const hooks = refuses === undefined ? undefined : new InProcessHooks();
+	if (hooks) hooks.onPrompt = text => (text.includes(refuses!) ? { deny: "Keep plans out." } : undefined);
+	// scient(SA-AGENT-PLUGINS): end
 	const session = new AgentSession({
 		agent,
-		sessionManager: options.sessionDir
-			? SessionManager.create(options.sessionDir, options.sessionDir)
-			: SessionManager.inMemory(),
+		// scient(SA-AGENT-PLUGINS): begin - Main knows whether a worker's session judges submissions, and a refusal when it gets one.
+		sessionManager,
+		sideStreamFn: mock.stream,
+		...(hooks && { extensionRunner: hookRunner({ hooks, dir: ".", sessionManager, modelRegistry, kind: "sub" }) }),
+		// scient(SA-AGENT-PLUGINS): end
 		extensionRoots: options.extensionRoots,
 		settings: Settings.isolated(),
-		modelRegistry: new ModelRegistry(authStorage),
+		// scient(SA-AGENT-PLUGINS): begin - Main knows whether a worker's session judges submissions, and a refusal when it gets one.
+		modelRegistry,
+		// scient(SA-AGENT-PLUGINS): end
 		agentId: id,
 	});
 	sessions.set(id, session);

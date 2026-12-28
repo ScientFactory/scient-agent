@@ -2,6 +2,10 @@
  * Interactive mode for the coding agent.
  * Handles TUI rendering and user interaction, delegating business logic to AgentSession.
  */
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
+import { replaceDraft } from "../scient/draft-attachments";
+import { judgeSubmission } from "../scient/submissions";
+// scient(SA-AGENT-PLUGINS): end
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import { type Agent, AgentBusyError, type AgentMessage, agentPauseGate, ThinkingLevel } from "@oh-my-pi/pi-agent-core";
@@ -27,7 +31,16 @@ import { type TrackSegment } from "./view-model/chrome/segment-track";
 import { actionKey } from "../ui/keys/hints";
 
 import { flattenRichText, type RichText, type RichTextPart, type TspText } from "@oh-my-pi/pi-wire";
-import { legacyTextToRichText, obfuscateRichText, richTextToPlainCopy, shiftImageAtoms } from "../atoms";
+// scient(SA-AGENT-PLUGINS): begin - a dropped prompt comes back with every attachment.
+import {
+	legacyTextToRichText,
+	obfuscateRichText,
+	richTextToPlainCopy,
+	shiftAudioAtoms,
+	shiftImageAtoms,
+} from "../atoms";
+import { restoreDetachedDraft } from "../slash-commands/helpers/draft";
+// scient(SA-AGENT-PLUGINS): end
 import {
 	$env,
 	errorMessage,
@@ -501,6 +514,9 @@ import {
 	type WorkingSpec,
 } from "../ui/dock";
 import { markdownFenceFor } from "@oh-my-pi/pi-utils/template";
+// scient(SA-AGENT-PLUGINS): begin - a relaunched agent still tells a project's `.env` values from the host's.
+import { relaunchEnv } from "@oh-my-pi/pi-utils/scient/host-env";
+// scient(SA-AGENT-PLUGINS): end
 import { CodexResetFireworks, FIREWORKS_SHEET } from "../ui/overlays/panels/codex-reset-fireworks";
 import { ErrorBanner, type ErrorBannerAction } from "../ui/overlays/panels/error-banner";
 import { PlanReview, planReviewSheet } from "../ui/overlays/panels/plan-review";
@@ -774,13 +790,23 @@ const IDLE_ACTIVITY_INACTIVE: Readonly<IdleMaintenanceActivity> = {
 	scheduledTurn: undefined,
 	presentRecap: undefined,
 };
-type ModePromptInput = Pick<SubmittedUserInput, "richText" | "images" | "imageLinks">;
+// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+type ModePromptInput = Pick<SubmittedUserInput, "richText" | "images" | "imageLinks" | "judged">;
+// scient(SA-AGENT-PLUGINS): end
 
+// scient(SA-AGENT-PLUGINS): begin - a dropped prompt comes back with every attachment.
 function recoveredPrompt(
-	input: Pick<SubmittedUserInput, "text" | "richText" | "followUps" | "images" | "imageLinks">,
-): { richText: RichText; images: readonly ImageContent[]; links?: readonly (string | undefined)[] } {
+	input: Pick<SubmittedUserInput, "text" | "richText" | "followUps" | "images" | "imageLinks" | "audios">,
+): {
+	richText: RichText;
+	images: readonly ImageContent[];
+	links?: readonly (string | undefined)[];
+	audios: readonly AudioContent[];
+} {
 	const richText = input.richText ?? legacyTextToRichText(input.text);
-	if (!input.followUps?.length) return { richText, images: input.images ?? [], links: input.imageLinks };
+	const audios = [...(input.audios ?? [])];
+	if (!input.followUps?.length) return { richText, images: input.images ?? [], links: input.imageLinks, audios };
+	// scient(SA-AGENT-PLUGINS): end
 	const images = [...(input.images ?? [])];
 	const links = images.map((_, i) => input.imageLinks?.[i]);
 	const messages: RichText[] = [richText];
@@ -789,13 +815,19 @@ function recoveredPrompt(
 			messages.push(legacyTextToRichText(entry));
 			continue;
 		}
-		messages.push(shiftImageAtoms(entry.richText, images.length, entry.images?.length ?? 0));
+		// scient(SA-AGENT-PLUGINS): begin - a dropped prompt comes back with every attachment.
+		const shifted = shiftImageAtoms(entry.richText, images.length, entry.images?.length ?? 0);
+		messages.push(shiftAudioAtoms(shifted, audios.length, entry.audios?.length ?? 0));
+		audios.push(...(entry.audios ?? []));
+		// scient(SA-AGENT-PLUGINS): end
 		for (const image of entry.images ?? []) {
 			images.push(image);
 			links.push(undefined);
 		}
 	}
-	return { richText: formatQueuedRichText(messages), images, links };
+	// scient(SA-AGENT-PLUGINS): begin - a dropped prompt comes back with every attachment.
+	return { richText: formatQueuedRichText(messages), images, links, audios };
+	// scient(SA-AGENT-PLUGINS): end
 }
 type PlanPreModelState = {
 	model?: Model;
@@ -3806,10 +3838,11 @@ export class InteractiveMode implements InteractiveModeContext {
 		// The rebuild drops transient notices, including the one that refused this prompt.
 		if (prompt.reason) this.showError(prompt.reason);
 		// The drop arrives asynchronously: never clobber a draft typed meanwhile.
-		if (!this.composer.text().trim()) {
-			const restored = recoveredPrompt(prompt);
-			this.composer.setRichText(restored.richText, restored.images, restored.links);
-		}
+		// scient(SA-AGENT-PLUGINS): begin - what a hook refused or held comes back beside a newer draft.
+		const { richText, images, links: imageLinks, audios } = recoveredPrompt(prompt);
+		if (prompt.joinsDraft) restoreDetachedDraft(this.composer, richText, images, imageLinks, audios);
+		else if (!this.composer.text().trim()) replaceDraft(this.composer, richText, { images, imageLinks, audios });
+		// scient(SA-AGENT-PLUGINS): end
 	}
 
 	markPendingSubmissionStarted(input: SubmittedUserInput): boolean {
@@ -5820,6 +5853,9 @@ export class InteractiveMode implements InteractiveModeContext {
 					streamingBehavior: "steer",
 					images: input?.images?.length ? input.images : undefined,
 					...(input?.richText ? { richText: input.richText } : {}),
+					// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+					...(input?.judged && { judged: input.judged }),
+					// scient(SA-AGENT-PLUGINS): end
 				}),
 			{ imageCount: input?.images?.length ?? 0, richText: input?.richText },
 		);
@@ -6100,6 +6136,10 @@ export class InteractiveMode implements InteractiveModeContext {
 				return false;
 			}
 
+			// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+			const judging = judgeSubmission(this.session, rest, { richText: input?.richText });
+			const judged = judging && (await judging);
+			// scient(SA-AGENT-PLUGINS): end
 			// Expose the goal tool so the interview can end with `goal create`; exit drops only the tool this added.
 			// A mode switch: the kickoff request must declare it even while the prompt cache is warm.
 			const enabledTools = this.session.getEnabledToolNames();
@@ -6121,7 +6161,9 @@ export class InteractiveMode implements InteractiveModeContext {
 					? flattenRichText([template.slice(0, at), initialRich, template.slice(at + 1)])
 					: undefined;
 			const images = input?.images?.length ? input.images : undefined;
-			const options = { synthetic: true, ...(richText ? { richText } : {}) };
+			// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+			const options = { synthetic: true, ...(richText ? { richText } : {}), ...(judged && { judged }) };
+			// scient(SA-AGENT-PLUGINS): end
 			if (this.session.isStreaming) {
 				await this.session.followUp(kickoff, images, options);
 			} else {
@@ -6239,10 +6281,16 @@ export class InteractiveMode implements InteractiveModeContext {
 
 	/** Enter through the same goal activation path as `/goal set`, then start its first turn. */
 	async startGoalAtStartup(objective: string): Promise<void> {
+		// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+		const judging = judgeSubmission(this.session, objective);
+		const judged = judging && (await judging);
+		// scient(SA-AGENT-PLUGINS): end
 		await this.#enterGoalMode({ objective, silent: true });
 		if (!this.goalModeEnabled) return;
 		this.#resetGoalContinuationSuppression();
-		await this.session.prompt(objective, { streamingBehavior: "steer" });
+		// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+		await this.session.prompt(objective, { streamingBehavior: "steer", ...(judged && { judged }) });
+		// scient(SA-AGENT-PLUGINS): end
 	}
 
 	/** End the `working` hold of `init({ startupRun })` once the command-line prompts are dispatched. */
@@ -6250,13 +6298,30 @@ export class InteractiveMode implements InteractiveModeContext {
 		settleStartupRun();
 	}
 
+	// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+	/**
+	 * `input` with the judgment of `objective`, made before it becomes a goal, which every later turn reads.
+	 * @throws {PluginHookPromptDeniedError} when a hook refuses it; the draft then goes back to the composer
+	 */
+	async #judgeObjective(objective: string, input: ModePromptInput | undefined): Promise<ModePromptInput | undefined> {
+		const judging = judgeSubmission(this.session, objective, { richText: input?.richText });
+		return judging ? { ...input, judged: await judging } : input;
+	}
+
+	// scient(SA-AGENT-PLUGINS): end
 	async #startGoalFromObjective(objective: string, input?: ModePromptInput): Promise<boolean> {
+		// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+		if (this.session.judgesSubmissions) input = await this.#judgeObjective(objective, input);
+		// scient(SA-AGENT-PLUGINS): end
 		await this.#enterGoalMode({ objective, silent: true });
 		this.#resetGoalContinuationSuppression();
 		return this.#dispatchModePrompt(objective, input);
 	}
 
 	async #replaceGoalFromObjective(objective: string, input?: ModePromptInput): Promise<boolean> {
+		// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user submitted before anything is made of it.
+		if (this.session.judgesSubmissions) input = await this.#judgeObjective(objective, input);
+		// scient(SA-AGENT-PLUGINS): end
 		const state = await this.session.goalRuntime.replaceGoal({ objective });
 		this.session.setGoalModeState(state);
 		this.goalModeEnabled = true;
@@ -6986,8 +7051,9 @@ export class InteractiveMode implements InteractiveModeContext {
 		if (process.platform !== "win32") {
 			try {
 				const env: Record<string, string> = {};
-				for (const key in process.env) {
-					const value = process.env[key];
+				// scient(SA-AGENT-PLUGINS): begin - a relaunched agent still tells a project's `.env` values from the host's.
+				for (const [key, value] of Object.entries(relaunchEnv())) {
+					// scient(SA-AGENT-PLUGINS): end
 					if (value !== undefined) env[key] = value;
 				}
 				// Restore the captured OSC 7577 token only for the replacement omp on this PTY.
@@ -7002,7 +7068,9 @@ export class InteractiveMode implements InteractiveModeContext {
 				stdin: "inherit",
 				stdout: "inherit",
 				stderr: "inherit",
-				...(resumeToken ? { env: { ...process.env, [OSC_7577_TOKEN_ENV]: resumeToken } } : {}),
+				// scient(SA-AGENT-PLUGINS): begin - a relaunched agent still tells a project's `.env` values from the host's.
+				env: { ...relaunchEnv(), ...(resumeToken ? { [OSC_7577_TOKEN_ENV]: resumeToken } : {}) },
+				// scient(SA-AGENT-PLUGINS): end
 			});
 			await postmortem.quit(await child.exited);
 		} catch (err) {

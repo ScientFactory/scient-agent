@@ -13,7 +13,11 @@ import { ModelRegistry } from "../../config/model-registry";
 import { Settings } from "../../config/settings";
 import { discoverAuthStorage, discoverContextFiles, loadCliExtensionProviders } from "../../sdk";
 import type { AuthStorage } from "../../session/auth-storage";
-import { abortOnGitFailure, pushOrAbort } from "../execute";
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user typed for `commit --context`.
+import { PluginHookPromptDeniedError } from "../../extensibility/portable-hooks/prompt-denied";
+import { judgeCommandText, resolveCommandPluginHooks } from "../../scient/plugin-hooks";
+import { abortOnGitFailure, CommitAbortedError, pushOrAbort } from "../execute";
+// scient(SA-AGENT-PLUGINS): end
 import { type ExistingChangelogEntries, runCommitAgentSession } from "./agent";
 import { generateFallbackProposal } from "./fallback";
 import { assignLockFilesToPlan } from "./lock-files";
@@ -36,12 +40,35 @@ export async function runAgenticCommit(args: CommitCommandArgs): Promise<{ usedF
 	// Release the credential store once the command settles: the local store holds
 	// `agent.db` open and a broker-backed one runs a sync loop that pins the event loop.
 	try {
-		return await runAgenticCommitWithAuth(args, cwd, repo, settings, authStorage);
+		// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user typed for `commit --context`.
+		const judged = await judgeCommitContext(args, cwd, settings);
+		return await runAgenticCommitWithAuth(judged, cwd, repo, settings, authStorage);
+		// scient(SA-AGENT-PLUGINS): end
 	} finally {
 		authStorage.close();
 	}
 }
 
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges what the user typed for `commit --context`.
+/** `args` with its context as the user's and the host's hooks let it through; a refusal aborts the commit. */
+async function judgeCommitContext(
+	args: CommitCommandArgs,
+	cwd: string,
+	settings: Settings,
+): Promise<CommitCommandArgs> {
+	if (!args.context?.trim()) return args;
+	const sessionId = Bun.randomUUIDv7();
+	const hooks = await resolveCommandPluginHooks({ cwd, settings, sessionId });
+	try {
+		return { ...args, context: await judgeCommandText(hooks, args.context, { cwd, sessionId }) };
+	} catch (error) {
+		if (!(error instanceof PluginHookPromptDeniedError)) throw error;
+		process.stderr.write(`${error.message}\n`);
+		throw new CommitAbortedError();
+	}
+}
+
+// scient(SA-AGENT-PLUGINS): end
 async function runAgenticCommitWithAuth(
 	args: CommitCommandArgs,
 	cwd: string,

@@ -25,6 +25,9 @@ import type { AdvisorConfig } from "../advisor/advisor-config-types";
 import type { AsyncJob, AsyncJobDeliveryState, AsyncJobManager, AsyncJobManagerApi } from "../async";
 import type { EffectiveExtensionRoots } from "../capability/types";
 import type { AgentDefinition } from "../task/types";
+// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
+import type { SubmissionJudgment } from "../scient/submissions";
+// scient(SA-AGENT-PLUGINS): end
 import type { AgentRegistryApi } from "../registry/agent-registry";
 import type { SessionAccountPoolScope } from "../config/account-pools";
 import type { ModelRegistry } from "../config/model-registry";
@@ -649,6 +652,10 @@ export interface PromptOptions {
 	 * prompt before anything is sent.
 	 */
 	followUps?: readonly PromptFollowUp[];
+	// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+	/** The judgment of what the user submitted, when their text was judged before this prompt was built from it. */
+	judged?: SubmissionJudgment;
+	// scient(SA-AGENT-PLUGINS): end
 }
 
 /** Payload for {@link AgentSession.setPromptDropped}: a user prompt cancelled
@@ -669,6 +676,10 @@ export interface DroppedPrompt {
 	reason?: string;
 	/** {@link PromptOptions.followUps} that were never sent, in order. */
 	followUps?: PromptFollowUp[];
+	// scient(SA-AGENT-PLUGINS): begin - what a hook refused or held comes back beside a newer draft.
+	/** Plugin hooks judge submissions here, so a newer draft may well exist by now: this one goes ahead of it. */
+	joinsDraft?: true;
+	// scient(SA-AGENT-PLUGINS): end
 }
 
 /** One queued list item: plain SDK input or a complete structured composer draft. */
@@ -690,6 +701,10 @@ export interface FollowUpOptions {
 	attribution?: MessageAttribution;
 	/** Called synchronously with the messages pushed onto the follow-up queue. See {@link PromptOptions.onPromptQueued}. */
 	onPromptQueued?: PromptOptions["onPromptQueued"];
+	// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+	/** For a `synthetic` follow-up built from what the user submitted: the judgment of their text. */
+	judged?: SubmissionJudgment;
+	// scient(SA-AGENT-PLUGINS): end
 }
 
 /** Options for AgentSession.steer(). */
@@ -710,6 +725,10 @@ export interface SendUserMessageOptions {
 	deliverAs?: "steer" | "followUp" | "aside";
 	/** Explicit billing/initiator attribution. */
 	attribution?: MessageAttribution;
+	// scient(SA-AGENT-PLUGINS): begin - What this route already had judged is not judged again.
+	/** See {@link PromptOptions.judged}; it holds for a message queued with `deliverAs` as well. */
+	judged?: SubmissionJudgment;
+	// scient(SA-AGENT-PLUGINS): end
 }
 
 /** Result from cycleModel(). */
@@ -826,6 +845,19 @@ export type DequeuedMessage = RestoredQueuedMessage & { queue: "steering" | "fol
 /** Options for the same ephemeral side turn used by /btw. */
 export interface EphemeralTurnOptions {
 	promptText: string;
+	// scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges a question typed straight to a side turn.
+	/**
+	 * What the user typed, when this turn sends a request of theirs (a `/btw` question) rather than one the agent
+	 * makes for itself. Plugin `UserPromptSubmit` hooks judge it before anything reaches the model: a refusal
+	 * rejects the turn, and their context joins the prompt.
+	 */
+	submission?: string;
+	/**
+	 * Called when hooks start to judge `submission` (without argument), and again with the judgment once they let
+	 * it through, or once no such hook is left to ask. A submission never let through must not be replayed to a model.
+	 */
+	onSubmissionJudged?: (judged?: SubmissionJudgment) => void;
+	// scient(SA-AGENT-PLUGINS): end
 	/** Images sent with `promptText`, normalized for the model like a prompt's attachments. */
 	promptImages?: ImageContent[];
 	/** Detached prior side-turn messages to prepend to this request. They are copied and never appended to the session history. */
@@ -880,4 +912,8 @@ export interface EphemeralTurnResult {
 	 * one looked up, not only what it answered.
 	 */
 	messages: Message[];
+	// scient(SA-AGENT-PLUGINS): begin - A retry of one submission needs the context it was given.
+	/** The context plugin hooks added to the prompt for `submission`; a retry that is not judged again carries it. */
+	submissionContext?: string;
+	// scient(SA-AGENT-PLUGINS): end
 }

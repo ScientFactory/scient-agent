@@ -239,6 +239,10 @@ function emptyViewState(): SessionViewState {
 		availableEffortSelectors: [],
 		serviceTierByFamily: {},
 		fastModeActive: false,
+		// scient(SA-AGENT-PLUGINS): begin - Main knows whether a worker's session judges submissions, and a refusal when it gets one.
+		// Until the worker says otherwise: what is stored as unjudged is released once the worker let it through.
+		judgesSubmissions: true,
+		// scient(SA-AGENT-PLUGINS): end
 		anthropicSlowModeLabel: undefined,
 		prewalk: undefined,
 		goalMode: undefined,
@@ -721,6 +725,12 @@ export class RemoteAgentSession implements AgentViewSession {
 		return this.#view.fastModeActive;
 	}
 
+	// scient(SA-AGENT-PLUGINS): begin - Main knows whether a worker's session judges submissions, and a refusal when it gets one.
+	get judgesSubmissions(): boolean {
+		return this.#view.judgesSubmissions;
+	}
+
+	// scient(SA-AGENT-PLUGINS): end
 	getAnthropicSlowModeLabel(): string | undefined {
 		return this.#view.anthropicSlowModeLabel;
 	}
