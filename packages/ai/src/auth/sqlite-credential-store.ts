@@ -822,7 +822,9 @@ export class SqliteAuthCredentialStore implements AuthCredentialStore {
 
 	async #retryUnlock(): Promise<void> {
 		try {
-			const cipher = await loadCredentialCipher();
+			// scient(SA-CREDENTIAL-VAULT): begin - Retry the vault entry for the same database.
+			const cipher = await loadCredentialCipher(this.#db.filename);
+			// scient(SA-CREDENTIAL-VAULT): end
 			if (!cipher || this.#cipher || this.#closed) return;
 			this.#cipher = cipher;
 			// Sealed rows exist, so "auto" keeps sealing, as `unlock` decides it.
