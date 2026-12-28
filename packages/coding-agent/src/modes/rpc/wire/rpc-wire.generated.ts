@@ -343,6 +343,12 @@ export interface AssistantErrorEvent {
 /** Streaming update for one assistant message, discriminated by `type`. */
 export type AssistantMessageEvent = AssistantStartEvent | AssistantTextStartEvent | AssistantTextDeltaEvent | AssistantTextEndEvent | AssistantThinkingStartEvent | AssistantThinkingDeltaEvent | AssistantThinkingEndEvent | AssistantImageEndEvent | AssistantToolCallStartEvent | AssistantToolCallDeltaEvent | AssistantToolCallEndEvent | AssistantDoneEvent | AssistantErrorEvent;
 
+export interface ModelFreshness {
+	lastSuccessAt: string | null;
+	pending: boolean;
+	error: string | null;
+}
+
 export type Effort = "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "persistent";
 
 /** Thinking selector; `inherit` defers to a higher-level selector. */
@@ -410,6 +416,27 @@ export type CacheWarmingMode = "off" | "streaming" | "idle";
 export type MessageUpdates = "full" | "delta";
 
 export type TodoStatus = "pending" | "in_progress" | "completed" | "abandoned";
+
+export type PlanOp = "get" | "enter" | "exit";
+
+export interface PlanResult {
+	/** Plan mode is on: the agent plans and changes nothing until a plan is approved. */
+	enabled: boolean;
+	/** The plan file the agent drafts, while plan mode is on. */
+	planFilePath?: string;
+}
+
+/** A running background job whose result starts the session's next turn. */
+export interface AwaitedJob {
+	id: string;
+	type: "bash" | "task" | "eval";
+	/** The job's label; for `bash`, its command. */
+	label: string;
+	/** Epoch ms when the job started. */
+	startTime: number;
+	/** What the job is for, in the model's words, when the call that started it said. */
+	intent?: string;
+}
 
 export type GoalOp = "get" | "create" | "resume" | "pause" | "drop";
 
@@ -560,14 +587,14 @@ export interface SessionState {
 	thinkingLevel?: ThinkingLevel;
 	/** The user's thinking selector: `auto` while auto mode picks the effort, else `thinkingLevel`. */
 	configuredThinkingLevel?: ConfiguredThinkingLevel;
-	/** Selectors the active model accepts, as omp's thinking selector lists them: `off`, `auto`, then its efforts. */
+	/** Selectors the active model accepts, as Scient Agent's thinking selector lists them: `off`, `auto`, then its efforts. */
 	thinkingLevels?: ConfiguredThinkingLevel[];
 	isStreaming?: boolean;
 	isCompacting?: boolean;
 	steeringMode?: QueueMode;
 	followUpMode?: QueueMode;
 	interruptMode?: InterruptMode;
-	/** Texts that, submitted alone, are omp's continue shortcut: clients send `resume` instead of a prompt. Absent from hosts that predate it, where they are `.` and `c`. */
+	/** Texts that, submitted alone, are Scient Agent's continue shortcut: clients send `resume` instead of a prompt. Absent from hosts that predate it, where they are `.` and `c`. */
 	continueShortcuts?: string[];
 	sessionFile?: string;
 	sessionName?: string;
@@ -601,6 +628,8 @@ export interface SessionState {
 	queuedMessageCount?: number;
 	/** Background jobs, their deliveries, child agents or queued peer messages can still wake the session. */
 	hasPendingAsyncWork?: boolean;
+	/** The running background jobs whose results start the next turn. */
+	awaitedJobs?: AwaitedJob[];
 	/** Idle with nothing queued or pending; same predicate as `session_settled`. */
 	isSettled?: boolean;
 	queuedMessages?: QueuedMessagesState;
@@ -705,7 +734,7 @@ export interface ModelPickerRole {
 	auto?: boolean;
 }
 
-/** One row of omp's session model picker. */
+/** One row of Scient Agent's session model picker. */
 export interface ModelPickerRow {
 	provider: string;
 	id: string;
@@ -872,7 +901,7 @@ export interface AvailableSlashCommand {
 	subcommands?: SlashSubcommand[];
 }
 
-/** OMP-native session entries in append order. */
+/** Scient Agent-native session entries in append order. */
 export interface SessionEntries {
 	entries: Record<string, unknown>[];
 	leafId: string | null;
@@ -947,6 +976,10 @@ export interface LoginProvider {
 	name: string;
 	available: boolean;
 	authenticated: boolean;
+	kind: "account" | "key";
+	stored: boolean;
+	store: string;
+	emails?: string[];
 }
 
 /** A stored credential `logout` can remove; `active` marks credentials the session may be using. */
@@ -1046,6 +1079,17 @@ export interface MessageEndEvent {
 	message: AgentMessage;
 	/** Shared by the start, updates, and end of one message; unique per process. */
 	messageId?: string;
+	/** On an assistant reply: the prompt-cache entry its response confirmed, while the next request would still read it. Absent for a cache that never expires. */
+	promptCache?: PromptCacheEntry;
+}
+
+export interface PromptCacheEntry {
+	/** Retention tier the provider wrote the entry under: minutes or about an hour. */
+	tier: "short" | "long";
+	/** Epoch ms when a request last wrote or read the entry (its send time). */
+	touchedAt: number;
+	/** How long the provider keeps the entry after `touchedAt`. */
+	ttlMs: number;
 }
 
 export interface ToolExecutionStartEvent {
@@ -1156,6 +1200,17 @@ export interface CacheWarmingEndEvent {
 	warmingStopReason?: string;
 }
 
+/** Prompt-cache warming stopped, by any cause. A host compacts an idle conversation now, while the entry is warm. */
+export interface CacheWarmingStoppedEvent {
+	type: "cache_warming_stopped";
+	/** Why warming stopped. */
+	reason: string;
+	/** Epoch ms when warming stopped, which may be well before a host reads the frame. */
+	stoppedAt: number;
+	/** The confirmed entry the next request would still read, as warming left it; absent when none is, such as after a context change. */
+	promptCache?: PromptCacheEntry;
+}
+
 export interface RetryFallbackAppliedEvent {
 	type: "retry_fallback_applied";
 	from: string;
@@ -1260,7 +1315,7 @@ export interface QueueUpdateEvent {
 }
 
 /** A session event, discriminated by `type`; `set_event_filter` selects which are sent. */
-export type RpcAgentEvent = AgentStartEvent | AgentEndEvent | TurnStartEvent | TurnEndEvent | MessageStartEvent | MessageUpdateEvent | MessageEndEvent | ToolExecutionStartEvent | ToolExecutionUpdateEvent | ToolStreamUpdateEvent | ToolExecutionEndEvent | AutoCompactionStartEvent | AutoCompactionEndEvent | ManualCompactionStartEvent | ManualCompactionEndEvent | AutoRetryStartEvent | AutoRetryEndEvent | CacheWarmingStartEvent | CacheWarmingEndEvent | RetryFallbackAppliedEvent | RetryFallbackSucceededEvent | ModelChangedEvent | ConfigWarningsChangedEvent | AdvisorCostChangedEvent | AdvisorYieldedEvent | AdvisorCatchupStartEvent | AdvisorCatchupEndEvent | TtsrTriggeredEvent | TodoReminderEvent | TodoAutoClearEvent | TodoUpdatedEvent | IrcMessageEvent | NoticeEvent | ThinkingLevelChangedEvent | GoalUpdatedEvent | QueueUpdateEvent;
+export type RpcAgentEvent = AgentStartEvent | AgentEndEvent | TurnStartEvent | TurnEndEvent | MessageStartEvent | MessageUpdateEvent | MessageEndEvent | ToolExecutionStartEvent | ToolExecutionUpdateEvent | ToolStreamUpdateEvent | ToolExecutionEndEvent | AutoCompactionStartEvent | AutoCompactionEndEvent | ManualCompactionStartEvent | ManualCompactionEndEvent | AutoRetryStartEvent | AutoRetryEndEvent | CacheWarmingStartEvent | CacheWarmingEndEvent | CacheWarmingStoppedEvent | RetryFallbackAppliedEvent | RetryFallbackSucceededEvent | ModelChangedEvent | ConfigWarningsChangedEvent | AdvisorCostChangedEvent | AdvisorYieldedEvent | AdvisorCatchupStartEvent | AdvisorCatchupEndEvent | TtsrTriggeredEvent | TodoReminderEvent | TodoAutoClearEvent | TodoUpdatedEvent | IrcMessageEvent | NoticeEvent | ThinkingLevelChangedEvent | GoalUpdatedEvent | QueueUpdateEvent;
 
 /** First frame after startup; transport fields are absent on servers without protocol v2. */
 export interface ReadyEvent {
@@ -1278,13 +1333,17 @@ export type PromptStatus = "completed" | "aborted" | "error";
 /** Failure detail of a `prompt_result` with `status: "error"`. */
 export interface PromptError {
 	message: string;
-	/** Transient: resubmitting later may succeed (omp's own retries are exhausted). */
+	/** Transient: resubmitting later may succeed (Scient Agent's own retries are exhausted). */
 	retryable: boolean;
 	provider?: string;
 	model?: string;
 	httpStatus?: number;
-	/** `cost_cap`: the session reached `session.maxCost` (`--max-cost`) and omp did not send the next request. */
+	/** `cost_cap`: the session reached `session.maxCost` (`--max-cost`) and Scient Agent did not send the next request. */
 	code?: "cost_cap";
+	/** Epoch ms at which the provider said the usage limit behind this failure resets; absent when it did not say. */
+	resetAt?: number;
+	/** The error classifier's labels for this failure (`auth-failed`, `context-overflow`, `transient`, ...); absent when it recognized none. */
+	kinds?: string[];
 }
 
 /** Terminal outcome of one accepted `prompt` / `abort_and_prompt`, keyed by request `id`. */
@@ -1396,6 +1455,27 @@ export interface LiveTranscriptEvent {
 export interface LiveEndEvent {
 	type: "live_end";
 	error?: string;
+}
+
+/** A spoken request for the host to send as the user's message; sent only to a `live_connect` with `hostDelegation`. */
+export interface LiveDelegationEvent {
+	type: "live_delegation";
+	text: string;
+}
+
+/** The plan the agent proposed in plan mode, sent just before the select request that asks to approve it. */
+export interface PlanProposedEvent {
+	type: "plan_proposed";
+	title: string;
+	planFilePath: string;
+	markdown: string;
+}
+
+/** Plan mode turned on or off: by `plan`, `/plan`, approving a plan, or a change of conversation. */
+export interface PlanUpdatedEvent {
+	type: "plan_updated";
+	enabled: boolean;
+	planFilePath?: string;
 }
 
 /** State of one draft-only microphone capture. */
@@ -1788,7 +1868,7 @@ export interface HostUriSchemeDefinition {
 }
 
 /** Unsolicited outbound frame (everything except responses and host tool/URI requests), discriminated by `type`. */
-export type RpcNotification = ReadyEvent | PromptResultEvent | SessionSettledEvent | ExtensionError | ExtensionUiRequest | AvailableCommandsUpdateEvent | SubagentLifecycleEvent | SubagentProgressEvent | SubagentEvent | LivePhaseEvent | LiveLevelsEvent | LiveTranscriptEvent | LiveEndEvent | DictationStateEvent | DictationTranscriptEvent | DictationLevelsEvent | DictationEndEvent | BtwDeltaEvent | BtwRecordEvent | CommandOutputEvent | SessionInfoUpdateEvent | ConfigUpdateEvent | LoopUpdatedEvent | RpcFrameErrorEvent | RpcAgentEvent;
+export type RpcNotification = ReadyEvent | PromptResultEvent | SessionSettledEvent | ExtensionError | ExtensionUiRequest | AvailableCommandsUpdateEvent | SubagentLifecycleEvent | SubagentProgressEvent | SubagentEvent | LivePhaseEvent | LiveLevelsEvent | LiveTranscriptEvent | LiveEndEvent | LiveDelegationEvent | PlanProposedEvent | PlanUpdatedEvent | DictationStateEvent | DictationTranscriptEvent | DictationLevelsEvent | DictationEndEvent | BtwDeltaEvent | BtwRecordEvent | CommandOutputEvent | SessionInfoUpdateEvent | ConfigUpdateEvent | LoopUpdatedEvent | RpcFrameErrorEvent | RpcAgentEvent;
 
 /** Any frame the server writes to stdout (after reassembling `rpc_chunk` sequences), discriminated by `type`. */
 export type RpcServerFrame = RpcResponse | RpcHostRequest | RpcNotification;
@@ -1967,11 +2047,17 @@ export interface LiveConnectParams {
 	sdpOffer: string;
 	voice?: string;
 	instructions?: string;
+	hostDelegation?: boolean;
 }
 
 export interface LiveConnectResult {
 	sdpAnswer: string;
 	voice?: string;
+}
+
+export interface LiveReportParams {
+	text: string;
+	final?: boolean;
 }
 
 export interface LiveMuteParams {
@@ -2001,6 +2087,16 @@ export interface SetModelParams {
 
 export interface GetAvailableModelsResult {
 	models: ModelInfo[];
+	freshness?: ModelFreshness;
+}
+
+export interface RefreshModelsParams {
+	force?: boolean;
+}
+
+export interface RefreshModelsResult {
+	models: ModelInfo[];
+	freshness: ModelFreshness;
 }
 
 export interface GetModelPickerParams {
@@ -2011,7 +2107,7 @@ export interface GetModelPickerParams {
 }
 
 export interface SetThinkingLevelParams {
-	/** `auto` lets omp pick the effort per turn. */
+	/** `auto` lets Scient Agent pick the effort per turn. */
 	level: ConfiguredThinkingLevel;
 }
 
@@ -2149,11 +2245,12 @@ export interface GetLogoutAccountsResult {
 
 export interface LogoutParams {
 	providerId: string;
-	credentialId: number;
+	credentialId?: number;
 }
 
 export interface LogoutResult {
 	remainingSource?: string;
+	providerId?: string;
 	signOutError?: string;
 }
 
@@ -2196,6 +2293,14 @@ export interface GetBtwHistoryResult {
 	records: BtwHistoryRecord[];
 }
 
+export interface PredictNextMessageResult {
+	text: string | null;
+}
+
+export interface PlanParams {
+	op: PlanOp;
+}
+
 /** Every RPC command's parameters and successful response `data`. */
 export interface RpcWireCommands {
 	negotiate_protocol: { params: NegotiateProtocolParams; result: NegotiateProtocolResult };
@@ -2231,6 +2336,7 @@ export interface RpcWireCommands {
 	steer_subagent: { params: SteerSubagentParams; result: undefined };
 	live_start: { params: LiveStartParams; result: LiveStartResult };
 	live_connect: { params: LiveConnectParams; result: LiveConnectResult };
+	live_report: { params: LiveReportParams; result: undefined };
 	live_stop: { params: undefined; result: undefined };
 	live_mute: { params: LiveMuteParams; result: LiveMuteResult };
 	dictation_start: { params: DictationStartParams; result: undefined };
@@ -2238,6 +2344,7 @@ export interface RpcWireCommands {
 	set_model: { params: SetModelParams; result: ModelInfo };
 	cycle_model: { params: undefined; result: ModelCycleResult | null };
 	get_available_models: { params: undefined; result: GetAvailableModelsResult };
+	refresh_models: { params: RefreshModelsParams; result: RefreshModelsResult };
 	get_model_picker: { params: GetModelPickerParams; result: ModelPickerResult };
 	set_thinking_level: { params: SetThinkingLevelParams; result: undefined };
 	cycle_thinking_level: { params: undefined; result: ThinkingLevelCycleResult | null };
@@ -2276,4 +2383,6 @@ export interface RpcWireCommands {
 	btw: { params: BtwParams; result: BtwResult };
 	btw_cancel: { params: BtwCancelParams; result: BtwCancelResult };
 	get_btw_history: { params: undefined; result: GetBtwHistoryResult };
+	predict_next_message: { params: undefined; result: PredictNextMessageResult };
+	plan: { params: PlanParams; result: PlanResult };
 }
