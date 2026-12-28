@@ -655,7 +655,7 @@ describe("setup wizard composer scene", () => {
 			// Borderless: in a bar under it, with the title the band leaves out.
 			term.handleInput("5");
 			expect(aroundPrompt().above).not.toContain("Sonnet 4.5");
-			expect(aroundPrompt().below).toMatch(/Sonnet 4\.5.*\bomp\b/);
+			expect(aroundPrompt().below).toMatch(/Sonnet 4\.5.*\bScient Agent\b/);
 		});
 	});
 });
