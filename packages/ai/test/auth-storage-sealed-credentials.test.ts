@@ -239,7 +239,10 @@ describe("sealed credential rows", () => {
 
 			expect(await auth.keys.get(PROVIDER)).toBe("ya29.refreshed");
 			// Only `unlock` may create a key: a locked vault can look like an empty one.
-			expect(load.mock.lastCall?.[0]?.create).toBeFalsy();
+			// scient(SA-CREDENTIAL-VAULT): begin - The database selects the vault entry. Options come second.
+			expect(load.mock.lastCall?.[0]).toBe(dbPath);
+			expect(load.mock.lastCall?.[1]?.create).toBeFalsy();
+			// scient(SA-CREDENTIAL-VAULT): end
 
 			await auth.credentials.set("zai", [{ type: "api_key", key: "zai-secret" }]);
 			expect(rawRows().map(row => row.salt === null)).toEqual([false, false]);
