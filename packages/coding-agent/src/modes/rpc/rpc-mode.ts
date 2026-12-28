@@ -122,7 +122,7 @@ import { withPromptCache } from "../../scient/prompt-cache";
 import { rpcAwaitedJobs } from "../../scient/awaited-jobs";
 // scient(SA-RPC-AWAITED-JOBS): end
 // scient(SA-PLAN-MODE): begin - A host plans with the agent before it acts, and approves the plan.
-import { handleRpcPlanCommand, rpcPlanHooks } from "../../scient/rpc-plan";
+import { endLoopForUnapprovedPlan, handleRpcPlanCommand, rpcPlanHooks } from "../../scient/rpc-plan";
 // scient(SA-PLAN-MODE): end
 import { pageRpcMessages, RPC_MESSAGES_PAGE_BUSY_ERROR, RpcMessagesPageError } from "./rpc-messages";
 import { RpcBtwController } from "./rpc-btw";
@@ -148,7 +148,7 @@ import {
 	resolveOwnedRunningSubagent,
 } from "./rpc-subagents";
 // scient(SA-CODEX-PLUGINS): begin - pick up MCP sign-ins made since the last prompt.
-import { McpSignInPickup } from "../../scient/mcp-sign-in-pickup";
+import { McpSignInPickup, pickUpBeforeLoopRepeat } from "../../scient/mcp-sign-in-pickup";
 // scient(SA-CODEX-PLUGINS): end
 import type {
 	RpcAbortAndRestoreQueueResult,
@@ -1876,6 +1876,9 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 		onNotice: (level, message) => output({ type: "notice", level, message, source: "loop" }),
 		onIterationDropped: () => void settleWatcher.check(),
 		prepare: async (prompt, stale) => {
+			// scient(SA-CODEX-PLUGINS): begin - a repeat picks up a server signed in since the last one, as a host prompt does.
+			if (await pickUpBeforeLoopRepeat(mcpSignInPickup, stale)) return null;
+			// scient(SA-CODEX-PLUGINS): end
 			// A skill loop prompt is built (its file read) before the send, so the send itself admits at once.
 			const invocation = resolveRpcSkillInvocation(session, prompt);
 			// A drop rejects, so the loop sees that no turn will follow.
@@ -1929,15 +1932,18 @@ export async function runRpcMode(session: AgentSession, options: RpcModeOptions 
 				{ method: "select", approval: true, ...request },
 				response => parseValueDialogResponse(response, undefined),
 			),
-		rpcPlanHooks(output, signal =>
-			requestRpcDialog(
-				pendingExtensionRequests,
-				output,
-				{ signal },
-				undefined,
-				{ method: "input", title: "What should change in the plan?", placeholder: "Describe the change" },
-				response => parseValueDialogResponse(response, undefined),
-			),
+		rpcPlanHooks(
+			output,
+			signal =>
+				requestRpcDialog(
+					pendingExtensionRequests,
+					output,
+					{ signal },
+					undefined,
+					{ method: "input", title: "What should change in the plan?", placeholder: "Describe the change" },
+					response => parseValueDialogResponse(response, undefined),
+				),
+			() => endLoopForUnapprovedPlan(loopController, output),
 		),
 	);
 	// scient(SA-PLAN-MODE): end

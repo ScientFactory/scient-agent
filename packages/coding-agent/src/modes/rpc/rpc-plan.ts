@@ -406,6 +406,9 @@ export class RpcPlanController {
 			session.setPlanModeState({ ...state, planFilePath });
 			session.sessionManager.appendModeChange("plan", { planFilePath });
 		}
+		// scient(SA-PLAN-MODE): begin - A dismissed plan (not a stopped call) ends a loop: tell the host the agent waits.
+		if (!signal?.aborted) this.#hooks?.onAwaitingUser?.();
+		// scient(SA-PLAN-MODE): end
 		session.awaitUserBeforePlanDecision();
 		return notApproved(true);
 	}
