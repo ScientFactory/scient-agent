@@ -1,9 +1,9 @@
 /**
- * The `OMP_TUI_DEBUG` server: an NDJSON request/response socket (a Unix
+ * The `SCIENT_AGENT_TUI_DEBUG` server: an NDJSON request/response socket (a Unix
  * socket, or a named pipe on Windows) through which the repository's `tui`
- * debug tool (`.omp/tools/tui.ts`) queries a running host and injects input.
+ * debug tool (`.scient-agent/tools/tui.ts`) queries a running host and injects input.
  *
- * {@link startHost} loads this module only when `OMP_TUI_DEBUG` names an
+ * {@link startHost} loads this module only when `SCIENT_AGENT_TUI_DEBUG` names an
  * endpoint. Queries read what the host last rendered: the terminal
  * renderer's presented frames (`text`, `frame`), the surface tree (`tree`,
  * `values`, `doc`), and the TSP frames a native surface sent (`tsp`).

@@ -74,7 +74,7 @@ describe("SYSTEM.md prompt assembly", () => {
 
 	it("renders SYSTEM.md exactly once when it is used as the custom base prompt", async () => {
 		const system = "You are the project SYSTEM prompt.";
-		writeProject({ ".omp/SYSTEM.md": system });
+		writeProject({ ".scient-agent/SYSTEM.md": system });
 		const skill = {
 			name: "focused-work",
 			description: "Focused work instructions",
@@ -104,7 +104,7 @@ describe("SYSTEM.md prompt assembly", () => {
 
 	it("suppresses discovered SYSTEM.md while preserving the project footer", async () => {
 		const append = "Extra append instructions";
-		writeProject({ ".omp/SYSTEM.md": "Discovered project SYSTEM prompt" });
+		writeProject({ ".scient-agent/SYSTEM.md": "Discovered project SYSTEM prompt" });
 
 		const { blocks, text } = await prompt({
 			resolvedCustomPrompt: "CLI custom prompt",
@@ -136,9 +136,9 @@ describe("SYSTEM.md prompt assembly", () => {
 	});
 
 	it("prefers project SYSTEM.md over user SYSTEM.md", async () => {
-		fs.mkdirSync(path.join(tempHomeDir, ".omp", "agent"), { recursive: true });
-		fs.writeFileSync(path.join(tempHomeDir, ".omp", "agent", "SYSTEM.md"), "User SYSTEM prompt");
-		writeProject({ ".omp/SYSTEM.md": "Project SYSTEM prompt" });
+		fs.mkdirSync(path.join(tempHomeDir, ".scient-agent", "agent"), { recursive: true });
+		fs.writeFileSync(path.join(tempHomeDir, ".scient-agent", "agent", "SYSTEM.md"), "User SYSTEM prompt");
+		writeProject({ ".scient-agent/SYSTEM.md": "Project SYSTEM prompt" });
 
 		expect(await loadSystemPromptFiles({ cwd: projectDir })).toBe("Project SYSTEM prompt");
 	});

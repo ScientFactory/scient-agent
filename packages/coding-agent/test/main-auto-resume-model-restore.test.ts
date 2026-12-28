@@ -22,7 +22,7 @@ function fixtureEnv(home: string, extra: Record<string, string | undefined> = {}
 		PATH: process.env.PATH,
 		HOME: home,
 		USERPROFILE: home,
-		PI_CODING_AGENT_DIR: path.join(home, ".omp", "agent"),
+		SCIENT_AGENT_DIR: path.join(home, ".scient-agent", "agent"),
 		TZ: "Asia/Tokyo",
 		PI_TEST_RUNTIME: "1",
 		...extra,
@@ -272,7 +272,7 @@ describe("implicit auto-resume model restoration", () => {
 				PI_TUI_NATIVE: "0",
 				AWS_EC2_METADATA_DISABLED: "true",
 			});
-			const agentDir = env.PI_CODING_AGENT_DIR;
+			const agentDir = env.SCIENT_AGENT_DIR;
 			await Bun.write(
 				path.join(agentDir, "config.yml"),
 				JSON.stringify({

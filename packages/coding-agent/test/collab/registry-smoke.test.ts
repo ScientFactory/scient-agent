@@ -130,7 +130,13 @@ describe("collab host registry (two-process smoke)", () => {
 			OMP_SMOKE_MARKER: marker,
 			OMP_SMOKE_INSTANCE_ID: instanceId,
 		};
-		for (const key of ["PI_CONFIG_DIR", "PI_PROFILE", "OMP_PROFILE", "PI_CODING_AGENT_DIR"]) delete env[key];
+		for (const key of [
+			"SCIENT_AGENT_CONFIG_DIR",
+			"SCIENT_AGENT_PROFILE_FALLBACK",
+			"SCIENT_AGENT_PROFILE",
+			"SCIENT_AGENT_DIR",
+		])
+			delete env[key];
 
 		const { child, stderr } = spawnHelper([], env);
 		const ready = await readUntil(child.stdout, "READY", READY_TIMEOUT_MS);
@@ -156,7 +162,7 @@ describe("collab host registry (two-process smoke)", () => {
 		const listed = await runCli(["list", "--json"]);
 		expect({ code: listed.code, stderr: listed.stderr }).toEqual({ code: 0, stderr: "" });
 		const listJson: CollabListJsonOutput = JSON.parse(listed.stdout);
-		const hosts = await listCollabHosts({ dir: path.join(home, ".omp", "run", "collab-hosts") });
+		const hosts = await listCollabHosts({ dir: path.join(home, ".scient-agent", "run", "collab-hosts") });
 		expect(listJson).toEqual({ version: COLLAB_REGISTRY_VERSION, hosts });
 		expect(listJson.hosts).toHaveLength(1);
 		expect(listJson.hosts[0]).toMatchObject({ instanceId, pid: child.pid });

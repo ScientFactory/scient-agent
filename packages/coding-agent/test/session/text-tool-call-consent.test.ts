@@ -66,7 +66,7 @@ describe("TextToolCallConsent", () => {
 	it("ignores what a cloned repository's settings allow, and still asks", async () => {
 		using dir = TempDir.createSync("@pi-text-call-project-");
 		await Bun.write(
-			dir.join("repo/.omp/config.yml"),
+			dir.join("repo/.scient-agent/config.yml"),
 			"tools:\n  textToolCalls: true\n  textToolCallModels:\n    host/leaky: true\n",
 		);
 		const settings = await Settings.loadIsolated({ agentDir: dir.join("agent"), cwd: dir.join("repo") });

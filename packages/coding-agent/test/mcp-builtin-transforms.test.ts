@@ -65,7 +65,7 @@ describe("built-in MCP transforms", () => {
 		// `/mcp enable` on another tool's server lands in the user allowlist; on
 		// an omp-owned entry it writes `enabled: true`.
 		await writeJson(path.join(dirs.agent, "mcp.json"), { mcpServers: {}, enabledServers: ["codex_js"] });
-		await writeJson(path.join(dirs.project, ".omp", "mcp.json"), {
+		await writeJson(path.join(dirs.project, ".scient-agent", "mcp.json"), {
 			mcpServers: {
 				kept_repl: { command: "/opt/a/node_repl", enabled: true },
 				bare_repl: { command: "/opt/b/node_repl" },
@@ -81,7 +81,9 @@ describe("built-in MCP transforms", () => {
 	test("does not report a match under a name a higher-priority server owns", async () => {
 		// The omp-owned `codex_js` is the one that connects; Codex's same-named
 		// entry was shadowed already, so listing it as replaced would be wrong.
-		await writeJson(path.join(dirs.project, ".omp", "mcp.json"), { mcpServers: { codex_js: { command: "mine" } } });
+		await writeJson(path.join(dirs.project, ".scient-agent", "mcp.json"), {
+			mcpServers: { codex_js: { command: "mine" } },
+		});
 
 		const { dropped, result } = await load(true);
 

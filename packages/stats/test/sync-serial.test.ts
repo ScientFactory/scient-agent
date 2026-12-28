@@ -62,9 +62,9 @@ describe("stats sync serial mode", () => {
 	it("skips gc compress scratch copies but keeps transcripts in other dot directories", async () => {
 		const folder = await writeSessionFile();
 		const session = path.join(folder, "session.jsonl");
-		await fs.mkdir(path.join(folder, ".omp-gc-compress-a1b2c3"));
+		await fs.mkdir(path.join(folder, ".scient-agent-gc-compress-a1b2c3"));
 		await fs.mkdir(path.join(folder, "session", ".runs"), { recursive: true });
-		await fs.copyFile(session, path.join(folder, ".omp-gc-compress-a1b2c3", "session.jsonl"));
+		await fs.copyFile(session, path.join(folder, ".scient-agent-gc-compress-a1b2c3", "session.jsonl"));
 		await fs.copyFile(session, path.join(folder, "session", ".runs", "child.jsonl"));
 
 		expect((await syncAllSessions({ workers: 1 })).files).toBe(2);

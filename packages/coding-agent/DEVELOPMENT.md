@@ -51,14 +51,14 @@ before real socket listeners are started. Bun's mocked clock can defer
 
 Tests that call `setAgentDir()` or `setProfile()` must save the whole resolver
 state with `__saveDirsForTests()` from `@oh-my-pi/pi-utils` and call the function
-it returns afterwards. Restoring `PI_CODING_AGENT_DIR`, `OMP_PROFILE` and
-`PI_PROFILE` and then calling `__resetDirsFromEnvForTests()` is not enough there:
-it activates an `OMP_PROFILE` that was only in the environment, and it loses a
+it returns afterwards. Restoring `SCIENT_AGENT_DIR`, `SCIENT_AGENT_PROFILE` and
+`SCIENT_AGENT_PROFILE_FALLBACK` and then calling `__resetDirsFromEnvForTests()` is not enough there:
+it activates an `SCIENT_AGENT_PROFILE` that was only in the environment, and it loses a
 saved pre-profile agent dir. A test that changes those variables without calling
 `setAgentDir()` or `setProfile()` snapshots and restores them for each test, then
 calls `__resetDirsFromEnvForTests()`; reuse `restoreEnvValue()` from
 `test/helpers/settings-test-state.ts` to preserve unset values. Home-directory
-discovery fixtures must clear and restore `PI_CODING_AGENT_DIR` so inherited
+discovery fixtures must clear and restore `SCIENT_AGENT_DIR` so inherited
 overrides cannot bypass the fixture.
 
 ## Boot flow

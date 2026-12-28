@@ -1,7 +1,7 @@
 /**
  * `omp models` — list (`ls`, default), search (`find <substring>`), and `refresh` available models.
  * `ls`/`find` use the cache when fresh (`online-if-uncached`); only `refresh` forces the network
- * (`online`), the supported replacement for deleting `~/.omp/models.db` when the 24h cache lags.
+ * (`online`), the supported replacement for deleting `~/.scient-agent/models.db` when the 24h cache lags.
  */
 import type { Api, Model } from "@oh-my-pi/pi-ai";
 import { sendsImageInputOnWire } from "@oh-my-pi/pi-ai/providers/vision-guard";

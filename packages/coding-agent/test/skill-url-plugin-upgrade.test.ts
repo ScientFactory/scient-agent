@@ -54,12 +54,12 @@ describe("a plugin upgrade that replaces the plugin's version directory under a 
 		clearFsCache();
 		tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-skill-upgrade-project-"));
 		originalHome = process.env.HOME;
-		originalAgentDirEnv = process.env.PI_CODING_AGENT_DIR;
+		originalAgentDirEnv = process.env.SCIENT_AGENT_DIR;
 		tempHomeDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-skill-upgrade-home-"));
 		process.env.HOME = tempHomeDir;
 		// Discovery reads `os.homedir()` and the agent dir; left alone they scan the real user's plugins and skills.
 		vi.spyOn(os, "homedir").mockReturnValue(tempHomeDir);
-		setAgentDir(path.join(tempHomeDir, ".omp", "agent"));
+		setAgentDir(path.join(tempHomeDir, ".scient-agent", "agent"));
 		installPluginVersion("1.0.0");
 	});
 
@@ -68,23 +68,30 @@ describe("a plugin upgrade that replaces the plugin's version directory under a 
 		discoveryHelpers.clearClaudePluginRootsCache();
 		clearFsCache();
 		vi.restoreAllMocks();
-		if (originalAgentDirEnv === undefined) delete process.env.PI_CODING_AGENT_DIR;
-		else process.env.PI_CODING_AGENT_DIR = originalAgentDirEnv;
+		if (originalAgentDirEnv === undefined) delete process.env.SCIENT_AGENT_DIR;
+		else process.env.SCIENT_AGENT_DIR = originalAgentDirEnv;
 		cleanupTempHome(() => ({ tempDir, tempHomeDir, originalHome }))();
 		for (const dir of extraDirs.splice(0)) removeSyncWithRetries(dir);
 		__resetDirsFromEnvForTests();
 	});
 
 	function pluginDir(version: string): string {
-		return path.join(tempHomeDir, ".omp", "plugins", "cache", "plugins", `market___upgrade-plugin___${version}`);
+		return path.join(
+			tempHomeDir,
+			".scient-agent",
+			"plugins",
+			"cache",
+			"plugins",
+			`market___upgrade-plugin___${version}`,
+		);
 	}
 
 	function userRegistryPath(): string {
-		return path.join(tempHomeDir, ".omp", "plugins", "installed_plugins.json");
+		return path.join(tempHomeDir, ".scient-agent", "plugins", "installed_plugins.json");
 	}
 
 	function projectRegistryPath(): string {
-		return path.join(tempDir, ".omp", "plugins", "installed_plugins.json");
+		return path.join(tempDir, ".scient-agent", "plugins", "installed_plugins.json");
 	}
 
 	function writeSkill(dir: string, name: string, body: string): void {
@@ -118,7 +125,7 @@ describe("a plugin upgrade that replaces the plugin's version directory under a 
 	}
 
 	function otherPluginDir(): string {
-		return path.join(tempHomeDir, ".omp", "plugins", "cache", "plugins", "market___other-plugin___1.0.0");
+		return path.join(tempHomeDir, ".scient-agent", "plugins", "cache", "plugins", "market___other-plugin___1.0.0");
 	}
 
 	// The plugin registered first keeps the bare name; upgrades move their entry to the end.
@@ -131,7 +138,7 @@ describe("a plugin upgrade that replaces the plugin's version directory under a 
 	}
 
 	function writeProjectSkill(cwd: string, name: string, body: string): void {
-		writeSkill(path.join(cwd, ".omp", "skills", name), name, body);
+		writeSkill(path.join(cwd, ".scient-agent", "skills", name), name, body);
 	}
 
 	/** Another directory to run a session in, removed after the test. */

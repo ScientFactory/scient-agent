@@ -19,7 +19,7 @@ beforeEach(async () => {
 	tempHome = await fs.mkdtemp(path.join(os.tmpdir(), "omp-skill-list-home-"));
 	directory = path.join(tempHome, "project");
 	spyOn(os, "homedir").mockReturnValue(tempHome);
-	setAgentDir(path.join(tempHome, ".omp", "agent"));
+	setAgentDir(path.join(tempHome, ".scient-agent", "agent"));
 });
 
 afterEach(async () => {
@@ -101,7 +101,7 @@ describe("handleSkillList", () => {
 		for (const root of ["first", "second"])
 			await writeSkill(path.join(directory, root), "calendar", `${root} calendar.`);
 		await Bun.write(
-			path.join(directory, ".omp", "config.yml"),
+			path.join(directory, ".scient-agent", "config.yml"),
 			"skills:\n  customDirectories:\n    - first\n    - second\n",
 		);
 
@@ -135,7 +135,7 @@ describe("handleSkillList", () => {
 			["alpha", true],
 			["beta", false],
 		]);
-		await Bun.write(path.join(directory, ".omp", "config.yml"), "skills:\n  manualSkills: []\n");
+		await Bun.write(path.join(directory, ".scient-agent", "config.yml"), "skills:\n  manualSkills: []\n");
 		expect(await hidden()).toEqual([
 			["alpha", false],
 			["beta", false],

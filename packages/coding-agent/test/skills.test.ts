@@ -63,9 +63,15 @@ async function copySkill(from: string, to: string): Promise<void> {
 }
 
 // Every provider resolves user-level roots from `os.homedir()` and the agent dir; point both at an
-// empty temp home so real `~/.omp/plugins` and `~/.agents/skills` installs never leak in. Bun fixes
+// empty temp home so real `~/.scient-agent/plugins` and `~/.agents/skills` installs never leak in. Bun fixes
 // `os.homedir()` at process start on POSIX, so HOME alone is not enough.
-const isolatedEnvKeys = ["HOME", "USERPROFILE", "PI_CODING_AGENT_DIR", "OMP_PROFILE", "PI_PROFILE"] as const;
+const isolatedEnvKeys = [
+	"HOME",
+	"USERPROFILE",
+	"SCIENT_AGENT_DIR",
+	"SCIENT_AGENT_PROFILE",
+	"SCIENT_AGENT_PROFILE_FALLBACK",
+] as const;
 const originalEnv: Record<string, string | undefined> = Object.fromEntries(
 	isolatedEnvKeys.map(key => [key, process.env[key]]),
 );
@@ -80,7 +86,7 @@ beforeAll(async () => {
 		process.env[key] = isolatedHome;
 		Bun.env[key] = isolatedHome;
 	}
-	setAgentDir(path.join(isolatedHome, ".omp", "agent"));
+	setAgentDir(path.join(isolatedHome, ".scient-agent", "agent"));
 });
 beforeEach(() => {
 	isolateHomedir();

@@ -44,7 +44,7 @@ export async function withReadProject(run: (project: ReadProject) => Promise<voi
 						HOME: home,
 						USERPROFILE: home,
 						NO_COLOR: "1",
-						PI_CODING_AGENT_DIR: agentDir,
+						SCIENT_AGENT_DIR: agentDir,
 						PI_TEST_RUNTIME: "1",
 					},
 				});

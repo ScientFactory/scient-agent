@@ -59,7 +59,7 @@ function textOf(result: AgentToolResult<ReadToolDetails>): string {
 }
 
 describe("PDF archive members", () => {
-	const ENV_KEYS = ["PI_CODING_AGENT_DIR", "OMP_PROFILE", "PI_PROFILE"] as const;
+	const ENV_KEYS = ["SCIENT_AGENT_DIR", "SCIENT_AGENT_PROFILE", "SCIENT_AGENT_PROFILE_FALLBACK"] as const;
 	const pdf = textPdf();
 	let temp: TempDir;
 	let savedEnv: (string | undefined)[] = [];

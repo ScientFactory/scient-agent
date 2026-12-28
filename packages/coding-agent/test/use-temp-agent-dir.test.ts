@@ -1,8 +1,8 @@
 /**
  * Each `useTempAgentDir` gives each test a fresh agent dir, then gives the tests after it the profile and dirs state it
- * found. `setAgentDir` drops the active profile and `OMP_PROFILE`/`PI_PROFILE` and replaces the pre-profile agent dir.
- * A teardown that put back only `PI_CODING_AGENT_DIR` left the later tests of a run under a named profile on the
- * default profile's dirs; one that rebuilt the state from the env activated an `OMP_PROFILE` that was only written to
+ * found. `setAgentDir` drops the active profile and `SCIENT_AGENT_PROFILE`/`SCIENT_AGENT_PROFILE_FALLBACK` and replaces the pre-profile agent dir.
+ * A teardown that put back only `SCIENT_AGENT_DIR` left the later tests of a run under a named profile on the
+ * default profile's dirs; one that rebuilt the state from the env activated an `SCIENT_AGENT_PROFILE` that was only written to
  * the env, and lost the agent dir `setProfile(undefined)` returns to.
  */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
@@ -43,7 +43,7 @@ const HELPERS: TempAgentDirHelper[] = [
 interface DirsState {
 	profile: string | undefined;
 	agentDir: string;
-	env: Record<"PI_CODING_AGENT_DIR" | "OMP_PROFILE" | "PI_PROFILE", string | undefined>;
+	env: Record<"SCIENT_AGENT_DIR" | "SCIENT_AGENT_PROFILE" | "SCIENT_AGENT_PROFILE_FALLBACK", string | undefined>;
 }
 
 function dirsState(): DirsState {
@@ -51,9 +51,9 @@ function dirsState(): DirsState {
 		profile: getActiveProfile(),
 		agentDir: getAgentDir(),
 		env: {
-			PI_CODING_AGENT_DIR: process.env.PI_CODING_AGENT_DIR,
-			OMP_PROFILE: process.env.OMP_PROFILE,
-			PI_PROFILE: process.env.PI_PROFILE,
+			SCIENT_AGENT_DIR: process.env.SCIENT_AGENT_DIR,
+			SCIENT_AGENT_PROFILE: process.env.SCIENT_AGENT_PROFILE,
+			SCIENT_AGENT_PROFILE_FALLBACK: process.env.SCIENT_AGENT_PROFILE_FALLBACK,
 		},
 	};
 }
@@ -77,7 +77,11 @@ function testInTempAgentDir(helper: TempAgentDirHelper): void {
 			expect(dirsState()).toEqual({
 				profile: undefined,
 				agentDir: agentDir(),
-				env: { PI_CODING_AGENT_DIR: agentDir(), OMP_PROFILE: undefined, PI_PROFILE: undefined },
+				env: {
+					SCIENT_AGENT_DIR: agentDir(),
+					SCIENT_AGENT_PROFILE: undefined,
+					SCIENT_AGENT_PROFILE_FALLBACK: undefined,
+				},
 			});
 		});
 	});
@@ -87,9 +91,9 @@ for (const helper of HELPERS) {
 	describe(`${helper.name}, under the named profile a run started with`, () => {
 		let found: DirsState | undefined;
 		arrangeDirs(() => {
-			restoreEnvValue("PI_CODING_AGENT_DIR", undefined);
-			restoreEnvValue("PI_PROFILE", undefined);
-			restoreEnvValue("OMP_PROFILE", PROFILE);
+			restoreEnvValue("SCIENT_AGENT_DIR", undefined);
+			restoreEnvValue("SCIENT_AGENT_PROFILE_FALLBACK", undefined);
+			restoreEnvValue("SCIENT_AGENT_PROFILE", PROFILE);
 			__resetDirsFromEnvForTests();
 			found = dirsState();
 		});
@@ -97,25 +101,29 @@ for (const helper of HELPERS) {
 		testInTempAgentDir(helper);
 
 		it("leaves the profile and agent dir it found to the test after it", () => {
-			expect(found).toMatchObject({ profile: PROFILE, env: { OMP_PROFILE: PROFILE } });
+			expect(found).toMatchObject({ profile: PROFILE, env: { SCIENT_AGENT_PROFILE: PROFILE } });
 			expect<DirsState | undefined>(dirsState()).toEqual(found);
 		});
 	});
 
-	describe(`${helper.name}, with an OMP_PROFILE only written to the env`, () => {
+	describe(`${helper.name}, with an SCIENT_AGENT_PROFILE only written to the env`, () => {
 		let defaultAgentDir = "";
 		let found: DirsState | undefined;
 		arrangeDirs(() => {
 			setProfile(undefined);
 			defaultAgentDir = getAgentDir();
-			restoreEnvValue("OMP_PROFILE", PROFILE);
+			restoreEnvValue("SCIENT_AGENT_PROFILE", PROFILE);
 			found = dirsState();
 		});
 
 		testInTempAgentDir(helper);
 
 		it("leaves that profile inactive and the agent dir unchanged", () => {
-			expect(found).toMatchObject({ profile: undefined, agentDir: defaultAgentDir, env: { OMP_PROFILE: PROFILE } });
+			expect(found).toMatchObject({
+				profile: undefined,
+				agentDir: defaultAgentDir,
+				env: { SCIENT_AGENT_PROFILE: PROFILE },
+			});
 			expect<DirsState | undefined>(dirsState()).toEqual(found);
 		});
 	});
@@ -142,7 +150,11 @@ for (const helper of HELPERS) {
 			expect(dirsState()).toEqual({
 				profile: undefined,
 				agentDir: explicitDir.path(),
-				env: { PI_CODING_AGENT_DIR: explicitDir.path(), OMP_PROFILE: undefined, PI_PROFILE: undefined },
+				env: {
+					SCIENT_AGENT_DIR: explicitDir.path(),
+					SCIENT_AGENT_PROFILE: undefined,
+					SCIENT_AGENT_PROFILE_FALLBACK: undefined,
+				},
 			});
 		});
 	});

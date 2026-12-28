@@ -103,10 +103,10 @@ test("reload rebinds live actions, flags and providers and replaces tools and su
 	await using dir = await TempDir.create("@omp-hot-reload-");
 	const cwd = dir.join("project");
 	vi.spyOn(os, "homedir").mockReturnValue(dir.path());
-	const file = path.join(cwd, ".omp", "extensions", "probe.ts");
+	const file = path.join(cwd, ".scient-agent", "extensions", "probe.ts");
 	await Bun.write(file, extensionSource("v1"));
 	await Bun.write(
-		path.join(cwd, ".omp", "tools", "probe.ts"),
+		path.join(cwd, ".scient-agent", "tools", "probe.ts"),
 		`export default api => ({
 			name: "custom_probe", description: "File custom tool", parameters: api.typebox.Type.Object({}),
 			execute: async () => ({ content: [{ type: "text", text: "custom" }] }),
@@ -167,14 +167,14 @@ test("reload finds new sources in the current cwd and drops the old cwd's extens
 	vi.spyOn(os, "homedir").mockReturnValue(dir.path());
 	const cwd = dir.join("before");
 	const nextCwd = dir.join("after");
-	await Bun.write(path.join(cwd, ".omp", "extensions", "before.ts"), extensionSource("before"));
+	await Bun.write(path.join(cwd, ".scient-agent", "extensions", "before.ts"), extensionSource("before"));
 	await fs.mkdir(nextCwd);
 	await using testSession = await createTestSession(cwd, { disableExtensionDiscovery: false });
 	const { session, sessionManager, runner } = testSession;
 	expect(session.getAllToolNames()).toContain("extension_before");
 	await sessionManager.moveTo(nextCwd);
 	await session.refreshProjectScope();
-	await Bun.write(path.join(nextCwd, ".omp", "extensions", "after.ts"), extensionSource("after"));
+	await Bun.write(path.join(nextCwd, ".scient-agent", "extensions", "after.ts"), extensionSource("after"));
 	expect((await runner.reloadExtensions())?.errors).toEqual([]);
 	expect(session.getAllToolNames()).not.toContain("extension_before");
 	expect(session.getAllToolNames()).toContain("extension_after");
@@ -279,11 +279,11 @@ test("reload picks up edited, added, broken and removed standalone tools, and la
 	await using dir = await TempDir.create("@omp-tool-reload-");
 	const cwd = dir.join("project");
 	vi.spyOn(os, "homedir").mockReturnValue(dir.path());
-	const file = (name: string) => path.join(cwd, ".omp", "tools", `${name}.ts`);
+	const file = (name: string) => path.join(cwd, ".scient-agent", "tools", `${name}.ts`);
 	const source = (name: string) => `import { text } from "../lib/text";
 		export default api => ({ name: "${name}", description: text, parameters: api.typebox.Type.Object({}),
 			execute: async () => ({ content: [] }) });`;
-	const helper = path.join(cwd, ".omp", "lib", "text.ts");
+	const helper = path.join(cwd, ".scient-agent", "lib", "text.ts");
 	await Bun.write(helper, `export const text = "v1";`);
 	await Bun.write(file("alpha"), source("alpha"));
 	await using testSession = await createTestSession(cwd, { disableExtensionDiscovery: false });
@@ -311,7 +311,7 @@ test("reload follows a symlinked extension to its new target even when file time
 	await using dir = await TempDir.create("@omp-symlink-reload-");
 	const cwd = dir.join("project");
 	vi.spyOn(os, "homedir").mockReturnValue(dir.path());
-	const link = path.join(cwd, ".omp", "extensions", "probe");
+	const link = path.join(cwd, ".scient-agent", "extensions", "probe");
 	await fs.mkdir(path.dirname(link), { recursive: true });
 	// Nix gives every store file the same mtime.
 	const store = async (version: string) => {

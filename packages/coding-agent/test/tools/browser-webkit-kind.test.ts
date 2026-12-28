@@ -119,7 +119,14 @@ describe("resolveBrowserKind with omp's WebKit host", () => {
 
 	it("keeps a subagent on omp's WebKit host even when the parent's relay and panes are enabled", async () => {
 		const child = { ...session({ "browser.relay": true }), taskDepth: 1 };
-		const env = { ...ENGINE, PI_BROWSER_RELAY: "1", PI_BROWSER_TERN: "1", PI_BROWSER_CMUX: "1", ...PANE, ...CMUX };
+		const env = {
+			...ENGINE,
+			SCIENT_AGENT_BROWSER_RELAY: "1",
+			PI_BROWSER_TERN: "1",
+			PI_BROWSER_CMUX: "1",
+			...PANE,
+			...CMUX,
+		};
 		expect(await resolveBrowserKind(OPEN, child, env)).toEqual({ kind: "webkit", path: executable });
 	});
 

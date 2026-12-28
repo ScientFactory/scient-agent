@@ -49,20 +49,20 @@ describe("PI_TINY_DEVICE", () => {
 test.each<[string, Record<string, string>, NodeJS.Platform, Record<string, string>]>([
 	[
 		"appends advertised dirs after an inherited LD_LIBRARY_PATH",
-		{ LD_LIBRARY_PATH: "/inherited", OMP_NATIVE_LIBRARY_PATH: "/store/gcc/lib" },
+		{ LD_LIBRARY_PATH: "/inherited", SCIENT_AGENT_NATIVE_LIBRARY_PATH: "/store/gcc/lib" },
 		"linux",
 		{ LD_LIBRARY_PATH: "/inherited:/store/gcc/lib" },
 	],
 	[
 		"uses the advertised dirs alone when nothing is inherited",
-		{ OMP_NATIVE_LIBRARY_PATH: "/store/gcc/lib:/store/libgcc/lib" },
+		{ SCIENT_AGENT_NATIVE_LIBRARY_PATH: "/store/gcc/lib:/store/libgcc/lib" },
 		"linux",
 		{ LD_LIBRARY_PATH: "/store/gcc/lib:/store/libgcc/lib" },
 	],
-	["stays out of the env on darwin", { OMP_NATIVE_LIBRARY_PATH: "/store/gcc/lib" }, "darwin", {}],
-	["stays out of the env on win32", { OMP_NATIVE_LIBRARY_PATH: "/store/gcc/lib" }, "win32", {}],
+	["stays out of the env on darwin", { SCIENT_AGENT_NATIVE_LIBRARY_PATH: "/store/gcc/lib" }, "darwin", {}],
+	["stays out of the env on win32", { SCIENT_AGENT_NATIVE_LIBRARY_PATH: "/store/gcc/lib" }, "win32", {}],
 	["stays out when no dirs are advertised", { LD_LIBRARY_PATH: "/inherited" }, "linux", {}],
-	["stays out when the advertised dirs are empty", { OMP_NATIVE_LIBRARY_PATH: "" }, "linux", {}],
+	["stays out when the advertised dirs are empty", { SCIENT_AGENT_NATIVE_LIBRARY_PATH: "" }, "linux", {}],
 ])("nativeLibraryPathOverlay %s", (_label, env, platform, expected) => {
 	expect(nativeLibraryPathOverlay(env, platform)).toEqual(expected);
 });

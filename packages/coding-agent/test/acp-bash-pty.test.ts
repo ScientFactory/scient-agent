@@ -64,7 +64,10 @@ test("a pty bash call over ACP runs without a terminal and returns its output", 
 		auth: "none",
 		models: [{ id: "loopback-model", reasoning: false }],
 	};
-	await Bun.write(path.join(home, ".omp", "agent", "models.yml"), JSON.stringify({ providers: { loopback } }));
+	await Bun.write(
+		path.join(home, ".scient-agent", "agent", "models.yml"),
+		JSON.stringify({ providers: { loopback } }),
+	);
 	const proc = Bun.spawn([process.execPath, cliEntry, "acp"], {
 		cwd: temp.path(),
 		env: {
@@ -72,7 +75,7 @@ test("a pty bash call over ACP runs without a terminal and returns its output", 
 			HOME: home,
 			USERPROFILE: home,
 			TMPDIR: Bun.env.TMPDIR,
-			OMP_DAEMON_DIR: temp.join("daemon"),
+			SCIENT_AGENT_DAEMON_DIR: temp.join("daemon"),
 			NO_COLOR: "1",
 			PI_TEST_RUNTIME: "1",
 		},

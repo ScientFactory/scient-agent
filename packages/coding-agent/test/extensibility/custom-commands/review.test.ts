@@ -85,10 +85,13 @@ async function initRepo(dir: string): Promise<void> {
 
 /** Points the GitHub cache at a throwaway DB with a token, restoring the environment afterwards. */
 async function withGithubCache<T>(token: string, run: () => Promise<T>): Promise<T> {
-	const previous = { GH_TOKEN: process.env.GH_TOKEN, OMP_GITHUB_CACHE_DB: process.env.OMP_GITHUB_CACHE_DB };
+	const previous = {
+		GH_TOKEN: process.env.GH_TOKEN,
+		SCIENT_AGENT_GITHUB_CACHE_DB: process.env.SCIENT_AGENT_GITHUB_CACHE_DB,
+	};
 	const cacheDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-review-cache-"));
 	process.env.GH_TOKEN = token;
-	process.env.OMP_GITHUB_CACHE_DB = path.join(cacheDir, "github-cache.db");
+	process.env.SCIENT_AGENT_GITHUB_CACHE_DB = path.join(cacheDir, "github-cache.db");
 	resetCacheForTests();
 	try {
 		return await run();

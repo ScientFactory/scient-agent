@@ -18,7 +18,7 @@ import { sha256File } from "../utils/file-hash";
 
 const SCRATCH_GLOB = new Bun.Glob(`**/${COMPRESS_SCRATCH_PREFIX}*`);
 /** Written into each scratch dir first, so the sweep recursively removes only dirs gc created. */
-const SCRATCH_OWNER_MARKER = ".omp-gc-compress-owner";
+const SCRATCH_OWNER_MARKER = ".scient-agent-gc-compress-owner";
 
 /** Formats whose bytes are already compressed; the filesystem would store them as-is. */
 const INCOMPRESSIBLE_EXTENSIONS: Record<string, true> = {

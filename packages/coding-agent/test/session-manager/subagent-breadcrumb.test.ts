@@ -29,7 +29,7 @@ describe("SessionManager subagent breadcrumb isolation", () => {
 	let cwd: string;
 	let mainFile: string;
 	let subFile: string;
-	const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+	const originalAgentDir = process.env.SCIENT_AGENT_DIR;
 	const originalTmuxPane = process.env.TMUX_PANE;
 
 	beforeEach(async () => {
@@ -60,7 +60,7 @@ describe("SessionManager subagent breadcrumb isolation", () => {
 		if (originalTmuxPane === undefined) delete process.env.TMUX_PANE;
 		else process.env.TMUX_PANE = originalTmuxPane;
 		setAgentDir(originalAgentDir || path.join(getConfigRootDir(), "agent"));
-		if (!originalAgentDir) delete process.env.PI_CODING_AGENT_DIR;
+		if (!originalAgentDir) delete process.env.SCIENT_AGENT_DIR;
 		await fsp.rm(testAgentDir, { recursive: true, force: true });
 	});
 

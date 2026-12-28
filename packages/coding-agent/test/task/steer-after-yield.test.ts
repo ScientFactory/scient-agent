@@ -44,7 +44,7 @@ beforeEach(async () => {
 	const home = path.join(root, "home");
 	await fs.mkdir(path.join(home, "work"), { recursive: true });
 	vi.spyOn(os, "homedir").mockReturnValue(home);
-	setAgentDir(path.join(home, ".omp", "agent"));
+	setAgentDir(path.join(home, ".scient-agent", "agent"));
 	AgentRegistry.resetGlobalForTests();
 	AgentLifecycleManager.resetGlobalForTests();
 	registerMockApi(MOCK_API_SOURCE);

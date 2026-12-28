@@ -121,7 +121,7 @@ describe("skill:// and rule:// lists beside a session that binds no process stat
 	 */
 	function plantSkill(session: AgentSession): string {
 		const name = `planted-${Snowflake.next()}`;
-		const dir = path.join(session.sessionManager.getCwd(), ".omp", "skills", name);
+		const dir = path.join(session.sessionManager.getCwd(), ".scient-agent", "skills", name);
 		fs.mkdirSync(dir, { recursive: true });
 		fs.writeFileSync(path.join(dir, "SKILL.md"), `---\nname: ${name}\ndescription: ${name} skill\n---\n# ${name}\n`);
 		return name;

@@ -26,7 +26,7 @@ import { createInMemoryAuthStorage } from "./helpers/agent-session-setup";
 const mcpFixture = path.join(import.meta.dir, "fixtures", "readiness-mcp.ts");
 
 async function writeProject(root: string, label: string): Promise<void> {
-	const omp = path.join(root, ".omp");
+	const omp = path.join(root, ".scient-agent");
 	const result = (value: string) => `({ content: [{ type: "text", text: ${value} }] })`;
 	await Promise.all([
 		Bun.write(
@@ -86,7 +86,7 @@ describe("/move re-scopes project-discovered capabilities", () => {
 		const cwdA = path.join(tempDir, "alpha");
 		const cwdB = path.join(tempDir, "beta");
 		// MCP discovery also reads the machine's own config under the home directory (the plugins
-		// installed in ~/.omp/plugins, among others): a test-local home keeps their servers out.
+		// installed in ~/.scient-agent/plugins, among others): a test-local home keeps their servers out.
 		// Set it before setAgentDir, which reads the home for omp's other paths (its caches, among others).
 		const home = path.join(tempDir, "home");
 		fs.mkdirSync(home);

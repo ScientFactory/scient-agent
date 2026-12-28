@@ -22,7 +22,7 @@ describe("managed-skills discovery", () => {
 		cwd = home.join("work");
 		fs.mkdirSync(cwd);
 		spyOn(os, "homedir").mockReturnValue(home.path());
-		setAgentDir(home.join(".omp", "agent"));
+		setAgentDir(home.join(".scient-agent", "agent"));
 		const managed = getManagedSkillsDir();
 		dirs = {
 			managed,

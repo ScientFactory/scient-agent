@@ -37,7 +37,7 @@ async function probeSharedFilesystem(
 	sessionId: string,
 	cwd: string,
 ): Promise<boolean> {
-	const file = path.join(cwd, `.omp-probe-${crypto.randomUUID()}`);
+	const file = path.join(cwd, `.scient-agent-probe-${crypto.randomUUID()}`);
 	const token = crypto.randomUUID();
 	try {
 		await fs.writeFile(file, token, { flag: "wx" });

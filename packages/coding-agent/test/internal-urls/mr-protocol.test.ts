@@ -25,7 +25,7 @@ const secondSection = diffText.slice(diffText.indexOf("diff --git a/src/two.ts")
 const updatedDiffText = diffText.replaceAll("src/one.ts", "src/current.ts").replace("-one\n+uno", "-old\n+new");
 
 const ENV_KEYS = [
-	"OMP_GITHUB_CACHE_DB",
+	"SCIENT_AGENT_GITHUB_CACHE_DB",
 	"GITLAB_TOKEN",
 	"GITLAB_ACCESS_TOKEN",
 	"OAUTH_TOKEN",
@@ -44,7 +44,7 @@ beforeEach(async () => {
 		savedEnv[key] = process.env[key];
 		delete process.env[key];
 	}
-	process.env.OMP_GITHUB_CACHE_DB = path.join(tempDir, "github-cache.db");
+	process.env.SCIENT_AGENT_GITHUB_CACHE_DB = path.join(tempDir, "github-cache.db");
 	process.env.GITLAB_TOKEN = "test-token";
 	process.env.GITLAB_HOST = "gitlab.example.com";
 	// Empty dir: no glab config.yml hosts unless a test writes one.

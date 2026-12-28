@@ -4,7 +4,7 @@ import { AuthStorage, SqliteAuthCredentialStore, type UsageHistoryEntry } from "
 import { startAuthBroker } from "@oh-my-pi/pi-ai/auth-broker";
 import { memoryAuthStorage, runUsageJson, useUsageEnv } from "./helpers/tcodingagen35-usage";
 
-const BROKER_ENV = ["OMP_AUTH_BROKER_URL", "OMP_AUTH_BROKER_TOKEN"] as const;
+const BROKER_ENV = ["SCIENT_AGENT_AUTH_BROKER_URL", "SCIENT_AGENT_AUTH_BROKER_TOKEN"] as const;
 const savedEnv = BROKER_ENV.map(key => process.env[key]);
 
 afterEach(() => {
@@ -23,8 +23,8 @@ test("omp usage --history reads the broker host's record, not the client's own s
 		bearerTokens: ["history-bearer"],
 		disableRefresher: true,
 	});
-	process.env.OMP_AUTH_BROKER_URL = handle.url;
-	process.env.OMP_AUTH_BROKER_TOKEN = "history-bearer";
+	process.env.SCIENT_AGENT_AUTH_BROKER_URL = handle.url;
+	process.env.SCIENT_AGENT_AUTH_BROKER_TOKEN = "history-bearer";
 	useUsageEnv(memoryAuthStorage());
 	const now = Date.now();
 	const snapshot = (provider: string, agoMs: number, usedFraction: number): UsageHistoryEntry => ({

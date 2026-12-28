@@ -57,7 +57,7 @@ export interface McpTestEnv {
 export function useMcpTestEnv(): McpTestEnv {
 	const env: McpTestEnv = { projectDir: "", agentDir: "" };
 	const originalProjectDir = getProjectDir();
-	const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+	const originalAgentDir = process.env.SCIENT_AGENT_DIR;
 	let originalMcpHost: string | undefined;
 	beforeAll(() => initTheme());
 	beforeEach(async () => {
@@ -80,7 +80,7 @@ export function useMcpTestEnv(): McpTestEnv {
 			setAgentDir(originalAgentDir);
 		} else {
 			setAgentDir(path.join(getConfigRootDir(), "agent"));
-			delete process.env.PI_CODING_AGENT_DIR;
+			delete process.env.SCIENT_AGENT_DIR;
 		}
 		await removeWithRetries(env.projectDir);
 		await removeWithRetries(env.agentDir);

@@ -301,7 +301,7 @@ describe("OTEL_* from omp's own .env files", () => {
 			path.join(home, ".env"),
 			"OTEL_PROBE_HOME=home\nOTEL_PROBE_AGENT=home-loses\nOTEL_PROBE_CONFIG=home-loses",
 		);
-		await Bun.write(path.join(home, ".omp", ".env"), "OTEL_PROBE_CONFIG=config-root");
+		await Bun.write(path.join(home, ".scient-agent", ".env"), "OTEL_PROBE_CONFIG=config-root");
 		await Bun.write(path.join(cwd, ".env"), "OTEL_PROBE_PROJECT=project\nOTEL_PROBE_BOTH=project");
 		const script = [
 			importEnv("$otelEnv, withOmpOtelEnv"),
@@ -318,12 +318,12 @@ describe("OTEL_* from omp's own .env files", () => {
 			env: {
 				HOME: home,
 				USERPROFILE: home,
-				PI_CODING_AGENT_DIR: agentDir,
+				SCIENT_AGENT_DIR: agentDir,
 				// Every variable `dirs.ts` consults for the profile, agent dir or config/state roots: inheriting any of
 				// them from the developer's shell would point the probe at a different agent dir than its fixture.
-				OMP_PROFILE: undefined,
-				PI_PROFILE: undefined,
-				PI_CONFIG_DIR: undefined,
+				SCIENT_AGENT_PROFILE: undefined,
+				SCIENT_AGENT_PROFILE_FALLBACK: undefined,
+				SCIENT_AGENT_CONFIG_DIR: undefined,
 				XDG_DATA_HOME: undefined,
 				XDG_STATE_HOME: undefined,
 				XDG_CACHE_HOME: undefined,

@@ -49,7 +49,11 @@ function mockCmuxClient(close?: () => Promise<Record<string, unknown>>) {
 }
 
 function makeKind(socketSuffix: string): CmuxKind {
-	return { kind: "cmux", socketPath: `/tmp/omp-test-${socketSuffix}.sock`, surface: `surface-${socketSuffix}` };
+	return {
+		kind: "cmux",
+		socketPath: `/tmp/scient-agent-test-${socketSuffix}.sock`,
+		surface: `surface-${socketSuffix}`,
+	};
 }
 
 async function drainAllTabs(): Promise<void> {
@@ -206,9 +210,9 @@ describe("browser lifecycle — session-scoped teardown reaps owned tabs", () =>
 		register("Restored", "Lister", undefined);
 		register("Orphan", "Lister", "key-earlier-Lister");
 		const transcripts: Record<string, string> = {
-			Packer: "/tmp/omp-tabs/Main/Packer.jsonl",
+			Packer: "/tmp/scient-agent-tabs/Main/Packer.jsonl",
 			Restored: `${listerFile.slice(0, -".jsonl".length)}/Restored.jsonl`,
-			Orphan: "/tmp/omp-tabs/Main/Earlier/Orphan.jsonl",
+			Orphan: "/tmp/scient-agent-tabs/Main/Earlier/Orphan.jsonl",
 		};
 		const browser = await acquireBrowser(makeKind("other-kind"), { cwd: "/tmp" });
 		const first = await acquireTab("ssa", browser, {
@@ -341,7 +345,7 @@ describe("browser lifecycle — close deadlines", () => {
 		const stuck = Promise.withResolvers<Record<string, unknown>>();
 		mockCmuxClient(() => stuck.promise);
 
-		const kind: CmuxKind = { kind: "cmux", socketPath: "/tmp/omp-close-deadline.sock" };
+		const kind: CmuxKind = { kind: "cmux", socketPath: "/tmp/scient-agent-close-deadline.sock" };
 		const browser = await acquireBrowser(kind, { cwd: "/tmp" });
 		await acquireTab("probe", browser, { timeoutMs: 1_000 });
 

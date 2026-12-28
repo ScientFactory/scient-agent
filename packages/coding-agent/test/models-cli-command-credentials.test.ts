@@ -19,7 +19,7 @@ describe("omp models command-backed credentials", () => {
 
 		const result = await runBun([cliEntry, "models", "--json", "--no-extensions"], dir.path(), {
 			...process.env,
-			PI_CODING_AGENT_DIR: dir.join("agent"),
+			SCIENT_AGENT_DIR: dir.join("agent"),
 			PI_TEST_RUNTIME: "1",
 			OPENAI_API_KEY: undefined,
 		});

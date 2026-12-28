@@ -23,13 +23,13 @@ const newKit = () => new LeanSessionKit("pi-rules-reload-", { keys: ["openai"] }
  * delete it.
  */
 function redirectAgentDir(dir: string): Disposable {
-	const original = process.env.PI_CODING_AGENT_DIR;
+	const original = process.env.SCIENT_AGENT_DIR;
 	setAgentDir(dir);
 	return {
 		[Symbol.dispose]() {
 			closeModelCache();
 			setAgentDir(original || path.join(getConfigRootDir(), "agent"));
-			if (!original) delete process.env.PI_CODING_AGENT_DIR;
+			if (!original) delete process.env.SCIENT_AGENT_DIR;
 		},
 	};
 }
@@ -43,9 +43,9 @@ describe("AgentSession sticky RULES.md reload on session reset", () => {
 		["new user", "resetSessionContext", "user", false],
 	] as const)("picks up an %s RULES.md on %s()", async (_label, reset, scope, seedInitial) => {
 		await using kit = newKit();
-		// User scope: `<agentDir>/RULES.md`; project scope: nearest `.omp/RULES.md` walking up from cwd.
+		// User scope: `<agentDir>/RULES.md`; project scope: nearest `.scient-agent/RULES.md` walking up from cwd.
 		using _agentDir = scope === "user" ? redirectAgentDir(kit.dir.path()) : undefined;
-		const rulesMd = scope === "user" ? kit.dir.join("RULES.md") : kit.dir.join(".omp", "RULES.md");
+		const rulesMd = scope === "user" ? kit.dir.join("RULES.md") : kit.dir.join(".scient-agent", "RULES.md");
 		if (seedInitial) await Bun.write(rulesMd, "ORIGINAL_STICKY");
 		const session = await kit.start();
 		await session.proposeHeadRefresh();
@@ -60,8 +60,8 @@ describe("AgentSession sticky RULES.md reload on session reset", () => {
 
 it("resolves rule://<name> for a rulebook rule created after startup once the context resets", async () => {
 	await using kit = newKit();
-	// Empty `.omp/rules/` keeps the project config scope present without any rulebook rule yet.
-	const rulesDir = kit.dir.join(".omp", "rules");
+	// Empty `.scient-agent/rules/` keeps the project config scope present without any rulebook rule yet.
+	const rulesDir = kit.dir.join(".scient-agent", "rules");
 	await fs.mkdir(rulesDir, { recursive: true });
 	const session = await kit.start();
 	const readRule = () =>
@@ -84,7 +84,7 @@ it("resolves rule://<name> for a rulebook rule created after startup once the co
 it("re-arms once-mode TTSR rules for a new session but not when clearing the same session", async () => {
 	await using kit = newKit();
 	await Bun.write(
-		kit.dir.join(".omp", "rules", "new-session-probe.md"),
+		kit.dir.join(".scient-agent", "rules", "new-session-probe.md"),
 		"---\ndescription: New session probe\ncondition: zzprobe\nscope: tool:read\ninterruptMode: never\n---\nReview the probe.\n",
 	);
 	await Bun.write(kit.dir.join("zzprobe.txt"), "Probe file");
@@ -131,9 +131,9 @@ it("re-arms once-mode TTSR rules for a new session but not when clearing the sam
 it("/reload tree hands live subagents their parent's current rules, skills and context files", async () => {
 	await using kit = newKit();
 	const write = async (version: string) => {
-		await Bun.write(kit.dir.join(".omp", "RULES.md"), `RULE_${version}`);
+		await Bun.write(kit.dir.join(".scient-agent", "RULES.md"), `RULE_${version}`);
 		await Bun.write(
-			kit.dir.join(".omp", "skills", "probe", "SKILL.md"),
+			kit.dir.join(".scient-agent", "skills", "probe", "SKILL.md"),
 			`---\nname: probe\ndescription: SKILL_${version}\n---\nBody\n`,
 		);
 	};
@@ -209,7 +209,7 @@ it("/reload tree hands live subagents their parent's current rules, skills and c
 it("keeps a Settings-only extension rule across rebuilds only in the session that enables it", async () => {
 	await using disabledKit = newKit();
 	await using enabledKit = newKit();
-	// The package is named only by the merged `Settings` (as a PI_CONFIG_FILES overlay would), never by an
+	// The package is named only by the merged `Settings` (as a SCIENT_AGENT_CONFIG_FILES overlay would), never by an
 	// on-disk config.yml the scopeless discovery fallback could read.
 	const pkgDir = disabledKit.dir.join("kept");
 	await Bun.write(

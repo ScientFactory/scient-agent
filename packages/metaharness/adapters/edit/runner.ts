@@ -2099,7 +2099,7 @@ export function buildBenchmarkResult(params: {
  * they are applied once around all runs. Setting and restoring them per run lets one
  * run's teardown unpin the mode under its concurrent siblings, whose edit tool then
  * follows the per-model fallback (`resolveEditMode`) in the middle of a conversation.
- * `configFile` is appended to `PI_CONFIG_FILES` so RPC subprocesses load it as a
+ * `configFile` is appended to `SCIENT_AGENT_CONFIG_FILES` so RPC subprocesses load it as a
  * `config.yml` overlay.
  */
 function pinBenchmarkEnv(config: BenchmarkConfig, configFile?: string): () => void {
@@ -2119,7 +2119,7 @@ function pinBenchmarkEnv(config: BenchmarkConfig, configFile?: string): () => vo
 	pin("PI_STRICT_EDIT_MODE", "1");
 	pin("PI_NO_TITLE", "1");
 	if (configFile) {
-		pin("PI_CONFIG_FILES", [process.env.PI_CONFIG_FILES, configFile].filter(Boolean).join(path.delimiter));
+		pin("SCIENT_AGENT_CONFIG_FILES", [process.env.SCIENT_AGENT_CONFIG_FILES, configFile].filter(Boolean).join(path.delimiter));
 	}
 	return () => {
 		for (const restore of undo) restore();

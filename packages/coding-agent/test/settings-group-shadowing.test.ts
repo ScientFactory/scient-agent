@@ -9,7 +9,7 @@ it("drops scalar group shadows without removing valid siblings or unrelated keys
 		permissions: { allow: ["Bash"] },
 		$schema: "https://example.com/settings.schema.json",
 	};
-	const file = "/proj/.omp/settings.json";
+	const file = "/proj/.scient-agent/settings.json";
 	expect(dropSettingsGroupShadows({ ...kept, model: "opus", auth: { broker: "nonsense" } }, file)).toEqual({
 		...kept,
 		auth: {},

@@ -14,7 +14,7 @@ const tagged = (name: string, selector: string): AgentDefinition => ({
 
 function createTool(getSessionAgents: () => AgentDefinition[], advertisedSessionAgents?: () => AgentDefinition[]) {
 	const session = {
-		cwd: "/tmp/omp-session-agent-description",
+		cwd: "/tmp/scient-agent-session-agent-description",
 		hasUI: false,
 		settings: Settings.isolated(),
 		getSessionFile: () => null,

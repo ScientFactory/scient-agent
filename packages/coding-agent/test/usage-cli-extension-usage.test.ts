@@ -67,7 +67,7 @@ test("omp usage reports accounts through an extension-registered usage provider 
 
 test("omp usage fetches extension quota for a models.yml-only credential", async () => {
 	const previousAgentDir = utils.getAgentDir();
-	const previousAgentDirEnv = process.env.PI_CODING_AGENT_DIR;
+	const previousAgentDirEnv = process.env.SCIENT_AGENT_DIR;
 	try {
 		utils.setAgentDir(tmp.path());
 		const model = { id: "example", name: "Example", reasoning: false, input: ["text"], contextWindow: 8192 };
@@ -90,8 +90,8 @@ test("omp usage fetches extension quota for a models.yml-only credential", async
 		expect(output.accountsWithoutUsage).toEqual([]);
 	} finally {
 		utils.setAgentDir(previousAgentDir);
-		if (previousAgentDirEnv === undefined) delete process.env.PI_CODING_AGENT_DIR;
-		else process.env.PI_CODING_AGENT_DIR = previousAgentDirEnv;
+		if (previousAgentDirEnv === undefined) delete process.env.SCIENT_AGENT_DIR;
+		else process.env.SCIENT_AGENT_DIR = previousAgentDirEnv;
 	}
 });
 

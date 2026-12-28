@@ -1,6 +1,6 @@
 /**
  * `requestIdFormat` and `instructions` must survive both OMP-native config loaders
- * (`.omp/mcp.json`, standalone `.mcp.json`) into the transport config, and
+ * (`.scient-agent/mcp.json`, standalone `.mcp.json`) into the transport config, and
  * connection-equivalence dedup must compare `requestIdFormat` (it changes wire bytes)
  * but not `instructions` (a prompt-inclusion setting).
  */
@@ -43,7 +43,7 @@ async function loadFrom(file: string, mcpServers: Record<string, unknown>, plugi
 
 const xcrun = { type: "stdio", command: "/usr/bin/xcrun", args: ["mcpbridge"] };
 
-it.each([".omp/mcp.json", ".mcp.json"])("requestIdFormat from %s reaches the transport config", async file => {
+it.each([".scient-agent/mcp.json", ".mcp.json"])("requestIdFormat from %s reaches the transport config", async file => {
 	const configs = await loadFrom(file, {
 		xcode: { ...xcrun, requestIdFormat: "number" },
 		plain: { type: "stdio", command: "/bin/echo" },
@@ -62,13 +62,13 @@ it.each([
 	},
 	{ name: "instructions does not split one endpoint", extra: { instructions: false }, survivors: 1 },
 ])("connection dedup: $name", async ({ extra, survivors }) => {
-	const configs = await loadFrom(".omp/mcp.json", { configured: { ...xcrun, ...extra }, plain: xcrun });
+	const configs = await loadFrom(".scient-agent/mcp.json", { configured: { ...xcrun, ...extra }, plain: xcrun });
 	expect(Object.keys(configs)).toHaveLength(survivors);
 	if (survivors === 2) expect(configs.configured?.requestIdFormat).toBe("string");
 });
 
 it.each([
-	["native", ".omp/mcp.json"],
+	["native", ".scient-agent/mcp.json"],
 	["standalone", ".mcp.json"],
 	["plugin", "plugin/.mcp.json"],
 ] as const)("%s config keeps boolean instructions and warns once about each invalid option", async (provider, file) => {

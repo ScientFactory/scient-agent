@@ -74,7 +74,7 @@ it.each([false, true])("loads only trusted extensions before creating the sessio
 	const fired = dir.join("event-fired");
 	const ambient = dir.join("ambient-loaded");
 	await Bun.write(
-		dir.join(".omp/extensions/ambient.ts"),
+		dir.join(".scient-agent/extensions/ambient.ts"),
 		`await Bun.write(${JSON.stringify(ambient)}, "loaded"); export default function () {}`,
 	);
 	await Bun.write(
@@ -102,7 +102,7 @@ it.each([false, true])("loads only trusted extensions before creating the sessio
 it("re-resolves the title policy in the session cwd (PR #3736)", async () => {
 	using dir = TempDir.createSync("pi-acp-title-prompt-");
 	const project = dir.join("project");
-	await Bun.write(`${project}/.omp/TITLE_SYSTEM.md`, "Project-specific title policy.");
+	await Bun.write(`${project}/.scient-agent/TITLE_SYSTEM.md`, "Project-specific title policy.");
 	const createSession = recordCreation();
 	await factory(dir, { baseOptions: { titleSystemPrompt: "Launch-cwd policy" }, createSession })(project);
 	expect(createSession.mock.calls[0]?.[0].titleSystemPrompt).toBe("Project-specific title policy.");

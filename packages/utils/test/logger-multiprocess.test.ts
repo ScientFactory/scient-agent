@@ -56,21 +56,21 @@ describe("multiprocess file logging", () => {
 		const seedPid = await runInvocation(logsDir);
 		const seedDate = (await fs.readdir(logsDir))
 			.find(name => name.endsWith(`.${seedPid}.log`))
-			?.match(/^omp\.(\d{4}-\d{2}-\d{2})\./)?.[1];
+			?.match(/^scient-agent\.(\d{4}-\d{2}-\d{2})\./)?.[1];
 		if (!seedDate) throw new Error("probe did not create a dated log");
 		const baseDate = new Date(`${seedDate}T12:00:00`);
 		const retainedNames: string[] = [];
 		const expiredNames: string[] = [];
 		for (const pid of exitedPids) {
 			for (let daysAgo = -1; daysAgo <= 5; daysAgo++) {
-				const name = `omp.${localDayBefore(baseDate, daysAgo)}.${pid}.log`;
+				const name = `scient-agent.${localDayBefore(baseDate, daysAgo)}.${pid}.log`;
 				await writeAged(logsDir, name, 2);
 				(daysAgo > 0 && daysAgo < 5 ? retainedNames : expiredNames).push(name);
 			}
-			const rolloverName = `omp.${localDayBefore(baseDate, 0)}.${pid}.log.1`;
+			const rolloverName = `scient-agent.${localDayBefore(baseDate, 0)}.${pid}.log.1`;
 			await writeAged(logsDir, rolloverName, 2);
 			retainedNames.push(rolloverName);
-			await Bun.write(path.join(logsDir, `.omp.${pid}-audit.json`), "{}");
+			await Bun.write(path.join(logsDir, `.scient-agent.${pid}-audit.json`), "{}");
 		}
 
 		await runInvocation(logsDir);
@@ -89,20 +89,20 @@ describe("multiprocess file logging", () => {
 		const logsDir = await tempDir("omp-logger-legacy-");
 		const day = (daysAgo: number) => localDayBefore(new Date(), daysAgo);
 		const expired = [
-			`omp.${day(30)}.log`,
-			`omp.${day(30)}.log.1`,
-			`omp.${day(30)}.log.gz`,
-			`omp.${day(30)}.log.2.gz`,
+			`scient-agent.${day(30)}.log`,
+			`scient-agent.${day(30)}.log.1`,
+			`scient-agent.${day(30)}.log.gz`,
+			`scient-agent.${day(30)}.log.2.gz`,
 		];
 		const expiredAudit = ".0123456789abcdef0123456789abcdef01234567-audit.json";
 		const retained = [
-			`omp.${day(1)}.log`,
-			`omp.${day(1)}.log.gz`,
+			`scient-agent.${day(1)}.log`,
+			`scient-agent.${day(1)}.log.gz`,
 			".fedcba9876543210-audit.json",
-			`omp.${day(0)}.${process.pid}.log`,
-			`omp.${day(0)}.${process.pid}.log.1`,
-			`omp.${day(30)}.${process.pid}.log`,
-			`.omp.${process.pid}-audit.json`,
+			`scient-agent.${day(0)}.${process.pid}.log`,
+			`scient-agent.${day(0)}.${process.pid}.log.1`,
+			`scient-agent.${day(30)}.${process.pid}.log`,
+			`.scient-agent.${process.pid}-audit.json`,
 		];
 		for (const name of [...expired, ...retained]) await writeAged(logsDir, name);
 		await writeAged(logsDir, expiredAudit, (Date.now() - 30 * 24 * 60 * 60 * 1000) / 1000);

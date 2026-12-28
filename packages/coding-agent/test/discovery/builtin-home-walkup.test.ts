@@ -1,7 +1,7 @@
 /**
  * The native project walk-up must never treat home or temporary roots as project config dirs.
  * A cwd under home with no closer repo root (Windows temp dirs, scratch folders)
- * otherwise loads the user's ~/.omp/SYSTEM.md, RULES.md and AGENTS.md as project
+ * otherwise loads the user's ~/.scient-agent/SYSTEM.md, RULES.md and AGENTS.md as project
  * config, even when the agent dir points elsewhere (profiles, isolated runs).
  */
 import { beforeEach, expect, test, vi } from "bun:test";
@@ -21,13 +21,13 @@ const dirs = useDiscoveryDirs("pi-home-walkup-", { isolateHome: false, settings:
 let tempDir: string;
 let home: string;
 
-/** Writes SYSTEM.md, RULES.md, AGENTS.md and a `name` skill into `root/.omp`; returns their paths as `loadAll` reports them. */
+/** Writes SYSTEM.md, RULES.md, AGENTS.md and a `name` skill into `root/.scient-agent`; returns their paths as `loadAll` reports them. */
 function seedConfig(root: string, name: string) {
 	const paths = {
-		prompts: [path.join(root, ".omp", "SYSTEM.md")],
-		rules: [path.join(root, ".omp", "RULES.md")],
-		contexts: [path.join(root, ".omp", "AGENTS.md")],
-		skills: [path.join(root, ".omp", "skills", name, "SKILL.md")],
+		prompts: [path.join(root, ".scient-agent", "SYSTEM.md")],
+		rules: [path.join(root, ".scient-agent", "RULES.md")],
+		contexts: [path.join(root, ".scient-agent", "AGENTS.md")],
+		skills: [path.join(root, ".scient-agent", "skills", name, "SKILL.md")],
 	};
 	writeFile(paths.prompts[0], `${name} system prompt\n`);
 	writeFile(paths.rules[0], `${name} rule\n`);
@@ -50,12 +50,12 @@ async function loadAll(ctx: LoadContext) {
 
 const NOTHING = { prompts: [], rules: [], contexts: [], skills: [] };
 
-/** A `project/.omp/SYSTEM.md` loads at project level from `project/nested`. */
+/** A `project/.scient-agent/SYSTEM.md` loads at project level from `project/nested`. */
 async function expectProjectPrompt(project: string): Promise<void> {
-	writeFile(path.join(project, ".omp", "SYSTEM.md"), "project system prompt\n");
+	writeFile(path.join(project, ".scient-agent", "SYSTEM.md"), "project system prompt\n");
 	const ctx = { cwd: path.join(project, "nested"), home, repoRoot: null };
 	const prompts = await loadProvider<SystemPrompt>(systemPromptCapability.id, "native", ctx);
-	expect(prompts.map(p => [p.path, p.level])).toEqual([[path.join(project, ".omp", "SYSTEM.md"), "project"]]);
+	expect(prompts.map(p => [p.path, p.level])).toEqual([[path.join(project, ".scient-agent", "SYSTEM.md"), "project"]]);
 }
 
 beforeEach(() => {
@@ -85,7 +85,7 @@ test("native project config is found below the temporary root but never at or ab
 test("a repo-local session agent directory does not hide native project config or skills", async () => {
 	const project = dirs.project;
 	const cwd = path.join(project, "nested");
-	const agentDir = path.join(project, ".omp", "agent");
+	const agentDir = path.join(project, ".scient-agent", "agent");
 	fs.mkdirSync(cwd, { recursive: true });
 	fs.mkdirSync(agentDir, { recursive: true });
 	vi.spyOn(os, "homedir").mockReturnValue(home);
@@ -95,14 +95,14 @@ test("a repo-local session agent directory does not hide native project config o
 });
 
 test.each([undefined, ".pi"])(
-	"native project discovery skips a foreign user config root without hiding a workspace above it (PI_CONFIG_DIR=%s)",
+	"native project discovery skips a foreign user config root without hiding a workspace above it (SCIENT_AGENT_CONFIG_DIR=%s)",
 	async configDirName => {
-		if (configDirName) process.env.PI_CONFIG_DIR = configDirName;
+		if (configDirName) process.env.SCIENT_AGENT_CONFIG_DIR = configDirName;
 		const foreignHome = path.join(tempDir, "alice");
 		const cwd = path.join(foreignHome, "scratch", "work");
 		fs.mkdirSync(cwd, { recursive: true });
-		fs.mkdirSync(path.join(foreignHome, ".omp", "agent"), { recursive: true });
-		fs.mkdirSync(path.join(foreignHome, ".omp", "plugins"), { recursive: true });
+		fs.mkdirSync(path.join(foreignHome, ".scient-agent", "agent"), { recursive: true });
+		fs.mkdirSync(path.join(foreignHome, ".scient-agent", "plugins"), { recursive: true });
 		vi.spyOn(os, "homedir").mockReturnValue(home);
 		seedConfig(foreignHome, "foreign");
 		const workspace = seedConfig(tempDir, "workspace");
@@ -119,10 +119,10 @@ test("an overridden discovery home does not make the process home a native proje
 	expect(await loadAll({ cwd, home: path.join(tempDir, "other-home"), repoRoot: null })).toEqual(NOTHING);
 });
 
-test("a cwd under home without a repo skips ~/.omp but finds a project .omp between cwd and home", async () => {
+test("a cwd under home without a repo skips ~/.scient-agent but finds a project .scient-agent between cwd and home", async () => {
 	const tempCwd = path.join(home, "AppData", "Local", "Temp", "work");
 	fs.mkdirSync(tempCwd, { recursive: true });
-	const fromHome = (p: string) => p.startsWith(path.join(home, ".omp") + path.sep);
+	const fromHome = (p: string) => p.startsWith(path.join(home, ".scient-agent") + path.sep);
 	const loaded = await loadAll({ cwd: tempCwd, home, repoRoot: null });
 	expect(Object.values(loaded).flat().filter(fromHome)).toEqual([]);
 
@@ -137,13 +137,13 @@ test("noncanonical home never becomes a native project config root", async () =>
 	const link = path.join(tempDir, "home-link");
 	fs.mkdirSync(cwd, { recursive: true });
 	fs.symlinkSync(home, link, "dir");
-	writeFile(path.join(project, ".omp", "SYSTEM.md"), "project system prompt\n");
+	writeFile(path.join(project, ".scient-agent", "SYSTEM.md"), "project system prompt\n");
 
 	for (const alias of [`${home}${path.sep}`, link]) {
 		const { prompts, rules, skills } = await loadAll({ cwd, home: alias, repoRoot: null });
-		expect(prompts).toEqual([path.join(project, ".omp", "SYSTEM.md")]);
-		expect(rules).not.toContain(path.join(home, ".omp", "RULES.md"));
-		expect(skills).not.toContain(path.join(home, ".omp", "skills", "operator", "SKILL.md"));
+		expect(prompts).toEqual([path.join(project, ".scient-agent", "SYSTEM.md")]);
+		expect(rules).not.toContain(path.join(home, ".scient-agent", "RULES.md"));
+		expect(skills).not.toContain(path.join(home, ".scient-agent", "skills", "operator", "SKILL.md"));
 	}
 
 	const atHome = await loadProvider<Rule>(ruleCapability.id, "native", { cwd: home, home: link, repoRoot: null });

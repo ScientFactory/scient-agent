@@ -12,9 +12,9 @@ let cliproxyDir = "";
 let restoreEnv: () => void;
 
 beforeEach(async () => {
-	restoreEnv = saveEnv(["OMP_AGENT_DIR", "OMP_AUTH_BROKER_URL", "OMP_AUTH_BROKER_TOKEN"]);
-	delete process.env.OMP_AUTH_BROKER_URL;
-	delete process.env.OMP_AUTH_BROKER_TOKEN;
+	restoreEnv = saveEnv(["OMP_AGENT_DIR", "SCIENT_AGENT_AUTH_BROKER_URL", "SCIENT_AGENT_AUTH_BROKER_TOKEN"]);
+	delete process.env.SCIENT_AGENT_AUTH_BROKER_URL;
+	delete process.env.SCIENT_AGENT_AUTH_BROKER_TOKEN;
 	agentDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-import-agent-"));
 	cliproxyDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-import-cliproxy-"));
 	setAgentDir(agentDir);
@@ -112,8 +112,8 @@ describe("auth-broker import (CLIProxyAPI)", () => {
 describe("auth-broker import (broker-routed)", () => {
 	const routed = async () => {
 		const broker = await startTestBroker(path.join(agentDir, "broker.db"), "broker-import-bearer");
-		process.env.OMP_AUTH_BROKER_URL = broker.url;
-		process.env.OMP_AUTH_BROKER_TOKEN = "broker-import-bearer";
+		process.env.SCIENT_AGENT_AUTH_BROKER_URL = broker.url;
+		process.env.SCIENT_AGENT_AUTH_BROKER_TOKEN = "broker-import-bearer";
 		return broker;
 	};
 

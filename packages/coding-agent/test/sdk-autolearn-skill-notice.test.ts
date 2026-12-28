@@ -62,7 +62,7 @@ describe("auto-learn skill notice", () => {
 		cwd = kit.dir.join("work");
 		fs.mkdirSync(cwd);
 		spyOn(os, "homedir").mockReturnValue(kit.dir.path());
-		setAgentDir(kit.dir.join(".omp", "agent"));
+		setAgentDir(kit.dir.join(".scient-agent", "agent"));
 		requests = captureCachedFetchBodies();
 	});
 

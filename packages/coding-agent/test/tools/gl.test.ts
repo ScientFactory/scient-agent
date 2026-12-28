@@ -17,7 +17,7 @@ import { removeWithRetries, spillFileName } from "@oh-my-pi/pi-utils";
 import { mockSchedulerWaitWithClock } from "../helpers/mock-scheduler-clock";
 
 const ENV: Record<string, string | undefined> = {
-	OMP_GITHUB_CACHE_DB: undefined,
+	SCIENT_AGENT_GITHUB_CACHE_DB: undefined,
 	GITLAB_TOKEN: "test-token",
 	GITLAB_ACCESS_TOKEN: undefined,
 	OAUTH_TOKEN: undefined,
@@ -51,7 +51,7 @@ beforeEach(async () => {
 		savedEnv[key] = process.env[key];
 		setEnv(key, ENV[key]);
 	}
-	process.env.OMP_GITHUB_CACHE_DB = path.join(tempDir, "github-cache.db");
+	process.env.SCIENT_AGENT_GITHUB_CACHE_DB = path.join(tempDir, "github-cache.db");
 	process.env.GLAB_CONFIG_DIR = tempDir;
 	resetGithubCache();
 	resetDefaultGitlabProjectMemoForTests();

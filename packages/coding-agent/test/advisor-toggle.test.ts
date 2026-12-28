@@ -24,7 +24,7 @@ import { __resetDirsFromEnvForTests, getProjectAgentDir, setAgentDir, TempDir } 
 import * as advisorModule from "../src/advisor";
 import { createInMemoryAuthStorage } from "./helpers/agent-session-setup";
 
-const ENV_KEYS = ["PI_CODING_AGENT_DIR", "PI_PROFILE", "OMP_PROFILE"] as const;
+const ENV_KEYS = ["SCIENT_AGENT_DIR", "SCIENT_AGENT_PROFILE_FALLBACK", "SCIENT_AGENT_PROFILE"] as const;
 const originalEnv = ENV_KEYS.map(key => process.env[key]);
 
 function restoreEnv(): void {

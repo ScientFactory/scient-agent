@@ -477,7 +477,9 @@ async function smokeTrackedWrite(session: JsSession): Promise<void> {
 	const root = await fs.promises.realpath(await fs.promises.mkdtemp(path.join(os.tmpdir(), "omp-touch-smoke-")));
 	const target = path.join(root, "tracked.txt");
 	const sock =
-		process.platform === "win32" ? `\\\\.\\pipe\\omp-touch-smoke-${crypto.randomUUID()}` : path.join(root, "s");
+		process.platform === "win32"
+			? `\\\\.\\pipe\\scient-agent-touch-smoke-${crypto.randomUUID()}`
+			: path.join(root, "s");
 	const reported: string[] = [];
 	const server = net.createServer(conn => {
 		let pending: Buffer = Buffer.alloc(0);

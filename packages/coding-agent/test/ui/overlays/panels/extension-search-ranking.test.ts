@@ -9,7 +9,7 @@ function ext(kind: ExtensionKind, name: string, description: string): Extension 
 		name,
 		displayName: name,
 		description,
-		path: `/proj/.omp/${kind}s/${name}`,
+		path: `/proj/.scient-agent/${kind}s/${name}`,
 		source: { provider: "native", providerName: "OMP", level: "project" },
 		state: "active",
 		raw: undefined,

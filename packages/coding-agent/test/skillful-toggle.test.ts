@@ -16,7 +16,7 @@ import { TempDir } from "@oh-my-pi/pi-utils";
 import { createInMemoryAuthStorage } from "./helpers/agent-session-setup";
 import { cleanupTempHome } from "./helpers/temp-home-cleanup";
 
-const SKILL_DIR = path.join(".omp", "skills", "test-skill");
+const SKILL_DIR = path.join(".scient-agent", "skills", "test-skill");
 const userMessage = (content: string): UserMessage => ({ role: "user", content, timestamp: Date.now() });
 const promptText = (s: AgentSession) => s.agent.state.systemPrompt.join("\n");
 const notices = (s: AgentSession) =>

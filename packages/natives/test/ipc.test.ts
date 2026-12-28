@@ -155,7 +155,7 @@ describe("native IPC", () => {
 		const dir = path.join(tempDir("pi-ipc-"), "d".repeat(120));
 		const name = `long-${process.pid}`;
 		const endpoint = ipcEndpoint(dir, name);
-		expect(endpoint).toMatch(new RegExp(`^/tmp/omp-${process.getuid!()}/[0-9a-f]{16}\\.sock$`));
+		expect(endpoint).toMatch(new RegExp(`^/tmp/scient-agent-${process.getuid!()}/[0-9a-f]{16}\\.sock$`));
 		expect(ipcEndpoint(dir, name)).toBe(endpoint);
 		expect(Buffer.byteLength(endpoint)).toBeLessThan(104);
 		await listen(endpoint, LINES, connection => connection.start(line => connection.send(line.toUpperCase()), noop));

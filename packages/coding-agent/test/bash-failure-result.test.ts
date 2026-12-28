@@ -158,7 +158,7 @@ describe("BashTool execution results", () => {
 		});
 		for (const id of ["toolu_first", "toolu_second"]) {
 			const result = await tool.execute(id, {
-				command: `printf '%s|%s|%s|%s|' "$PI_SESSION_ID" "$PI_SESSION_FILE" "$OMP_BASH_SESSION" "$PI_TOOL_CALL_ID"`,
+				command: `printf '%s|%s|%s|%s|' "$PI_SESSION_ID" "$PI_SESSION_FILE" "$SCIENT_AGENT_BASH_SESSION" "$PI_TOOL_CALL_ID"`,
 			});
 			expect(output(result).split("|").slice(0, 4)).toEqual([
 				shellSession,

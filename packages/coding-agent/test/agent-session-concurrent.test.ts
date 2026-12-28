@@ -610,7 +610,7 @@ describe("AgentSession concurrent prompt guard", () => {
 describe("AgentSession TTSR resume gate", () => {
 	it("prompt() blocks until the TTSR interrupt continuation completes and injects a relative rule path", async () => {
 		const sessionManager = SessionManager.inMemory();
-		const ruleAbsPath = path.join(sessionManager.getCwd(), ".omp", "rules", "no-unwrap.md");
+		const ruleAbsPath = path.join(sessionManager.getCwd(), ".scient-agent", "rules", "no-unwrap.md");
 		let continuationCompleted = false;
 		const { agent, calls } = scriptedAgent([abortableUnwrap, finish(() => (continuationCompleted = true))]);
 		const s = start({ agent, sessionManager, ttsrManager: ttsr({ ...testRule, path: ruleAbsPath }) });
@@ -627,7 +627,7 @@ describe("AgentSession TTSR resume gate", () => {
 		expect(typeof content).toBe("string");
 		// The model sees the rule by project-relative path, never the absolute home path.
 		expect(content).toContain('reason="rule_violation"');
-		expect(content).toContain(`path="${path.join(".omp", "rules", "no-unwrap.md")}"`);
+		expect(content).toContain(`path="${path.join(".scient-agent", "rules", "no-unwrap.md")}"`);
 		expect(content).not.toContain(ruleAbsPath);
 	});
 

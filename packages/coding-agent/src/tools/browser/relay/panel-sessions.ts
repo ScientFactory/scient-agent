@@ -1,6 +1,6 @@
 /**
  * The Chrome side panel's chats on disk. A panel chat is an ordinary omp session the native host starts with
- * `PI_SESSION_ORIGIN=chrome`, so its header carries `origin: "chrome"` and it lives in its cwd's session folder.
+ * `SCIENT_AGENT_SESSION_ORIGIN=chrome`, so its header carries `origin: "chrome"` and it lives in its cwd's session folder.
  */
 import * as os from "node:os";
 import * as path from "node:path";

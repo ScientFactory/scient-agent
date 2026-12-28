@@ -29,5 +29,5 @@ export function resolveLocalRoot(options: LocalProtocolOptions, platform: NodeJS
 	}
 
 	// Key long Windows paths by session ID so spills remain accessible after a session moves.
-	return path.join(os.tmpdir(), "omp-local", safeSessionId(options));
+	return path.join(os.tmpdir(), "scient-agent-local", safeSessionId(options));
 }

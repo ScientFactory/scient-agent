@@ -23,7 +23,7 @@ import {
 	UNTRUSTED_KEY,
 } from "./build-manifest-fixture";
 
-const fileName = "omp-darwin-arm64";
+const fileName = "scient-agent-darwin-arm64";
 const host: BuildHost = { target: "macos-arm64", asset: "darwin-arm64", windows: false };
 const sha = (text: string) => Bun.SHA256.hash(text, "hex");
 
@@ -71,7 +71,7 @@ describe("build service answers", () => {
 		[file({ sha256: sha("new").toUpperCase() }), "invalid sha256"],
 		[file({ sha256: "abc" }), "invalid sha256"],
 		[file({ size: 0 }), "invalid size"],
-		[file({ name: "omp-darwin-x64" }), "omp-darwin-x64 is not omp-darwin-arm64"],
+		[file({ name: "omp-darwin-x64" }), "omp-darwin-x64 is not scient-agent-darwin-arm64"],
 		[{ download: "http://r2.test/omp" }, "no HTTPS download"],
 		[{ build: { version: "latest" } }, "no valid version"],
 	])("rejects an answer that cannot be installed safely (%j)", (overrides, error) => {
@@ -92,10 +92,19 @@ describe("build service targets", () => {
 			const resolved = resolveBuildHost(platform, arch, musl);
 			return { target: resolved.target, fileName: OMP_BUILD.fileName(resolved, "18.8.9") };
 		};
-		expect(resolve("darwin", "arm64", false)).toEqual({ target: "macos-arm64", fileName: "omp-darwin-arm64" });
-		expect(resolve("linux", "x64", true)).toEqual({ target: "linux-musl-x86_64", fileName: "omp-linux-musl-x64" });
-		expect(resolve("linux", "arm64", false)).toEqual({ target: "linux-arm64", fileName: "omp-linux-arm64" });
-		expect(resolve("win32", "x64", false)).toEqual({ target: "windows-x86_64", fileName: "omp-windows-x64.exe" });
+		expect(resolve("darwin", "arm64", false)).toEqual({
+			target: "macos-arm64",
+			fileName: "scient-agent-darwin-arm64",
+		});
+		expect(resolve("linux", "x64", true)).toEqual({
+			target: "linux-musl-x86_64",
+			fileName: "scient-agent-linux-musl-x64",
+		});
+		expect(resolve("linux", "arm64", false)).toEqual({ target: "linux-arm64", fileName: "scient-agent-linux-arm64" });
+		expect(resolve("win32", "x64", false)).toEqual({
+			target: "windows-x86_64",
+			fileName: "scient-agent-windows-x64.exe",
+		});
 	});
 
 	it.each([
@@ -172,7 +181,7 @@ describe("fetchBuild", () => {
 
 		expect(requests[0]).toEqual({
 			url: "https://build.test/api/products/omp/latest/macos-arm64?channel=canary&from_version=18.8.8",
-			userAgent: `omp/${VERSION}`,
+			userAgent: `scient-agent/${VERSION}`,
 			signal: expect.any(AbortSignal),
 		});
 		expect(requests.slice(1).map(request => request.url)).toEqual([...routes.keys()]);
@@ -203,7 +212,7 @@ describe("fetchBuild", () => {
 	it("encodes manifests in the line layout the install scripts read by position", () => {
 		expect(encodeBuildManifest(manifest({ files: [manifest().files[0]!] })).toString()).toBe(
 			`product omp\nversion 18.8.9\nchannel stable\nsource can1357/oh-my-pi@${"a".repeat(40)}\n` +
-				`file ${signedSha} 205765664 macos-arm64 omp-darwin-arm64\n`,
+				`file ${signedSha} 205765664 macos-arm64 scient-agent-darwin-arm64\n`,
 		);
 	});
 
@@ -219,7 +228,7 @@ describe("fetchBuild", () => {
 
 	it.each([
 		["a repeated version", (text: string) => `${text}version 18.8.10\n`],
-		["a file listed twice", (text: string) => `${text}file ${signedSha} 1 linux-arm64 omp-darwin-arm64\n`],
+		["a file listed twice", (text: string) => `${text}file ${signedSha} 1 linux-arm64 scient-agent-darwin-arm64\n`],
 		["no source", (text: string) => text.replace(/^source .*\n/m, "")],
 		["CRLF line endings", (text: string) => text.replaceAll("\n", "\r\n")],
 		["no final newline", (text: string) => text.slice(0, -1)],
@@ -292,7 +301,7 @@ describe("fetchBuild", () => {
 			answer(),
 			manifest({ files: [{ name: "omp-linux-x64", target: "linux-x86_64", size: 1, sha256: sha("linux") }] }),
 			undefined,
-			"lists no omp-darwin-arm64 for macos-arm64",
+			"lists no scient-agent-darwin-arm64 for macos-arm64",
 		],
 	])("refuses a build with %s", async (_case, body, signed, options, message) => {
 		delete process.env.PI_BUILD_URL;

@@ -36,7 +36,7 @@ describe("task description agent tool grants", () => {
 			agents: [agent("task"), agent("lookout", ["read", "grep", "yield"])],
 			projectAgentsDir: null,
 		});
-		const line = await agentLines(createSession("/tmp/omp-agent-list-tools", Settings.isolated()));
+		const line = await agentLines(createSession("/tmp/scient-agent-agent-list-tools", Settings.isolated()));
 
 		expect(line("lookout")).toContain("read, grep");
 		expect(line("lookout")).not.toContain("yield");
@@ -62,7 +62,7 @@ describe("task description agent tool grants", () => {
 			modelRoles: { slow: "vendor-a/deep-model:high,vendor-c/backup", plan: "vendor-b/planner" },
 			"task.agentModelOverrides": { auditor: "@plan", mixer: "@plan,vendor-d/direct" },
 		});
-		const line = await agentLines(createSession("/tmp/omp-agent-list-models", settings));
+		const line = await agentLines(createSession("/tmp/scient-agent-agent-list-models", settings));
 
 		// Every configured candidate in spawn order: a later one runs when an earlier one is unavailable,
 		// and the caller's own model when none of them is.

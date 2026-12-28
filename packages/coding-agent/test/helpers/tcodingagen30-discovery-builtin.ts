@@ -13,7 +13,13 @@ import { __resetDirsFromEnvForTests, removeSyncWithRetries, setAgentDir } from "
 import { restoreEnvValue } from "./settings-test-state";
 
 // setAgentDir() rewrites the agent/profile keys; restore them all so later test files see the original resolver.
-const ENV_KEYS = ["HOME", "PI_CODING_AGENT_DIR", "OMP_PROFILE", "PI_PROFILE", "PI_CONFIG_DIR"] as const;
+const ENV_KEYS = [
+	"HOME",
+	"SCIENT_AGENT_DIR",
+	"SCIENT_AGENT_PROFILE",
+	"SCIENT_AGENT_PROFILE_FALLBACK",
+	"SCIENT_AGENT_CONFIG_DIR",
+] as const;
 
 export function writeFile(filePath: string, content: string): void {
 	fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -35,7 +41,7 @@ export interface DiscoveryDirs {
 }
 
 /**
- * Per-test temp root holding `home/` (agent dir `home/.omp/agent`) and a git `project/`.
+ * Per-test temp root holding `home/` (agent dir `home/.scient-agent/agent`) and a git `project/`.
  * `isolateHome` points HOME and os.homedir() at `home/`; `settings` binds in-memory settings for `project/`.
  */
 export function useDiscoveryDirs(prefix: string, { isolateHome = true, settings = true } = {}): DiscoveryDirs {
@@ -55,7 +61,7 @@ export function useDiscoveryDirs(prefix: string, { isolateHome = true, settings 
 			process.env.HOME = dirs.home;
 			vi.spyOn(os, "homedir").mockReturnValue(dirs.home);
 		}
-		setAgentDir(path.join(dirs.home, ".omp", "agent"));
+		setAgentDir(path.join(dirs.home, ".scient-agent", "agent"));
 		if (settings)
 			releaseSettings = initializeWithSettings(await Settings.init({ inMemory: true, cwd: dirs.project }));
 		// Settings init probes the project; drop what it cached so files written by the test are seen.

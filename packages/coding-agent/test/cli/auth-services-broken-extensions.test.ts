@@ -27,9 +27,16 @@ let restoreEnv: () => void;
 /** Points the user config root, and so the ambient extensions and plugins, at an empty temp directory. */
 beforeEach(() => {
 	dir = TempDir.createSync("omp-auth-services-broken-");
-	restoreEnv = saveEnv(["PI_CONFIG_DIR", "PI_CODING_AGENT_DIR", "OMP_PROFILE", "PI_PROFILE", "XDG_DATA_HOME"]);
-	for (const key of ["PI_CODING_AGENT_DIR", "OMP_PROFILE", "PI_PROFILE", "XDG_DATA_HOME"]) delete process.env[key];
-	process.env.PI_CONFIG_DIR = path.relative(os.homedir(), dir.join("config"));
+	restoreEnv = saveEnv([
+		"SCIENT_AGENT_CONFIG_DIR",
+		"SCIENT_AGENT_DIR",
+		"SCIENT_AGENT_PROFILE",
+		"SCIENT_AGENT_PROFILE_FALLBACK",
+		"XDG_DATA_HOME",
+	]);
+	for (const key of ["SCIENT_AGENT_DIR", "SCIENT_AGENT_PROFILE", "SCIENT_AGENT_PROFILE_FALLBACK", "XDG_DATA_HOME"])
+		delete process.env[key];
+	process.env.SCIENT_AGENT_CONFIG_DIR = path.relative(os.homedir(), dir.join("config"));
 	__resetDirsFromEnvForTests();
 	resetSettingsForTest();
 });
@@ -382,7 +389,7 @@ test.each([
 	const project = getProjectDir();
 	try {
 		setProjectDir(dir.path());
-		await Bun.write(dir.join(".omp", "plugin-overrides.json"), overrides);
+		await Bun.write(dir.join(".scient-agent", "plugin-overrides.json"), overrides);
 		clearClaudePluginRootsCache();
 		expect(await brokerLogins()).toContain(PROVIDER);
 		expect(await gatewayModels()).toContain(MODEL);

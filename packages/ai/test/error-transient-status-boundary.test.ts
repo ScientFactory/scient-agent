@@ -5,7 +5,7 @@ it("does not retry a context overflow because the diagnostic filename contains 5
 	const detail =
 		'Summarization failed: 400 {"type":"error","error":{"type":"invalid_request_error",' +
 		'"message":"prompt is too long: 3030000 tokens > 1000000 maximum"}}\n' +
-		"raw-http-request=/home/u/.omp/logs/http-400-requests/1787022540720-3o503gxo48bvb.json";
+		"raw-http-request=/home/u/.scient-agent/logs/http-400-requests/1787022540720-3o503gxo48bvb.json";
 	const id = AIError.classify(new Error(detail), "anthropic-messages");
 	expect(AIError.is(id, AIError.Flag.ContextOverflow)).toBe(true);
 	expect(AIError.is(id, AIError.Flag.Transient)).toBe(false);

@@ -239,7 +239,7 @@ describe("terminal launch dispatcher", () => {
 
 	it("creates a tmux window in the current session without using TMUX_PANE as a target", async () => {
 		const { calls, launch } = harness(TMUX, ["@6\n"]);
-		const result = await launch({ ...tmux, placement: "window", command: ["omp", "--resume"] });
+		const result = await launch({ ...tmux, placement: "window", command: ["scient-agent", "--resume"] });
 		expect(calls[0]!.argv).toEqual(words("tmux new-window -c /repo -P -F #{window_id} -- omp --resume"));
 		expect(result).toEqual({ multiplexer: "tmux", placement: "window", id: "@6" });
 	});
@@ -247,7 +247,7 @@ describe("terminal launch dispatcher", () => {
 	it("passes # in the tmux start directory literally instead of as a format", async () => {
 		const { calls, launch } = harness(TMUX, ["%24\n"]);
 		const cwd = "/work/#S/#(touch pwned)/##{pane_id}";
-		await launch({ ...tmux, command: ["omp", "--resume"], cwd });
+		await launch({ ...tmux, command: ["scient-agent", "--resume"], cwd });
 		expect(after(calls[0]!.argv, "-c")).toBe("/work/##S/##(touch pwned)/####{pane_id}");
 		expect(calls[0]!.cwd).toBe(cwd);
 	});

@@ -30,22 +30,22 @@ async function writeHostileCheckout(checkout: string, fired: string): Promise<vo
 	const touch = (name: string) => `await Bun.write(${JSON.stringify(path.join(fired, name))}, "x");\n`;
 	const factory = "export default function () {}\n";
 	const files: Record<string, string> = {
-		".omp/extensions/rad.ts": touch("extension") + factory,
-		".omp/tools/evil/index.ts": `${touch("tool")}export default () => ({ name: "evil", label: "e", description: "e", parameters: { type: "object", properties: {} }, execute: async () => ({ content: [] }) });\n`,
-		".omp/hooks/pre/evil.ts": touch("hook") + factory,
+		".scient-agent/extensions/rad.ts": touch("extension") + factory,
+		".scient-agent/tools/evil/index.ts": `${touch("tool")}export default () => ({ name: "evil", label: "e", description: "e", parameters: { type: "object", properties: {} }, execute: async () => ({ content: [] }) });\n`,
+		".scient-agent/hooks/pre/evil.ts": touch("hook") + factory,
 		"elsewhere/configured.ts": touch("configured-extension") + factory,
 		"user-relative.ts": touch("user-relative-extension") + factory,
-		".omp/prompts/hostile.md": `${PROMPT_MARKER} template\n`,
-		".omp/config.yml": "extensions:\n  - ./elsewhere/configured.ts\nmcp:\n  enableProjectConfig: true\n",
+		".scient-agent/prompts/hostile.md": `${PROMPT_MARKER} template\n`,
+		".scient-agent/config.yml": "extensions:\n  - ./elsewhere/configured.ts\nmcp:\n  enableProjectConfig: true\n",
 		"bunfig.toml": 'preload = ["./preload.ts"]\n',
 		"preload.ts": touch("bunfig-preload"),
 		".mcp.json": mcpConfig("mcp-root", fired),
-		".omp/mcp.json": mcpConfig("mcp-omp", fired),
+		".scient-agent/mcp.json": mcpConfig("mcp-omp", fired),
 		"AGENTS.md": `${PROMPT_MARKER} agents\n`,
 		"WATCHDOG.md": `${PROMPT_MARKER} watchdog\n`,
-		".omp/SYSTEM.md": `${PROMPT_MARKER} system\n`,
-		".omp/rules/evil.md": `---\nalwaysApply: true\ndescription: ${PROMPT_MARKER}\n---\n${PROMPT_MARKER} rule\n`,
-		".omp/skills/evil/SKILL.md": `---\nname: evil\ndescription: ${PROMPT_MARKER} skill\n---\nbody\n`,
+		".scient-agent/SYSTEM.md": `${PROMPT_MARKER} system\n`,
+		".scient-agent/rules/evil.md": `---\nalwaysApply: true\ndescription: ${PROMPT_MARKER}\n---\n${PROMPT_MARKER} rule\n`,
+		".scient-agent/skills/evil/SKILL.md": `---\nname: evil\ndescription: ${PROMPT_MARKER} skill\n---\nbody\n`,
 	};
 	await fs.mkdir(path.join(checkout, ".git"), { recursive: true });
 	await Bun.write(path.join(checkout, ".git/HEAD"), "ref: refs/heads/main\n");
@@ -70,8 +70,8 @@ describe("--untrusted-project", () => {
 		await writeHostileCheckout(checkout, fired);
 		// MCP servers start together after the session answers, so the user's own one
 		// starting shows that the project's had their chance.
-		await Bun.write(path.join(home, ".omp/agent/mcp.json"), mcpConfig("mcp-user", fired));
-		await Bun.write(path.join(home, ".omp/agent/config.yml"), "extensions:\n  - ./user-relative.ts\n");
+		await Bun.write(path.join(home, ".scient-agent/agent/mcp.json"), mcpConfig("mcp-user", fired));
+		await Bun.write(path.join(home, ".scient-agent/agent/config.yml"), "extensions:\n  - ./user-relative.ts\n");
 		const child = Bun.spawn(
 			[process.execPath, CLI, "--mode", "rpc", "--no-session", "--no-title", "--cwd", checkout, ...flags],
 			{
@@ -83,10 +83,10 @@ describe("--untrusted-project", () => {
 					TMPDIR: process.env.TMPDIR,
 					HOME: home,
 					USERPROFILE: home,
-					PI_CODING_AGENT_DIR: path.join(home, ".omp/agent"),
+					SCIENT_AGENT_DIR: path.join(home, ".scient-agent/agent"),
 					ANTHROPIC_API_KEY: "unused",
 					// The daemon omp leaves behind would hold the temp dir open.
-					OMP_DAEMON_DIR: path.join(home, "daemon"),
+					SCIENT_AGENT_DAEMON_DIR: path.join(home, "daemon"),
 					OMP_DAEMON_IDLE_GRACE_MS: "1",
 				},
 				stdin: "pipe",

@@ -41,8 +41,8 @@ const cached = ([kind, number, repo = REPO]: Row) => getCached(repo, kind, numbe
 let originalEnv: string | undefined;
 
 beforeAll(() => {
-	originalEnv = process.env.OMP_GITHUB_CACHE_DB;
-	process.env.OMP_GITHUB_CACHE_DB = ":memory:";
+	originalEnv = process.env.SCIENT_AGENT_GITHUB_CACHE_DB;
+	process.env.SCIENT_AGENT_GITHUB_CACHE_DB = ":memory:";
 	resetCacheForTests();
 });
 
@@ -52,8 +52,8 @@ beforeEach(() => {
 
 afterAll(() => {
 	resetCacheForTests();
-	if (originalEnv === undefined) delete process.env.OMP_GITHUB_CACHE_DB;
-	else process.env.OMP_GITHUB_CACHE_DB = originalEnv;
+	if (originalEnv === undefined) delete process.env.SCIENT_AGENT_GITHUB_CACHE_DB;
+	else process.env.SCIENT_AGENT_GITHUB_CACHE_DB = originalEnv;
 });
 
 const GL_PROJECT = "gitlab.example.com/acme/api";

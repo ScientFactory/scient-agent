@@ -51,7 +51,7 @@ export async function runDebugCommand(args: DebugCommandArgs): Promise<void> {
 
 /**
  * Write the request, signal `pid`, and wait for its result; throws on a bad target or timeout.
- * `pid` is signalled only when it advertises the handler (`checkDebugTarget`); `dir` defaults to `~/.omp/debug`.
+ * `pid` is signalled only when it advertises the handler (`checkDebugTarget`); `dir` defaults to `~/.scient-agent/debug`.
  */
 export async function requestDebugAction(args: DebugCommandArgs, dir?: string): Promise<DebugResult> {
 	const pid = Number(args.pid);

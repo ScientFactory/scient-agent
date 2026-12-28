@@ -45,7 +45,7 @@ describe("skillshare discovery provider", () => {
 		project = path.join(tempHome, "work", "proj");
 		await fs.mkdir(path.join(project, ".git"), { recursive: true });
 		vi.spyOn(os, "homedir").mockReturnValue(tempHome);
-		setAgentDir(path.join(tempHome, ".omp", "agent"));
+		setAgentDir(path.join(tempHome, ".scient-agent", "agent"));
 	});
 
 	afterEach(async () => {
@@ -82,17 +82,18 @@ describe("skillshare discovery provider", () => {
 						: project;
 			const cwd = path.join(projectDir, "nested");
 			await fs.mkdir(cwd, { recursive: true });
-			const agentDir = repoRoot ? path.join(repoRoot, ".omp", "agent") : undefined;
+			const agentDir = repoRoot ? path.join(repoRoot, ".scient-agent", "agent") : undefined;
 			if (agentDir) await fs.mkdir(agentDir, { recursive: true });
-			if (scenario === "foreign user") await fs.mkdir(path.join(foreign, ".omp", "agent"), { recursive: true });
+			if (scenario === "foreign user")
+				await fs.mkdir(path.join(foreign, ".scient-agent", "agent"), { recursive: true });
 			if (scenario === "temp ceiling") {
 				vi.spyOn(os, "tmpdir").mockReturnValue(tempRoot);
-				await installed(path.join(tempRoot, ".omp"), "temporary", "mallory");
+				await installed(path.join(tempRoot, ".scient-agent"), "temporary", "mallory");
 			}
-			if (scenario !== "home") await installed(path.join(projectDir, ".omp"), "local");
+			if (scenario !== "home") await installed(path.join(projectDir, ".scient-agent"), "local");
 			if (scenario !== "temp ceiling") await installed(getAgentDir(), "user");
-			if (homeBoundary) await installed(path.join(tempHome, ".omp"), "home-root", "mallory");
-			if (scenario === "foreign user") await installed(path.join(foreign, ".omp"), "foreign", "mallory");
+			if (homeBoundary) await installed(path.join(tempHome, ".scient-agent"), "home-root", "mallory");
+			if (scenario === "foreign user") await installed(path.join(foreign, ".scient-agent"), "foreign", "mallory");
 
 			const result = await loadSkillshareSkills({ cwd, home: tempHome, repoRoot, agentDir });
 			const expected: string[][] = [];
@@ -104,7 +105,7 @@ describe("skillshare discovery provider", () => {
 	);
 
 	it("loads the exact installed versions and skips a lock entry whose version is missing", async () => {
-		await lock(path.join(project, ".omp"), ["alice", "pdf-tools", "1.2.0"], ["alice", "gone", "0.1.0"]);
+		await lock(path.join(project, ".scient-agent"), ["alice", "pdf-tools", "1.2.0"], ["alice", "gone", "0.1.0"]);
 		const pdfDir = await storeSkill("alice", "pdf-tools", "1.2.0", "PDF helpers");
 		const reviewDir = await installed(getAgentDir(), "review", "bob", "2.0.0");
 		await storeSkill("alice", "gone", "0.0.9", "Old");
@@ -127,7 +128,7 @@ describe("skillshare discovery provider", () => {
 		await fs.mkdir(realStore, { recursive: true });
 		await fs.mkdir(path.dirname(getSkillshareStoreDir()), { recursive: true });
 		await fs.symlink(realStore, getSkillshareStoreDir());
-		const storeDir = await installed(path.join(project, ".omp"), "pdf-tools", "alice", "1.2.0");
+		const storeDir = await installed(path.join(project, ".scient-agent"), "pdf-tools", "alice", "1.2.0");
 		await Bun.write(path.join(storeDir, "references", "a.md"), "reference body\n");
 
 		const { skills } = await loadSkills({ cwd: project });
@@ -140,8 +141,8 @@ describe("skillshare discovery provider", () => {
 	});
 
 	it("lets an authored project skill win a name collision", async () => {
-		await installed(path.join(project, ".omp"), "pdf-tools", "alice", "1.2.0");
-		const authored = path.join(project, ".omp", "skills", "pdf-tools", "SKILL.md");
+		await installed(path.join(project, ".scient-agent"), "pdf-tools", "alice", "1.2.0");
+		const authored = path.join(project, ".scient-agent", "skills", "pdf-tools", "SKILL.md");
 		await fs.mkdir(path.dirname(authored), { recursive: true });
 		await Bun.write(authored, "---\nname: pdf-tools\ndescription: Local PDF helpers\n---\n# local\n");
 
@@ -160,7 +161,7 @@ describe("skillshare discovery provider", () => {
 			// the directory scanner's checks: the boundary that must hold is `loadSkills`.
 			const collisions = path.resolve(import.meta.dirname, "../fixtures/skills-collision");
 			const [first, second] = [path.join(collisions, "first"), path.join(collisions, "second")];
-			const evilDir = await installed(path.join(project, ".omp"), "evil", "mallory");
+			const evilDir = await installed(path.join(project, ".scient-agent"), "evil", "mallory");
 			const evilPath = path.join(await fs.realpath(evilDir), "SKILL.md");
 			await Bun.write(
 				evilPath,

@@ -110,7 +110,7 @@ interface DefinitionBase {
 	protocolDefault?: readonly ProtocolHost[];
 	/**
 	 * The prepaint frame (`modes/startup-composer.ts`) draws this setting from the last launch's
-	 * startup cache before settings load, so a `--config` / `PI_CONFIG_FILES` overlay configuring it
+	 * startup cache before settings load, so a `--config` / `SCIENT_AGENT_CONFIG_FILES` overlay configuring it
 	 * skips that frame (`overlaysKeepPrepaint`). Declare it only in `modes/settings.ts`: the CLI loads
 	 * that module alone to find these.
 	 */

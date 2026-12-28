@@ -101,7 +101,7 @@ describe("createAgentSession credential_disabled subscription", () => {
 		cwd: dirs.cwd,
 		agentDir: dirs.agentDir,
 		authStorage,
-		// An explicit models.json path keeps the developer's ~/.omp config out and skips background discovery.
+		// An explicit models.json path keeps the developer's ~/.scient-agent config out and skips background discovery.
 		modelRegistry: new ModelRegistry(authStorage, path.join(dirs.agentDir, "models.json")),
 		settings: Settings.isolated(),
 		extensions,

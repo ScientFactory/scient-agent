@@ -53,7 +53,7 @@ describe("enumeratePythonRuntimes", () => {
 	const p = (...parts: string[]) => path.join(path.sep, ...parts);
 	const work = p("work");
 	const usrBin = p("usr", "bin");
-	const managedDir = p("fake", ".omp", "python-env");
+	const managedDir = p("fake", ".scient-agent", "python-env");
 	const managedBin = path.join(managedDir, win ? "Scripts" : "bin");
 	const managedPy = path.join(managedBin, win ? "python.exe" : "python");
 	const systemPy = p("usr", "bin", "python3");

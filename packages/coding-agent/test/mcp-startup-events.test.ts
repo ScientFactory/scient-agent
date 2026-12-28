@@ -31,7 +31,7 @@ describe("MCP startup status", () => {
 			failedServers: [
 				{
 					serverName: `${home}/broken\nserver`,
-					sourcePath: `${home}/.omp/agent/mcp.json`,
+					sourcePath: `${home}/.scient-agent/agent/mcp.json`,
 					error: `ENOENT\tPYTHONPATH=${home}:/opt/lib; config \`${home}/cfg\`\n${"x".repeat(120)}`,
 				},
 			],
@@ -42,7 +42,7 @@ describe("MCP startup status", () => {
 			"~/pending",
 			"~/connected",
 			"~/broken server",
-			"[config: ~/.omp/agent/mcp.json]: ENOENT",
+			"[config: ~/.scient-agent/agent/mcp.json]: ENOENT",
 			"PYTHONPATH=~:/opt/lib",
 			"`~/cfg`",
 			"…",
@@ -57,7 +57,7 @@ describe("MCP startup status", () => {
 		const script = `
 			import os from "node:os";
 			import { formatMCPConnectionStatusMessage } from ${JSON.stringify(moduleUrl)};
-			const sourcePath = os.homedir() + "/.omp/agent/mcp.json";
+			const sourcePath = os.homedir() + "/.scient-agent/agent/mcp.json";
 			process.stdout.write(formatMCPConnectionStatusMessage({
 				pendingServers: [],
 				connectedServers: [],
@@ -72,7 +72,7 @@ describe("MCP startup status", () => {
 
 		expect(result.exitCode).toBe(0);
 		expect(message).not.toContain(homeDir);
-		expect(message).toContain("broken [config: ~/.omp/agent/mcp.json]: ENOENT");
+		expect(message).toContain("broken [config: ~/.scient-agent/agent/mcp.json]: ENOENT");
 	});
 
 	it("accepts only valid payloads on the status channel", () => {

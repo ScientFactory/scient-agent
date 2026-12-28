@@ -1,6 +1,6 @@
 /**
  * Regression: native user-level discovery (slash commands, skills, MCP) must resolve the user scope via
- * getAgentDir() (a profile relocates it to ~/.omp/profiles/<name>/agent), not `ctx.home`/.omp/agent,
+ * getAgentDir() (a profile relocates it to ~/.scient-agent/profiles/<name>/agent), not `ctx.home`/.scient-agent/agent,
  * which leaked the default profile's config into every profile. `os.homedir()` is mocked so that old
  * path points at the default-profile decoy below.
  */
@@ -47,7 +47,7 @@ describe("native user-level discovery follows the active profile", () => {
 		process.env.HOME = home.path();
 		vi.spyOn(os, "homedir").mockReturnValue(home.path());
 		await writeAgentDir(profile.path(), "profile");
-		await writeAgentDir(home.join(".omp", "agent"), "default");
+		await writeAgentDir(home.join(".scient-agent", "agent"), "default");
 		clearFsCache();
 	});
 
@@ -59,7 +59,7 @@ describe("native user-level discovery follows the active profile", () => {
 
 	for (const active of ["profile", "default"]) {
 		test.each(capabilities)(`${active} agent dir: %s resolves only ${active} entries`, async (id, file) => {
-			const agentDir = active === "profile" ? profile.path() : home.join(".omp", "agent");
+			const agentDir = active === "profile" ? profile.path() : home.join(".scient-agent", "agent");
 			setAgentDir(agentDir);
 
 			const result = await loadCapability<{ name: string; _source: SourceMeta }>(id, {

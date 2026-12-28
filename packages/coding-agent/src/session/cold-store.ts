@@ -102,7 +102,7 @@ export class ColdStore {
 	 */
 	static open(dir: string): ColdStore | undefined {
 		const unlinkOpen = process.platform !== "win32";
-		const file = path.join(unlinkOpen ? dir : os.tmpdir(), `.omp-cold-${process.pid}-${Bun.randomUUIDv7()}`);
+		const file = path.join(unlinkOpen ? dir : os.tmpdir(), `.scient-agent-cold-${process.pid}-${Bun.randomUUIDv7()}`);
 		let fd: number;
 		try {
 			fd = fs.openSync(file, "wx+", 0o600);

@@ -12,7 +12,7 @@ const HOOK_SOURCE = `export default function(pi) {
 
 describe("native hook discovery", () => {
 	const dirs = useDiscoveryDirs("omp-builtin-hooks-");
-	const hooksDir = () => path.join(dirs.project, ".omp", "hooks", "pre");
+	const hooksDir = () => path.join(dirs.project, ".scient-agent", "hooks", "pre");
 
 	async function discoveredHookPaths(): Promise<string[]> {
 		const result = await loadCapability<Hook>(hookCapability.id, { cwd: dirs.project, providers: ["native"] });

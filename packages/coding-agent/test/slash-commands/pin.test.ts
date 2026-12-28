@@ -9,7 +9,7 @@ import { getConfigRootDir, setAgentDir } from "@oh-my-pi/pi-utils";
 import { tuiSlash } from "../helpers/codingagen-29";
 
 let tempDir: string;
-const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+const originalAgentDir = process.env.SCIENT_AGENT_DIR;
 
 beforeEach(async () => {
 	tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "omp-pin-command-"));

@@ -2,7 +2,7 @@
  * Regression tests for top-level `RULES.md` sticky rules.
  *
  * `RULES.md` (singular, top-level) MUST be loaded as a sticky always-apply rule
- * from both `~/.omp/agent/RULES.md` (user) and the nearest `.omp/RULES.md`
+ * from both `~/.scient-agent/agent/RULES.md` (user) and the nearest `.scient-agent/RULES.md`
  * (project, walked up from cwd to repoRoot).
  */
 import { describe, expect, test } from "bun:test";
@@ -14,8 +14,8 @@ import { loadProvider, useDiscoveryDirs, writeFile } from "../helpers/tcodingage
 
 describe("RULES.md sticky rules", () => {
 	const dirs = useDiscoveryDirs("pi-rules-md-");
-	const userRules = () => path.join(dirs.home, ".omp", "agent", "RULES.md");
-	const projectRules = () => path.join(dirs.project, ".omp", "RULES.md");
+	const userRules = () => path.join(dirs.home, ".scient-agent", "agent", "RULES.md");
+	const projectRules = () => path.join(dirs.project, ".scient-agent", "RULES.md");
 	const loadNativeRules = (cwd = dirs.project) =>
 		loadProvider<Rule>(ruleCapability.id, "native", { cwd, home: dirs.home, repoRoot: dirs.project });
 
@@ -51,7 +51,7 @@ describe("RULES.md sticky rules", () => {
 	});
 
 	test("enabled false omits a discovered rule, and an absent RULES.md produces none", async () => {
-		const rulesDir = path.join(dirs.home, ".omp", "agent", "rules");
+		const rulesDir = path.join(dirs.home, ".scient-agent", "agent", "rules");
 		writeFile(
 			path.join(rulesDir, "disabled-example.md"),
 			"---\nenabled: false\ncondition: DISABLED_EXAMPLE\nscope: [tool:edit]\n---\nDisabled rule.\n",

@@ -1,5 +1,5 @@
 /**
- * `--config` / `PI_CONFIG_FILES` overlay files, located and read without the settings registry so the
+ * `--config` / `SCIENT_AGENT_CONFIG_FILES` overlay files, located and read without the settings registry so the
  * CLI can check them before its first frame (`overlaysKeepPrepaint` in `modes/startup-composer.ts`);
  * `Settings` migrates and merges them into its overlay layer.
  */
@@ -10,9 +10,9 @@ import { configBaseDir } from "@oh-my-pi/pi-utils/project-trust";
 import { isRecord } from "@oh-my-pi/pi-utils/type-guards";
 import { YAML } from "bun";
 
-/** Overlay files in merge order: `PI_CONFIG_FILES` entries, then `files` (the `--config` values), resolved against `cwd`. */
+/** Overlay files in merge order: `SCIENT_AGENT_CONFIG_FILES` entries, then `files` (the `--config` values), resolved against `cwd`. */
 export function configOverlayPaths(cwd: string, files: readonly string[] = []): string[] {
-	const env = process.env.PI_CONFIG_FILES?.split(path.delimiter).filter(Boolean) ?? [];
+	const env = process.env.SCIENT_AGENT_CONFIG_FILES?.split(path.delimiter).filter(Boolean) ?? [];
 	const base = configBaseDir(cwd);
 	return [...env, ...files].map(file => path.resolve(base, expandTilde(file)));
 }

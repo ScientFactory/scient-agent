@@ -108,7 +108,7 @@ describe("mcp oauth flow", () => {
 			fetch: mockFigmaRegistration(payload => (registration = payload)),
 		});
 
-		expect(registration.client_name).toBe("Codex");
+		expect(registration.client_name).toBe("Scient Agent");
 		expect(registration.scope).toBeUndefined();
 		expect(params.get("client_id")).toBe("registered-client-id");
 		expect(params.get("state")).toBe("test-state");

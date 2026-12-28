@@ -25,7 +25,10 @@ it("skips the configured system temp root even for managed worktrees, but record
 	const tmp = workspace.join("scratch");
 	const work = path.join(tmp, "managed");
 	await fs.mkdir(work, { recursive: true });
-	const privacy = await withEnv({ TMPDIR: tmp, TEMP: tmp, TMP: tmp, OMP_WORKTREE_DIR: work }, getFileChangePrivacy);
+	const privacy = await withEnv(
+		{ TMPDIR: tmp, TEMP: tmp, TMP: tmp, SCIENT_AGENT_WORKTREE_DIR: work },
+		getFileChangePrivacy,
+	);
 	expect(await reportedAfterEdit(path.join(work, "note.txt"), privacy)).toEqual([]);
 	expect(await reportedAfterEdit(workspace.join("scratchpad", "note.txt"), privacy)).toEqual(["after"]);
 	expect(await reportedAfterEdit(workspace.join("tmp", "note.txt"), privacy)).toEqual(["after"]);
@@ -50,7 +53,7 @@ it.skipIf(process.platform === "win32")(
 	},
 );
 
-it("reports project .omp edits inside relocated worktrees without journaling sibling credentials or either session's artifacts", async () => {
+it("reports project .scient-agent edits inside relocated worktrees without journaling sibling credentials or either session's artifacts", async () => {
 	await using temp = await TempDir.create(trackedFilesPrefix("omp-touch-privacy-"));
 	await initRepo(temp.path());
 	const work = temp.join("custom-agent", "checkouts");
@@ -66,9 +69,9 @@ it("reports project .omp edits inside relocated worktrees without journaling sib
 		setAgentDir(temp.join("custom-agent"));
 		await withEnv(
 			{
-				OMP_WORKTREE_DIR: work,
-				OMP_DAEMON_DIR: daemon,
-				PI_CODING_AGENT_SESSION_DIR: journals,
+				SCIENT_AGENT_WORKTREE_DIR: work,
+				SCIENT_AGENT_DAEMON_DIR: daemon,
+				SCIENT_AGENT_SESSION_DIR: journals,
 				KUBECONFIG: [temp.join("another-cluster"), kube].join(path.delimiter),
 			},
 			async () => {
@@ -94,7 +97,7 @@ it("reports project .omp edits inside relocated worktrees without journaling sib
 				]) {
 					expect(await reportedAfterEdit(file, privacy)).toEqual([]);
 				}
-				expect(await reportedAfterEdit(path.join(repo, ".omp", "rules.txt"), privacy)).toEqual(["after"]);
+				expect(await reportedAfterEdit(path.join(repo, ".scient-agent", "rules.txt"), privacy)).toEqual(["after"]);
 			},
 		);
 	} finally {
@@ -146,7 +149,7 @@ it.skipIf(process.platform !== "linux" && process.platform !== "darwin")(
 		await using temp = await TempDir.create(trackedFilesPrefix("omp-touch-xdg-"));
 		await initRepo(temp.path());
 		for (const category of ["data", "state", "cache"])
-			await fs.mkdir(temp.join(category, "omp", "profiles", "touch-test"), { recursive: true });
+			await fs.mkdir(temp.join(category, "scient-agent", "profiles", "touch-test"), { recursive: true });
 		const restore = __saveDirsForTests();
 		try {
 			await withEnv(
@@ -159,11 +162,13 @@ it.skipIf(process.platform !== "linux" && process.platform !== "darwin")(
 					setProfile("touch-test");
 					const privacy = getFileChangePrivacy();
 					for (const category of ["data", "state", "cache"]) {
-						expect(await reportedAfterEdit(temp.join(category, "omp", "private.txt"), privacy)).toEqual([]);
+						expect(await reportedAfterEdit(temp.join(category, "scient-agent", "private.txt"), privacy)).toEqual(
+							[],
+						);
 					}
 					for (const checkout of [
-						temp.join("data", "omp", "wt", "checkout"),
-						temp.join("data", "omp", "profiles", "touch-test", "remote", "mount"),
+						temp.join("data", "scient-agent", "wt", "checkout"),
+						temp.join("data", "scient-agent", "profiles", "touch-test", "remote", "mount"),
 					]) {
 						expect(await reportedAfterEdit(path.join(checkout, "source.txt"), privacy)).toEqual(["after"]);
 					}

@@ -17,10 +17,10 @@ import { rejectionOf } from "./helpers/rejection";
 import { saveEnv, startTestBroker } from "./helpers/t-coding-agen-41";
 
 const ENV_KEYS = [
-	"OMP_AUTH_BROKER_URL",
-	"OMP_AUTH_BROKER_TOKEN",
-	"OMP_AUTH_BROKER_SNAPSHOT_CACHE",
-	"OMP_AUTH_BROKER_SNAPSHOT_TTL_MS",
+	"SCIENT_AGENT_AUTH_BROKER_URL",
+	"SCIENT_AGENT_AUTH_BROKER_TOKEN",
+	"SCIENT_AGENT_AUTH_BROKER_SNAPSHOT_CACHE",
+	"SCIENT_AGENT_AUTH_BROKER_SNAPSHOT_TTL_MS",
 ] as const;
 const PROVIDER = "unit-auth-broker-cache";
 const TOKEN = "coding-agent-cache-token";
@@ -58,10 +58,10 @@ async function waitUntil(predicate: () => Promise<boolean>, timeoutMs = 2_000): 
 
 /** Points discovery at the broker `url`; a `cachePath` enables the encrypted snapshot cache with a 1h TTL. */
 function brokerEnv(url: string, cachePath?: string): void {
-	process.env.OMP_AUTH_BROKER_URL = url;
-	process.env.OMP_AUTH_BROKER_TOKEN = TOKEN;
-	if (cachePath) process.env.OMP_AUTH_BROKER_SNAPSHOT_CACHE = cachePath;
-	process.env.OMP_AUTH_BROKER_SNAPSHOT_TTL_MS = cachePath ? "3600000" : "0";
+	process.env.SCIENT_AGENT_AUTH_BROKER_URL = url;
+	process.env.SCIENT_AGENT_AUTH_BROKER_TOKEN = TOKEN;
+	if (cachePath) process.env.SCIENT_AGENT_AUTH_BROKER_SNAPSHOT_CACHE = cachePath;
+	process.env.SCIENT_AGENT_AUTH_BROKER_SNAPSHOT_TTL_MS = cachePath ? "3600000" : "0";
 }
 
 /** A live broker serving one API key for PROVIDER. */

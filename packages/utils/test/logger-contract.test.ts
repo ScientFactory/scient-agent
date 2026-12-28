@@ -62,9 +62,9 @@ async function runScenario(
 				// os.homedir() on Windows reads USERPROFILE, not HOME: without
 				// this the default-file scenario logs into the real profile.
 				USERPROFILE: primaryDir,
-				PI_CONFIG_DIR: ".omp",
-				OMP_PROFILE: "",
-				PI_PROFILE: "",
+				SCIENT_AGENT_CONFIG_DIR: ".scient-agent",
+				SCIENT_AGENT_PROFILE: "",
+				SCIENT_AGENT_PROFILE_FALLBACK: "",
 				XDG_DATA_HOME: "",
 				XDG_STATE_HOME: "",
 				XDG_CACHE_HOME: "",
@@ -97,7 +97,7 @@ async function runScenario(
 
 async function logFileNames(directory: string): Promise<string[]> {
 	return (await fs.readdir(directory))
-		.filter(name => /^omp\.\d{4}-\d{2}-\d{2}\.\d+\.log(?:\.\d+)?$/.test(name))
+		.filter(name => /^scient-agent\.\d{4}-\d{2}-\d{2}\.\d+\.log(?:\.\d+)?$/.test(name))
 		.sort();
 }
 
@@ -142,7 +142,7 @@ describe("central logger byte contract", () => {
 	test("pins levels, metadata normalization, key order, timestamp, errors, pid, and EOL", async () => {
 		const result = await runScenario("matrix");
 		const log = await readSingleLog(result.primaryDir);
-		expect(log.name).toBe(`omp.2026-01-01.${result.pid}.log`);
+		expect(log.name).toBe(`scient-agent.2026-01-01.${result.pid}.log`);
 		const expected = [
 			result.line("error", "level-error", { ordinal: 1 }),
 			result.line("warn", "level-warn", { ordinal: 2 }),
@@ -253,14 +253,14 @@ describe("central logger file level and batching", () => {
 describe("central logger transport lifecycle", () => {
 	test("defaults to file-only without touching stdout or stderr", async () => {
 		const result = await runScenario("default-file");
-		const defaultLogsDir = path.join(result.primaryDir, ".omp", "logs");
+		const defaultLogsDir = path.join(result.primaryDir, ".scient-agent", "logs");
 		const log = await readSingleLog(defaultLogsDir);
 		expect(log.text).toBe(result.line("info", "mode-default", { mode: "default" }));
 	});
 
 	test("a test process writes its default-file records under the temp dir, never the real logs dir", async () => {
 		const result = await runScenario("default-file", { testRuntime: true });
-		// The child's HOME stays empty: no ~/.omp/logs was created.
+		// The child's HOME stays empty: no ~/.scient-agent/logs was created.
 		expect(await fs.readdir(result.primaryDir)).toEqual([]);
 		// Named per user, so users of a shared /tmp never share it.
 		const uid = typeof process.getuid === "function" ? process.getuid() : os.userInfo().username;
@@ -346,7 +346,7 @@ describe("central logger transport lifecycle", () => {
 describe("DailyRotateFile option and retention contract", () => {
 	test("uses local-day names and retains exactly five rotations without an audit file", async () => {
 		const result = await runScenario("date-retention");
-		const expectedNames = [2, 3, 4, 5, 6].map(day => `omp.2026-01-0${day}.${result.pid}.log`);
+		const expectedNames = [2, 3, 4, 5, 6].map(day => `scient-agent.2026-01-0${day}.${result.pid}.log`);
 		expect(await logFileNames(result.primaryDir)).toEqual(expectedNames);
 		for (const [offset, name] of expectedNames.entries()) {
 			const day = offset + 2;
@@ -360,7 +360,7 @@ describe("DailyRotateFile option and retention contract", () => {
 
 	test("crosses 10 MiB before rolling the following record to suffix .1", async () => {
 		const result = await runScenario("size-rotation");
-		const baseName = `omp.2026-01-01.${result.pid}.log`;
+		const baseName = `scient-agent.2026-01-01.${result.pid}.log`;
 		const rotatedName = `${baseName}.1`;
 		expect(await logFileNames(result.primaryDir)).toEqual([baseName, rotatedName]);
 		const basePath = path.join(result.primaryDir, baseName);

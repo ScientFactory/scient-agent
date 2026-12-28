@@ -9,12 +9,12 @@ import { saveEnv } from "./helpers/Uutils2";
 it("uses shared XDG state only for the default agent directory", async () => {
 	if (process.platform === "win32") return;
 	const originalAgentDir = getAgentDir();
-	const restore = saveEnv("PI_CONFIG_DIR", "XDG_STATE_HOME");
+	const restore = saveEnv("SCIENT_AGENT_CONFIG_DIR", "XDG_STATE_HOME");
 	const root = await fs.mkdtemp(path.join(os.tmpdir(), "pi-python-gateway-"));
 	try {
-		process.env.PI_CONFIG_DIR = `.omp-test-${Snowflake.next()}`;
+		process.env.SCIENT_AGENT_CONFIG_DIR = `.scient-agent-test-${Snowflake.next()}`;
 		process.env.XDG_STATE_HOME = path.join(root, "state");
-		const app = path.join(root, "state", "omp");
+		const app = path.join(root, "state", "scient-agent");
 		await fs.mkdir(app, { recursive: true });
 		setAgentDir(path.join(os.homedir(), getConfigDirName(), "agent"));
 		expect(getPythonGatewayDir()).toBe(path.join(app, "python-gateway"));
