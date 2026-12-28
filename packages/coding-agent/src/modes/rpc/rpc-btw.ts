@@ -20,6 +20,8 @@ import {
 // scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
 import { beginBtwTurn, judgedBtwTurn, patchLatestBtwTurn, runBtwTurn } from "../../session/btw-turn";
 // scient(SA-AGENT-PLUGINS): end
+import { sideTernExe } from "../../tools/side-tern";
+import { cfgBtwTernActions } from "../settings";
 import type { RpcBtwDeltaFrame, RpcBtwHistoryRecord, RpcBtwRecordFrame } from "./rpc-types";
 
 type RpcBtwOutputFrame =
@@ -44,7 +46,7 @@ function toRpcRecord({ title: _title, withheld: _withheld, ...record }: BtwHisto
 	return { ...record, followUps: record.followUps.map(({ withheld: _held, ...turn }) => turn) };
 }
 
-type BtwSession = Pick<AgentSession, "model" | "runEphemeralTurn" | "sessionManager"> &
+type BtwSession = Pick<AgentSession, "model" | "runEphemeralTurn" | "sessionManager" | "settings"> &
 	Partial<Pick<AgentSession, "judgesSubmissions">>;
 // scient(SA-AGENT-PLUGINS): end
 
@@ -246,6 +248,7 @@ export class RpcBtwController {
 				question,
 				history,
 				inject: running.inject,
+				ternActions: sideTernExe() !== undefined && cfgBtwTernActions.get(this.#session.settings),
 				conversationKey,
 				signal: running.abort.signal,
 				// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.

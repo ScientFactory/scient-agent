@@ -2465,7 +2465,7 @@ export class CommandController {
 				label: `${label}…`,
 				startedAt,
 				variant: { kind: "compaction" },
-				interruptKey: this.ctx.maintenanceInterruptKey(),
+				interruptKey: this.ctx.viewInterruptKey(),
 			};
 			this.ctx.eventController.setManualCompactionSpec(session, manualSpec);
 			if (this.ctx.viewSession === session) {

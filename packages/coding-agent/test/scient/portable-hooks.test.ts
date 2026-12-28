@@ -1745,8 +1745,8 @@ describe("portable hooks in the runner", () => {
 			expect(mock.calls).toHaveLength(0);
 		});
 
-		const toolCall = (id: string, command: string): MockResponse => ({
-			content: [{ type: "toolCall", id, name: "bash", arguments: { command } }],
+		const toolCall = (id: string, path: string): MockResponse => ({
+			content: [{ type: "toolCall", id, name: "read", arguments: { path } }],
 			stopReason: "toolUse",
 		});
 
@@ -1758,13 +1758,23 @@ describe("portable hooks in the runner", () => {
 			);
 			const wrapped: AgentTool[] = [];
 			const { session, mock, runner } = sessionWith(plugin, undefined, undefined, "main", {
-				sideTools: { names: () => ["bash"], create: () => ({ tools: wrapped, release: () => {} }) },
+				sideTools: { names: () => ["read"], create: () => ({ tools: wrapped, release: () => {} }) },
 				sideGetToolContext: call =>
 					toolContext({ "tools.approvalMode": "yolo" }, { addAdditionalContext: call?.addAdditionalContext }),
 			});
-			wrapped.push(new ExtensionToolWrapper(bash([]), runner));
-			mock.push(toolCall("side-1", "ls"));
-			const result = await session.runEphemeralTurn({ promptText: "look", readTools: { names: ["bash"] } });
+			const read: AgentTool = {
+				name: "read",
+				label: "read",
+				description: "Read a test file",
+				parameters: Type.Object({ path: Type.String() }),
+				strict: true,
+				approval: "read",
+				execute: async () => ({ content: [{ type: "text", text: "file contents" }], details: {} }),
+			};
+			wrapped.push(new ExtensionToolWrapper(read, runner));
+			session.agent.setTools([read]);
+			mock.push(toolCall("side-1", "example.txt"));
+			const result = await session.runEphemeralTurn({ promptText: "look", readTools: { names: ["read"] } });
 			expect(calls(plugin)).toHaveLength(1);
 			expect(mock.calls).toHaveLength(2);
 			expect(requestText(mock, 1)).toContain("Generated file: do not trust.");

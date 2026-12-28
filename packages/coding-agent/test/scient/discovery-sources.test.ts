@@ -135,6 +135,7 @@ describe("host discovery source additions", () => {
 			);
 			plugins[`${name}@market`] = [{ installPath: dir, version: "1.0.0", ...entry }];
 		};
+		await install("user-on", { scope: "user" });
 		await install("user-off", { scope: "user" });
 		await install("here", { scope: "local", projectPath: cwd });
 		await install("elsewhere", { scope: "local", projectPath: other });
@@ -149,17 +150,28 @@ describe("host discovery source additions", () => {
 		);
 		await Bun.write(
 			path.join(cwd, ".claude", "settings.local.json"),
-			JSON.stringify({ enabledPlugins: { "opted-in@market": true } }),
+			JSON.stringify({ enabledPlugins: { "opted-in@market": true, "user-on@market": false } }),
 		);
 		vi.spyOn(os, "homedir").mockReturnValue(home);
 		restoreEnvValue("SCIENT_AGENT_ENABLE_SOURCES", "claude-plugins");
 		clearClaudePluginRootsCache();
 		clearFsCache();
-		try {
+		const savedTrust = process.env.OMP_UNTRUSTED_PROJECT;
+		const discover = async () => {
 			const result = await loadCapability<Skill>("skills", { cwd, agentDir: temp.join("agent") });
-			const names = result.items.filter(skill => skill._source.provider === "claude-plugins").map(s => s.name);
-			expect(names.sort()).toEqual(["here", "opted-in"]);
+			return result.items
+				.filter(skill => skill._source.provider === "claude-plugins")
+				.map(s => s.name)
+				.sort();
+		};
+		try {
+			expect(await discover()).toEqual(["here", "opted-in"]);
+			restoreEnvValue("OMP_UNTRUSTED_PROJECT", "1");
+			clearClaudePluginRootsCache();
+			clearFsCache();
+			expect(await discover()).toEqual(["user-on"]);
 		} finally {
+			restoreEnvValue("OMP_UNTRUSTED_PROJECT", savedTrust);
 			clearClaudePluginRootsCache();
 			clearFsCache();
 		}

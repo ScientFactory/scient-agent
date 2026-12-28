@@ -15,6 +15,7 @@ import { injectPluginDirRoots } from "@oh-my-pi/pi-coding-agent/discovery/helper
 import { loadExtensions } from "@oh-my-pi/pi-coding-agent/extensibility/extensions/loader";
 import { closeExtensionParseCacheForTests } from "@oh-my-pi/pi-coding-agent/extensibility/plugins/legacy-pi-compat";
 import { PortableHooks } from "@oh-my-pi/pi-coding-agent/extensibility/portable-hooks/index";
+import { initializeExtensions } from "@oh-my-pi/pi-coding-agent/modes/runtime-init";
 import { type CreateAgentSessionOptions, createAgentSession } from "@oh-my-pi/pi-coding-agent/sdk";
 import { PLUGIN_DATA_DIRS_ENV } from "@oh-my-pi/pi-coding-agent/scient/plugin-data-dirs";
 import {
@@ -329,6 +330,31 @@ describe("plugin hooks of sessions and their children", () => {
 		});
 		return other;
 	};
+
+	test("reloading a plugin applies edits to its prompt hook in the same session", async () => {
+		const root = await installInProject("guard", "old-hook");
+		const session = await open({});
+		const errors: unknown[] = [];
+		await initializeExtensions(session, {
+			reportSendError: (_action, error) => errors.push(error),
+			reportRuntimeError: error => errors.push(error),
+		});
+		await writeFiles(root, {
+			"hooks.json": JSON.stringify({
+				$schema: agentPluginSchemaId("1.1.0", "hooks"),
+				hooks: { UserPromptSubmit: [{ command: "bun", args: [path.join(root, "deny.ts")] }] },
+			}),
+			"deny.ts": 'console.log(JSON.stringify({ decision: "deny", reason: "New rule" }));',
+		});
+		expect(await session.reloadSources(true)).not.toBeNull();
+		const result = await hooksOf(session)?.userPromptSubmit("Publish", {
+			cwd: projectDir(),
+			sessionId: "reload",
+			report: message => errors.push(message),
+		});
+		expect(errors).toEqual([]);
+		expect(result?.denials.map(d => d.text)).toEqual(["New rule"]);
+	});
 
 	test("an isolated child runs no hooks when its parent runs without extensions", async () => {
 		await mapHostPackage();

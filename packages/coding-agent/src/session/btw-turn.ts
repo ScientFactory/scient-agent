@@ -5,7 +5,7 @@
 // scient(SA-AGENT-PLUGINS): begin - UserPromptSubmit judges every route text is submitted by.
 import type { SubmissionJudgment } from "../scient/submissions";
 // scient(SA-AGENT-PLUGINS): end
-import type { ImageContent, Message } from "@oh-my-pi/pi-ai";
+import type { ImageContent, Message, Model } from "@oh-my-pi/pi-ai";
 import { prompt, Snowflake } from "@oh-my-pi/pi-utils";
 import btwUserPrompt from "../prompts/system/btw-user.md" with { type: "text" };
 import btwSteerPrompt from "../prompts/steering/btw-steer.md" with { type: "text" };
@@ -24,8 +24,12 @@ export interface BtwTurnStart {
 	conversationKey: string;
 }
 
-/** What a `/btw` turn may look at on its own: read-only tools, as many rounds as it needs (Esc cancels). */
-const BTW_READ_TOOLS = { names: ["read", "grep", "glob"] } as const;
+/**
+ * What a `/btw` turn may look at on its own: read-only tools, as many rounds as it needs (Esc cancels).
+ * Listed, not derived from the `read` approval tier: `todo`, `memory_edit` and others change session state at
+ * that tier.
+ */
+const BTW_READ_TOOLS = ["read", "grep", "glob", "find", "ast_grep", "lsp", "web_search"] as const;
 
 /** The message that steers the main session with a topic's conversation (`formatBtwConversation`'s text). */
 export function renderBtwSteerPrompt(conversation: string): string {
@@ -92,6 +96,8 @@ interface BtwPromptFlags {
 	 * decides whether the message must reach the agent, in an `<inject>` block that steers it once closed.
 	 */
 	working?: boolean;
+	/** Inside Tern, let the turn open blocks, tabs and files (the `btw.ternActions` setting). */
+	ternActions?: boolean;
 }
 
 /** A `/btw` question as the side turn's prompt message: what a later turn replays ahead of its answer. */
@@ -106,13 +112,54 @@ export function btwPromptMessage(
 		content: [
 			{
 				type: "text",
-				text: prompt.render(btwUserPrompt, { question, inject: flags.inject, working: flags.working }),
+				text: prompt.render(btwUserPrompt, {
+					question,
+					inject: flags.inject,
+					working: flags.working,
+					ternActions: flags.ternActions,
+				}),
 			},
 			...(images ?? []),
 		],
 		attribution: "agent",
 		timestamp,
 	};
+}
+
+/** A topic's saved turns as messages, for turns with no record of how they ran: questions and visible answers only. */
+export function btwHistoryMessages(
+	model: Pick<Model, "api" | "provider" | "id">,
+	turns: readonly BtwHistoryTurn[],
+	flags: BtwPromptFlags,
+): Message[] {
+	const messages: Message[] = [];
+	for (const turn of turns) {
+		// scient(SA-AGENT-PLUGINS): begin - Never replay questions still awaiting approval or refused.
+		if (turn.withheld) continue;
+		// scient(SA-AGENT-PLUGINS): end
+		messages.push(btwPromptMessage(turn.question, turn.images, flags, turn.createdAt));
+		if (!turn.answer) continue;
+		// Saved BTW history contains visible text, not provider-native reasoning
+		// or replay signatures. These are context messages, not new billed turns.
+		messages.push({
+			role: "assistant",
+			content: [{ type: "text", text: turn.answer }],
+			api: model.api,
+			provider: model.provider,
+			model: model.id,
+			usage: {
+				input: 0,
+				output: 0,
+				cacheRead: 0,
+				cacheWrite: 0,
+				totalTokens: 0,
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+			},
+			stopReason: "stop",
+			timestamp: turn.updatedAt,
+		});
+	}
+	return messages;
 }
 
 /**
@@ -142,40 +189,13 @@ export function runBtwTurn(
 ): Promise<EphemeralTurnResult> {
 	const model = session.model;
 	if (!model) throw new Error("No active model available for /btw.");
-	const history: Message[] = args.replay ? [...args.replay] : [];
-	if (!args.replay) {
-		for (const turn of args.history ?? []) {
-			// scient(SA-AGENT-PLUGINS): begin - A question no hook let through never reaches a model, now or in a later turn.
-			if (turn.withheld) continue;
-			// scient(SA-AGENT-PLUGINS): end
-			history.push(btwPromptMessage(turn.question, turn.images, args, turn.createdAt));
-			if (!turn.answer) continue;
-			// Saved BTW history contains visible text, not provider-native reasoning
-			// or replay signatures. These are context messages, not new billed turns.
-			history.push({
-				role: "assistant",
-				content: [{ type: "text", text: turn.answer }],
-				api: model.api,
-				provider: model.provider,
-				model: model.id,
-				usage: {
-					input: 0,
-					output: 0,
-					cacheRead: 0,
-					cacheWrite: 0,
-					totalTokens: 0,
-					cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-				},
-				stopReason: "stop",
-				timestamp: turn.updatedAt,
-			});
-		}
-	}
+	const history = args.replay ? [...args.replay] : btwHistoryMessages(model, args.history ?? [], args);
 	return session.runEphemeralTurn({
 		promptText: prompt.render(btwUserPrompt, {
 			question: args.question,
 			inject: args.inject,
 			working: args.working,
+			ternActions: args.ternActions,
 		}),
 		// scient(SA-AGENT-PLUGINS): begin - Plugin hooks judge the question itself, not the prompt around it.
 		submission: args.question,
@@ -187,7 +207,7 @@ export function runBtwTurn(
 		// /btw answers are read in full and saved to history: keep the
 		// repeated-line collapse, but not the 4 KiB cap meant for one-liners.
 		replyMaxBytes: Number.POSITIVE_INFINITY,
-		readTools: BTW_READ_TOOLS,
+		readTools: { names: BTW_READ_TOOLS, tern: args.ternActions ? "actions" : "look" },
 		purpose: "btw",
 		onTextDelta: args.onTextDelta,
 		signal: args.signal,

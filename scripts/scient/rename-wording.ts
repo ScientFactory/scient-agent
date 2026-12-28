@@ -424,6 +424,7 @@ const LABELS: Record<string, [...WordingPair, match?: "line"][]> = {
 	"packages/coding-agent/src/ui/overlays/composer-shape-preview.tsx": [
 		['PREVIEW_TITLE = "omp"', `PREVIEW_TITLE = "${PRODUCT}"`],
 	],
+	"packages/coding-agent/test/setup-wizard.test.ts": [["\\bomp\\b", `\\b${PRODUCT}\\b`]],
 	"packages/tui/src/driver/mux/notify.ts": [['DEFAULT_TITLE = "omp"', `DEFAULT_TITLE = "${PRODUCT}"`]],
 	"packages/tui/src/driver/notify.ts": [['OSC99_APP_NAME = "omp"', `OSC99_APP_NAME = "${PRODUCT}"`]],
 	"packages/tui/test/driver-session/notify.test.ts": [

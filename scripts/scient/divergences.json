@@ -912,6 +912,7 @@
 				"docs/providers.md",
 				"packages/ai/src/auth/credential-cipher.ts",
 				"packages/ai/src/auth/sqlite-credential-store.ts",
+				"packages/ai/test/auth-storage-sealed-credentials.test.ts",
 				"packages/coding-agent/src/commands/auth.ts",
 				"packages/coding-agent/src/extensibility/legacy-pi-coding-agent-shim.ts",
 				"packages/coding-agent/src/secrets/store.ts"
