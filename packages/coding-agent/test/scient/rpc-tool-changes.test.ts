@@ -315,6 +315,23 @@ describe("tool changes in a process serving an RPC host", () => {
 		expect(reopened.session.headChangeHeld).toBe(false);
 	});
 
+	it("carries a redefined MCP schema over RPC without rebuilding the warm prompt", async () => {
+		const settings = Settings.isolated({ "compaction.enabled": false });
+		hostDefault(true);
+		const model = {
+			...CARRYING_MODEL,
+			baseUrl: "",
+			compat: { ...CARRYING_MODEL.compat, toolRedefinition: "any" },
+		} as typeof MODEL;
+		const { session, wireSchemas, renders } = await warmSession(settings, [ADDED_MCP_TOOL], model);
+		const before = renders.length;
+		const reshaped = { ...ADDED_MCP_TOOL, parameters: type({ q: "string", limit: "number" }) } as CustomTool;
+		await session.refreshMCPTools([reshaped]);
+		await session.prompt("search the library");
+		expect(wireSchemas[1]?.[ADDED_MCP_TOOL.name]).toContain("limit");
+		expect(renders).toHaveLength(before);
+	});
+
 	it("redeclares a reshaped tool on a model that carries tool changes after the cached prefix", async () => {
 		const settings = Settings.isolated({ "compaction.enabled": false });
 		hostDefault(true);

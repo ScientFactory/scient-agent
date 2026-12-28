@@ -2037,7 +2037,7 @@ export class SessionTools {
 		// where the provider cannot carry the change after the prefix for free.
 		const model = this.#host.model();
 		const immediate = atOnce && !(model && this.#carries(model));
-		// A carried change keeps declared tools as declared, so a changed schema needs a full declaration.
+		// Only schemas the provider cannot redefine require a full declaration.
 		const fold = (force || changed) && (this.#headFoldAllowed(force) || immediate || declared === "schema");
 		// scient(SA-PROMPT-CACHE): end
 		// A new model's first head reuses the rendered prompt when nothing it renders from changed.
@@ -2170,7 +2170,7 @@ export class SessionTools {
 	// scient(SA-PROMPT-CACHE): begin - Over RPC tool changes apply at once, measured against the declared tools.
 	/**
 	 * How the live tools differ from those the committed head declares: `schema` when a declared tool's
-	 * parameters changed, `roster` when tools were enabled or disabled, undefined when they match.
+	 * parameters cannot change in place, `roster` for other changes, undefined when they match.
 	 * During a model switch the committed head is still the outgoing model's: reconciliation compares
 	 * the tools with the incoming model's head instead.
 	 */
@@ -2179,11 +2179,15 @@ export class SessionTools {
 		if (!model || wireModelKey(model) !== this.#headModelKey) return undefined;
 		const head = this.#heads.get(this.#headModelKey);
 		if (!head) return undefined;
-		const reshaped = tools.some(tool => {
+		let redefines: ((name: string) => boolean) | undefined;
+		for (const tool of tools) {
 			const declared = head.parameterHashes.get(tool.name);
-			return declared !== undefined && declared !== parameterHash(tool);
-		});
-		if (reshaped) return "schema";
+			if (declared === undefined || declared === parameterHash(tool)) continue;
+			if (this.#redefinitionRefused.has(`${model.provider}\0${model.id}`)) return "schema";
+			redefines ??= redefinableTools(model, this.#host.agent.state.messages);
+			if (!redefines(tool.name)) return "schema";
+		}
+		if (redefines) return "roster";
 		const declared = new Set(head.activeToolNames);
 		const live = new Set(toolNames);
 		const same = declared.size === live.size && [...live].every(name => declared.has(name));
