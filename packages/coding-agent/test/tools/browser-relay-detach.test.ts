@@ -300,7 +300,7 @@ class ChromeBackedExtension {
 	}
 }
 
-describe.skipIf(!CHROMIUM_AVAILABLE)("relay tabs Chrome detaches omp from", () => {
+describe.skipIf(!CHROMIUM_AVAILABLE)("relay tabs Chrome detaches Scient Agent from", () => {
 	let chromium: Browser | undefined;
 	let site: Bun.Server<undefined> | undefined;
 	let relay: RelayServer | undefined;
@@ -564,7 +564,7 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("relay tabs Chrome detaches omp from", () =
 					if (mode === "refused") {
 						// Chrome refused the re-adoption over another extension's frame: the open fails, the tab stays.
 						if (!("error" in outcome)) throw new Error("expected open to fail");
-						expect(String(outcome.error)).toContain("omp kept the tab open");
+						expect(String(outcome.error)).toContain("Scient Agent kept the tab open");
 						expect(getTab(name)).toBeDefined();
 						expect(page?.isClosed()).toBe(false);
 						return;
@@ -626,7 +626,7 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("relay tabs Chrome detaches omp from", () =
 			const form = 'const form = page.frames().find(frame => frame.url().endsWith("/form"));';
 			const code = crossSite ? `${form} ${HANG.code.replace("page.evaluate", "form.evaluate")}` : HANG.code;
 			const failure = await detachRunning(ext, { ...HANG, code });
-			expect(failure).toContain("Chrome detached omp from this tab (target_closed) during this call");
+			expect(failure).toContain("Chrome detached Scient Agent from this tab (target_closed) during this call");
 			expect(failure).toContain("password manager");
 			expect(failure).toContain("may already have landed");
 			expect(failure).toContain("reattached to the same tab");
@@ -653,7 +653,9 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("relay tabs Chrome detaches omp from", () =
 			const signal = await started.promise;
 			await evaluating;
 			await ext.chromeDetach("target_closed");
-			expect(String(await stalled)).toContain("Chrome detached omp from this tab (target_closed) during this call");
+			expect(String(await stalled)).toContain(
+				"Chrome detached Scient Agent from this tab (target_closed) during this call",
+			);
 			expect(signal.aborted).toBe(true);
 		} finally {
 			callTool.mockRestore();
@@ -670,23 +672,26 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("relay tabs Chrome detaches omp from", () =
 		await handled;
 		const next = await invoke(readMark);
 		expect(next.value).toBe("kept");
-		expect(next.text).toContain("Chrome had detached omp from this tab since the last call");
+		expect(next.text).toContain("Chrome had detached Scient Agent from this tab since the last call");
 	});
 
-	relayTest("runs a call on the re-adopted tab when Chrome detached omp before its code started", async () => {
-		const ext = await openRelayTab();
-		// A user agent set by an earlier call is reapplied before each call's code starts.
-		await invoke(emulate);
-		const reapplying = ext.nextSend("Network.setUserAgentOverride");
-		const next = invoke(readMark);
-		await reapplying;
-		await ext.chromeDetach("target_closed");
-		const result = await next;
-		expect(result.value).toBe("kept");
-		expect(result.text).toContain(
-			"omp reattached to the same tab on a new worker, without reloading it, and then ran this call",
-		);
-	});
+	relayTest(
+		"runs a call on the re-adopted tab when Chrome detached Scient Agent before its code started",
+		async () => {
+			const ext = await openRelayTab();
+			// A user agent set by an earlier call is reapplied before each call's code starts.
+			await invoke(emulate);
+			const reapplying = ext.nextSend("Network.setUserAgentOverride");
+			const next = invoke(readMark);
+			await reapplying;
+			await ext.chromeDetach("target_closed");
+			const result = await next;
+			expect(result.value).toBe("kept");
+			expect(result.text).toContain(
+				"Scient Agent reattached to the same tab on a new worker, without reloading it, and then ran this call",
+			);
+		},
+	);
 
 	relayTest("counts a detach while the call's code is still compiling as before it ran", async () => {
 		// An inline tab worker runs in this process, so the compile step can be held.
@@ -706,7 +711,7 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("relay tabs Chrome detaches omp from", () =
 			await compiling.promise;
 			await ext.chromeDetach("target_closed");
 			expect(String(await next)).toContain(
-				"Chrome detached omp from this tab (target_closed) before this call, so its code did not run",
+				"Chrome detached Scient Agent from this tab (target_closed) before this call, so its code did not run",
 			);
 			// The compile finishing after the detach must not evaluate the cell late. The runtime awaits the
 			// compile before this test does, so its evaluation, if any, has run once this await returns.
@@ -742,22 +747,22 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("relay tabs Chrome detaches omp from", () =
 		const ext = await openRelayTab();
 		ext.refuseAttach = FOREIGN_FRAME_REFUSAL;
 		const failure = await detachRunning(ext);
-		expect(failure).toContain("Chrome detached omp from this tab (target_closed) during this call");
-		expect(failure).toContain("omp kept the tab open");
+		expect(failure).toContain("Chrome detached Scient Agent from this tab (target_closed) during this call");
+		expect(failure).toContain("Scient Agent kept the tab open");
 		expect(getTab(name)).toBeDefined();
 		// While the frame stays, each call says so and the tab stays.
 		const refused = String(await invoke(readMark).catch((error: unknown) => error));
-		expect(refused).toContain("Chrome still keeps omp out of tab");
+		expect(refused).toContain("Chrome still keeps Scient Agent out of tab");
 		expect(getTab(name)).toBeDefined();
 		// An open of the same tab re-adopts it too, rather than reporting it reused with no worker driving it.
 		const reopened = String(await invoke(open).catch((error: unknown) => error));
-		expect(reopened).toContain("Chrome still keeps omp out of tab");
+		expect(reopened).toContain("Chrome still keeps Scient Agent out of tab");
 		expect(getTab(name)).toBeDefined();
 		// Once it is gone, the next call reattaches to the same page, its state intact, and says so.
 		ext.refuseAttach = undefined;
 		const later = await invoke(readMark);
 		expect(later.value).toBe("kept");
-		expect(later.text).toContain("Chrome had kept omp out of this tab");
+		expect(later.text).toContain("Chrome had kept Scient Agent out of this tab");
 	});
 
 	relayTest("keeps a tab that went to Chrome's PDF viewer, says so, and reattaches once it leaves", async () => {
@@ -767,8 +772,10 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("relay tabs Chrome detaches omp from", () =
 		ext.urlChanged(pdfUrl);
 		ext.refuseAttach = FOREIGN_FRAME_REFUSAL;
 		const failure = await detachRunning(ext, HANG, "target_closed", pdfUrl);
-		expect(failure).toContain("Chrome detached omp from this tab (target_closed) during this call");
-		expect(failure).toContain(`omp could not reattach to the tab: it shows Chrome's PDF viewer at ${pdfUrl}`);
+		expect(failure).toContain("Chrome detached Scient Agent from this tab (target_closed) during this call");
+		expect(failure).toContain(
+			`Scient Agent could not reattach to the tab: it shows Chrome's PDF viewer at ${pdfUrl}`,
+		);
 		expect(failure).toContain("tab.fetchFile(url)");
 		expect(getTab(name)).toBeDefined();
 		// The tab goes back: the next call reattaches to the same page, its state intact, without reopening.
@@ -776,15 +783,17 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("relay tabs Chrome detaches omp from", () =
 		ext.urlChanged(pageUrl);
 		const later = await invoke(readMark);
 		expect(later.value).toBe("kept");
-		expect(later.text).toContain(`the tab showed Chrome's PDF viewer at ${pdfUrl}; omp reattached when it left`);
+		expect(later.text).toContain(
+			`the tab showed Chrome's PDF viewer at ${pdfUrl}; Scient Agent reattached when it left`,
+		);
 	});
 
-	relayTest("names the page a detach went to when omp gets back in at once", async () => {
+	relayTest("names the page a detach went to when Scient Agent gets back in at once", async () => {
 		const ext = await openRelayTab();
 		const pdfUrl = `${site!.url}statements/april.pdf`;
 		const failure = await detachRunning(ext, HANG, "target_closed", pdfUrl);
 		expect(failure).toContain(`The tab went to Chrome's PDF viewer at ${pdfUrl}`);
-		expect(failure).toContain("omp reattached to the same tab on a new worker");
+		expect(failure).toContain("Scient Agent reattached to the same tab on a new worker");
 	});
 
 	it.each([
@@ -797,7 +806,9 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("relay tabs Chrome detaches omp from", () =
 			const pdfUrl = `${site!.url}statements/may.pdf`;
 			ext.urlChanged(pdfUrl);
 			ext.refuseAttach = FOREIGN_FRAME_REFUSAL;
-			expect(await detachRunning(ext, HANG, "target_closed", pdfUrl)).toContain("omp kept the tab as it is");
+			expect(await detachRunning(ext, HANG, "target_closed", pdfUrl)).toContain(
+				"Scient Agent kept the tab as it is",
+			);
 			// Any other call still fails, and says how to get the tab back.
 			const refused = String(await invoke(readMark).catch((error: unknown) => error));
 			expect(refused).toContain("call tab.back() or tab.goto(url) on it");
@@ -812,7 +823,7 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("relay tabs Chrome detaches omp from", () =
 			const moved = await invoke({ action: "call", chain: steps, timeout: 20 });
 			expect(ext.navigations).toEqual([{ action, url: action === "goto" ? pageUrl : undefined }]);
 			expect(moved.value).toBe(answer === "url" ? pageUrl : undefined);
-			expect(moved.text).toContain(`omp made tab.${action}`);
+			expect(moved.text).toContain(`Scient Agent made tab.${action}`);
 			// Reattached to the same page: its state survived, and the call was answered without running it twice.
 			expect((await invoke(readMark)).value).toBe("kept");
 			expect(ext.navigations).toHaveLength(1);
@@ -827,13 +838,13 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("relay tabs Chrome detaches omp from", () =
 		await ext.chromeDetach("target_closed", extensionPage);
 		const failure = String(await invoke(readMark).catch((error: unknown) => error));
 		expect(failure).toContain(`it shows another extension's page at ${extensionPage}`);
-		expect(failure).toContain("omp kept the tab as it is");
+		expect(failure).toContain("Scient Agent kept the tab as it is");
 		expect(getTab(name)).toBeDefined();
 		ext.urlChanged(pageUrl);
 		expect((await invoke(readMark)).value).toBe("kept");
 	});
 
-	relayTest("reports where a reused tab is now, not where omp first adopted it", async () => {
+	relayTest("reports where a reused tab is now, not where Scient Agent first adopted it", async () => {
 		await openRelayTab();
 		const moved = `${site!.url}dashboard`;
 		await page!.goto(moved);
@@ -852,7 +863,7 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("relay tabs Chrome detaches omp from", () =
 			const original = page!;
 			const originalTab = getTab(name);
 			ext.refuseAttach = FOREIGN_FRAME_REFUSAL;
-			expect(await detachRunning(ext)).toContain("omp kept the tab open");
+			expect(await detachRunning(ext)).toContain("Scient Agent kept the tab open");
 			const attempts = ext.attachAttempts;
 			const started = Date.now();
 			await invoke({ action: "open", app: "relay", url: pageUrl, dialogs: "accept", timeout: 20 });
@@ -865,12 +876,12 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("relay tabs Chrome detaches omp from", () =
 	);
 
 	it.each(["release", "release keeping the page"] as const)(
-		"lets go of a tab Chrome keeps omp out of (%s)",
+		"lets go of a tab Chrome keeps Scient Agent out of (%s)",
 		async mode => {
 			await openRelayTab("", mode === "release");
 			const ext = extension!;
 			ext.refuseAttach = FOREIGN_FRAME_REFUSAL;
-			expect(await detachRunning(ext)).toContain("omp kept the tab open");
+			expect(await detachRunning(ext)).toContain("Scient Agent kept the tab open");
 			// Chrome's close event can reach this test's Puppeteer connection after the supervisor's close reply.
 			const closed = Promise.withResolvers<void>();
 			page!.once("close", closed.resolve);
@@ -887,7 +898,7 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("relay tabs Chrome detaches omp from", () =
 		const ext = await openRelayTab();
 		ext.refuseAttach = "Another debugger is already attached to the tab with id: 1.";
 		const failure = await detachRunning(ext, { ...HANG, timeout: 6 });
-		expect(failure).toContain("Chrome detached omp from this tab (target_closed) during this call");
+		expect(failure).toContain("Chrome detached Scient Agent from this tab (target_closed) during this call");
 		expect(failure).toContain("could not reattach");
 		const later = String(await invoke(readMark).catch((error: unknown) => error));
 		expect(later).toContain("could not reattach");
@@ -905,7 +916,7 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("relay tabs Chrome detaches omp from", () =
 		const respawn = spyOn(globalThis, "Worker");
 		try {
 			const failure = await detachRunning(ext, HANG, "canceled_by_user");
-			expect(failure).toContain("Chrome detached omp from this tab (canceled_by_user) during this call");
+			expect(failure).toContain("Chrome detached Scient Agent from this tab (canceled_by_user) during this call");
 			expect(failure).toContain("The user cancelled Chrome's debugging bar");
 			expect(failure).toContain("navigate it in Chrome, then open it again");
 			expect(failure).not.toContain("password manager");

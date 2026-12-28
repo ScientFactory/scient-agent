@@ -408,7 +408,7 @@ describe("status line usage refresh", () => {
 			expect(notices[0]).toContain("2 saved Anthropic resets on claude@example.com expire, soonest in 6h");
 		});
 
-		it("warns about each saved reset once across conversations and omp processes", async () => {
+		it("warns about each saved reset once across conversations and Scient Agent processes", async () => {
 			const state = savedReset([Date.now() + 5 * HOUR]);
 			let conversation = "conversation-1";
 			const notices: string[] = [];

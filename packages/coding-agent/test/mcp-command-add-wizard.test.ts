@@ -13,7 +13,7 @@ describe("/mcp add <name> wizard", () => {
 	it("keeps taking keys after a step replaces its focused choice list", async () => {
 		// A preset name opens on the transport choice, whose list takes focus.
 		await h.mode.handleMCPCommand("/mcp add drawio");
-		await h.term.waitFor(screen => screen.some(row => row.includes("How does omp reach it?")));
+		await h.term.waitFor(screen => screen.some(row => row.includes("How does Scient Agent reach it?")));
 
 		h.term.press("down");
 		h.term.press("enter");

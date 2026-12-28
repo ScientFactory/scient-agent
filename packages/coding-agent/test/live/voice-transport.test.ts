@@ -184,7 +184,7 @@ describe("voice transport on Stencil Cloud", () => {
 		process.env.STENCIL_CLOUD_URL = `http://127.0.0.1:${server.port}`;
 		process.env.STENCIL_API_KEY = "stencil-test-key";
 		try {
-			await expect(voiceTransport().connect()).rejects.toThrow("live calls need an active omp pass");
+			await expect(voiceTransport().connect()).rejects.toThrow("live calls need an active Scient Agent pass");
 			expect(audio.closed).toBe(1);
 		} finally {
 			await server.stop(true);

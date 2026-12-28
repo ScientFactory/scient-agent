@@ -6,7 +6,7 @@ import { normalizeSecretId } from "../secrets/id";
 import { SecretStoreError, UserSecretStore } from "../secrets/store";
 
 const USAGE =
-	"Use `omp secrets [list]`, `omp secrets add <name> [--stdin]`, `omp secrets rm <name>`, or `omp secrets rename <old> <new>`. Secret values are never accepted as arguments.";
+	"Use `scient-agent secrets [list]`, `scient-agent secrets add <name> [--stdin]`, `scient-agent secrets rm <name>`, or `scient-agent secrets rename <old> <new>`. Secret values are never accepted as arguments.";
 const UNENCRYPTED_NOTICE = "storage: agent.db (OS keychain unavailable)";
 
 async function readMaskedSecret(): Promise<string> {

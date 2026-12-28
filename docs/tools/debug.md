@@ -271,7 +271,7 @@ GDB example for an OpenOCD remote target:
 - Filesystem
    - Resolves program/file/cwd paths against the session cwd.
    - Report creation writes `.tar.gz` bundles and reads the viewed session's JSONL, its recursive artifact subtree (including nested subagent transcripts/artifacts), and same-day logs. Unrelated sibling sessions are not included; their log records are left out of `session-logs.txt` but still appear in the per-file tails of `logs.txt`.
-   - Every bundle (`/debug` reports and `omp debug report`/`memory`) adds `agents.md`, one section per registered agent of the process (status, model, activity, session file, latest provider request), and `raw-sse/<agent>.txt` with each agent's raw SSE capture. Each live transcript is flushed first; a session that does not answer within 5 seconds (a hung worker) is listed as unreadable instead of holding up the report.
+   - Every bundle (`/debug` reports and `scient-agent debug report`/`memory`) adds `agents.md`, one section per registered agent of the process (status, model, activity, session file, latest provider request), and `raw-sse/<agent>.txt` with each agent's raw SSE capture. Each live transcript is flushed first; a session that does not answer within 5 seconds (a hung worker) is listed as unreadable instead of holding up the report.
    - Memory reports include only numeric process/heap counters, not heap snapshots or runtime-derived type names. Session data, artifacts, logs, settings, raw SSE diagnostics, and environment values may still contain private data; review the archive before sharing. Environment redaction matches variable names, not arbitrary secrets in values.
    - Older memory reports containing `heap.heapsnapshot` must be treated as credential-bearing files. Do not share them; if one was already shared, revoke or rotate exposed provider and MCP credentials, including OAuth refresh tokens, and remove shared copies.
    - Work-profile export writes `/tmp/work-profile-<timestamp>.svg`.
@@ -366,7 +366,7 @@ GDB example for an OpenOCD remote target:
 ## Notes
 
 - `packages/coding-agent/src/prompts/tools/debug.md` tells the model only one active root session is supported. Adapter-requested child sessions belong to that root tree.
-- The default JavaScript/TypeScript adapter runs vscode-js-debug's `dapDebugServer.js` over TCP. Install it one of these ways; the first and last are auto-discovered by `resolveJsDebugServerPath()` in `packages/coding-agent/src/dap/config.ts`. (Don't try `npm i -g js-debug-adapter` — it 404s; `js-debug-adapter` is the omp adapter id, not an npm package.)
+- The default JavaScript/TypeScript adapter runs vscode-js-debug's `dapDebugServer.js` over TCP. Install it one of these ways; the first and last are auto-discovered by `resolveJsDebugServerPath()` in `packages/coding-agent/src/dap/config.ts`. (Don't try `npm i -g js-debug-adapter` — it 404s; `js-debug-adapter` is the Scient Agent adapter id, not an npm package.)
    - Release tarball, extracted so `dapDebugServer.js` lands at `~/.local/opt/js-debug/src/dapDebugServer.js`:
       ```sh
       curl -sL -o js-debug-dap.tar.gz \
@@ -376,7 +376,7 @@ GDB example for an OpenOCD remote target:
       Replace `v1.117.0` with the latest tag from the [releases page](https://github.com/microsoft/vscode-js-debug/releases).
    - Any other location via `JS_DEBUG_DAP_SERVER=<path-to-dapDebugServer.js>`.
    - Neovim users with Mason: `:MasonInstall js-debug-adapter` → discovered at `~/.local/share/nvim/mason/packages/js-debug-adapter/js-debug/src/dapDebugServer.js`.
-- The adapter runs under `node` if on `PATH`, otherwise under the omp host (Bun); `resolveDefaultJsDebugAdapter()` falls back to `process.execPath`, so a Bun-only setup is supported.
+- The adapter runs under `node` if on `PATH`, otherwise under the Scient Agent host (Bun); `resolveDefaultJsDebugAdapter()` falls back to `process.execPath`, so a Bun-only setup is supported.
 - `configurationDone` is sent automatically during root and child launch/attach handshakes and lazily before later requests if the initial handshake did not complete.
 - `startDebugging` reverse requests create recursive child sessions on the same TCP server; a stopped child becomes the target for thread-level actions.
 - `output` exposes the active session's merged DAP `output` events and `runInTerminal` stdout. DAP stdout/stderr/console categories are not separated; the terminal-spawn path does not add its separately drained stderr to this cache.

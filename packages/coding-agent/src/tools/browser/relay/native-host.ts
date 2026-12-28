@@ -83,7 +83,7 @@ export async function runNativeHost(relayPort = 0): Promise<void> {
 			spawnRpcChild(resume === undefined ? command : [...command, "--resume", resume], cwd, relayUrl),
 		relayPort,
 		log: message => {
-			process.stderr.write(`omp native host: ${message}\n`);
+			process.stderr.write(`Scient Agent native host: ${message}\n`);
 		},
 	});
 	// Deliver the final `exit` frame, then leave: nothing else may keep the host alive once Chrome is gone.
@@ -264,7 +264,7 @@ export async function serveNativeHost(io: NativeHostIo): Promise<void> {
 	if (open.t !== "open") return fail("the first message must be open{cwd} or link{extensionId}");
 	if (open.extensionId === undefined) {
 		return fail(
-			"Chrome is running an older omp extension worker. Reload omp at chrome://extensions, then reopen the side panel.",
+			"Chrome is running an older Scient Agent extension worker. Reload Scient Agent at chrome://extensions, then reopen the side panel.",
 		);
 	}
 	const cwd = resolveSessionCwd(open.cwd);

@@ -65,7 +65,7 @@ async function writeSnippet(content: string, ext: string): Promise<string> {
 
 const AST_ASSERTION = "($X as { $$$BODY }).$PROP";
 
-describe("omp ttsr test", () => {
+describe("scient-agent ttsr test", () => {
 	it("infers tool/edit context from a .ts file positional and defaults to text for inline snippets", async () => {
 		const rule = await writeRule(": any", "tool:edit(*.ts)");
 		const fromFile = await run({
@@ -140,7 +140,7 @@ describe("omp ttsr test", () => {
 	});
 });
 
-it("omp ttsr list emits a JSON array of rule objects", async () => {
+it("scient-agent ttsr list emits a JSON array of rule objects", async () => {
 	const rules = await runJson({ action: "list" });
 	expect(Array.isArray(rules)).toBe(true);
 	// The rule set depends on user settings; only the shape is pinned.
@@ -148,7 +148,7 @@ it("omp ttsr list emits a JSON array of rule objects", async () => {
 		expect(Object.keys(rule)).toEqual(expect.arrayContaining(["name", "path", "condition", "astCondition", "scope"]));
 });
 
-describe("omp ttsr scan", () => {
+describe("scient-agent ttsr scan", () => {
 	let originalCwd: string;
 	beforeEach(() => {
 		originalCwd = getProjectDir();

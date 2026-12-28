@@ -337,7 +337,9 @@ describe("per-model instructions", () => {
 			];
 			const bundled = await render(cwd, { appendSystemPrompt: "USER APPEND", modelInstructions });
 			const general = bundled.text.indexOf("GENERAL NOTE");
-			expect(bundled.text.lastIndexOf("- **Single-pass edits.**", general)).toBeGreaterThan(-1);
+			expect(
+				bundled.text.lastIndexOf("- Start with the files, symbols or evidence the request points to.", general),
+			).toBeGreaterThan(-1);
 			expect(bundled.text.indexOf("# Tool I/O")).toBeGreaterThan(general);
 			expect(bundled.text).toContain("CRITICAL NOTE\n</critical>");
 			expect(bundled.text.indexOf("APPEND NOTE")).toBeGreaterThan(bundled.text.indexOf("USER APPEND"));

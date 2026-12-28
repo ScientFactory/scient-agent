@@ -6,7 +6,7 @@ import { getHistoryDbPath } from "@oh-my-pi/pi-utils";
 import { $ } from "bun";
 import { useTempAgentDir } from "./helpers/session-dirs-3";
 
-describe("omp stats --predictions", () => {
+describe("scient-agent stats --predictions", () => {
 	const dirs = useTempAgentDir("omp-prediction-stats-");
 	const cli = path.join(import.meta.dir, "../src/cli.ts");
 

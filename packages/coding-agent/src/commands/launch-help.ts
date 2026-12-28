@@ -59,7 +59,7 @@ export const launchHelp = {
 		"allow-home": Flags.boolean({ description: "Allow starting in ~ without auto-switching to a temp dir" }),
 		"untrusted-project": Flags.boolean({
 			description:
-				"Ignore all configuration, prompts and code the project supplies to omp, and disable LSP; start outside the project and pass --cwd. Relative --config and --extension paths resolve against the agent directory (~/.scient-agent/agent), so prefer absolute ones",
+				"Ignore all configuration, prompts and code the project supplies to Scient Agent, and disable LSP; start outside the project and pass --cwd. Relative --config and --extension paths resolve against the agent directory (~/.scient-agent/agent), so prefer absolute ones",
 		}),
 		profile: Flags.string({ description: "Use an isolated profile for auth, sessions, settings, and caches" }),
 		alias: Flags.string({ description: "Create a shell shortcut for the selected profile and exit" }),
@@ -85,9 +85,9 @@ export const launchHelp = {
 				"Resume a session as --resume does, then go on with what its last process left unfinished (the interrupted turn and the subagents it was running)",
 		}),
 		fork: Flags.string({ description: "Fork a saved session (by ID prefix or path) into a new session" }),
-		"from-claude": Flags.boolean({ description: "Import a Claude Code session into OMP" }),
-		"from-codex": Flags.boolean({ description: "Import a Codex session into OMP" }),
-		"from-agy": Flags.boolean({ description: "Import an Antigravity CLI (agy) session into OMP" }),
+		"from-claude": Flags.boolean({ description: "Import a Claude Code session into Scient Agent" }),
+		"from-codex": Flags.boolean({ description: "Import a Codex session into Scient Agent" }),
+		"from-agy": Flags.boolean({ description: "Import an Antigravity CLI (agy) session into Scient Agent" }),
 		"session-dir": Flags.string({ description: "Directory for session storage and lookup" }),
 		"session-id": Flags.string({
 			description: "Open the session with this ID (a lowercase UUID), or start one under it",

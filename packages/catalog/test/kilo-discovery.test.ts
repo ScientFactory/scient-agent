@@ -29,7 +29,7 @@ it("prices rows from the gateway's per-token pricing and leaves router-priced ro
 	expect(models.get("kilo-auto/efficient")?.cost).toEqual({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
 });
 
-it("takes listed limits and image input for a model omp has none for, and keeps bundled limits", async () => {
+it("takes listed limits and image input for a model Scient Agent has none for, and keeps bundled limits", async () => {
 	const bundled = getBundledModel("kilo", "anthropic/claude-opus-5.6");
 	const { fetch } = listFetch([
 		{

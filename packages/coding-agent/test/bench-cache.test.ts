@@ -104,7 +104,7 @@ async function bench(flags: BenchCommandArgs["flags"], hooks: StreamHooks = {}, 
 const coldWarm = (index: number): [number, number] => (index % 2 === 0 ? [0, 100] : [100, 0]);
 
 describe("bench cache mode", () => {
-	it("splits the cache breakpoint prefix from each variable suffix with native OMP messages", async () => {
+	it("splits the cache breakpoint prefix from each variable suffix with native Scient Agent messages", async () => {
 		const { summary, stdout, calls } = await bench(
 			{ cache: true, json: true },
 			{

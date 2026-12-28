@@ -163,7 +163,7 @@ describe("loadDirenvEnv (embedded Bash, upstream trust format)", () => {
 		expect(await loadDirenvEnv(root)).toBeNull();
 	});
 
-	it("restarts from a clean baseline when the OMP process environment changes", async () => {
+	it("restarts from a clean baseline when the Scient Agent process environment changes", async () => {
 		const root = tmp();
 		await allowedEnvrc(root, "export PI_DIRENV_CHILD_TEST=$PI_DIRENV_PARENT_TEST\n");
 		setEnv("PI_DIRENV_PARENT_TEST", "first");

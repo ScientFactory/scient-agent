@@ -61,7 +61,7 @@ async function writeSubagent(
 	return file;
 }
 
-describe("restoreSession (omp --restore)", () => {
+describe("restoreSession (scient-agent --restore)", () => {
 	const ids = ["Cut", "Done", "Killed", "Fresh", "Kid"];
 	let root: AgentSession | undefined;
 	let authStorage: AuthStorage | undefined;

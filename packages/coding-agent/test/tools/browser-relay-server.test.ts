@@ -161,7 +161,7 @@ describe("browser relay discovery endpoint", () => {
 });
 
 describe("browser relay extension origin", () => {
-	it("lets only a registered omp install connect from an extension origin", async () => {
+	it("lets only a registered scient-agent install connect from an extension origin", async () => {
 		using tmp = TempDir.createSync("omp-relay-origin-");
 		const installDir = path.join(tmp.path(), "extension-copy");
 		const registryFile = path.join(tmp.path(), "installs.json");

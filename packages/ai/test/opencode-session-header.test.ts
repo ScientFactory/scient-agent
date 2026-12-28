@@ -207,7 +207,7 @@ describe("opencode and gpt session header on OpenAI transports", () => {
 		).toBe("conversation");
 	});
 
-	it("applies omp's common User-Agent through both entrypoints and preserves an explicit one", async () => {
+	it("applies Scient Agent's common User-Agent through both entrypoints and preserves an explicit one", async () => {
 		const userAgents: Array<string | null> = [];
 		const fetch: FetchImpl = async (_input, init) => {
 			userAgents.push(new Headers(init?.headers).get("User-Agent"));

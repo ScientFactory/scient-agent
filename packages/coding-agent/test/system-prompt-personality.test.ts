@@ -8,7 +8,7 @@ import { __resetDirsFromEnvForTests, removeSyncWithRetries, setAgentDir } from "
 import { restoreEnvValue } from "./helpers/settings-test-state";
 
 // Distinctive line from the bundled default preset (prompts/system/personalities/default.md).
-const DEFAULT_PRESET_MARKER = "Evidence-first terse engineer";
+const DEFAULT_PRESET_MARKER = "Evidence-first, clear and concise";
 const OVERRIDE = "Follow ASD-STE100 Simplified Technical English for all responses.";
 const ENV_KEYS = ["SCIENT_AGENT_DIR", "SCIENT_AGENT_PROFILE", "SCIENT_AGENT_PROFILE_FALLBACK"] as const;
 

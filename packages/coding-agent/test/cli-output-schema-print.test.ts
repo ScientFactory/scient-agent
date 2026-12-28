@@ -112,7 +112,7 @@ async function runCli(
 	return { exitCode, stdout, stderr };
 }
 
-describe("omp --output-schema", () => {
+describe("scient-agent --output-schema", () => {
 	test("exits 4 with the notice on stderr and nothing on stdout when --resume finds no session", async () => {
 		using temp = TempDir.createSync("omp-output-schema-resume-");
 		const { exitCode, stdout, stderr } = await runCli(temp, [

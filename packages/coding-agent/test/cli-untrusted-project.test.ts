@@ -111,7 +111,7 @@ describe("--untrusted-project", () => {
 			child.stdin.end();
 			await child.exited;
 		}
-		if (!state) throw new Error(`omp gave no state: ${await stderr}`);
+		if (!state) throw new Error(`Scient Agent gave no state: ${await stderr}`);
 		return { fired: (await fs.readdir(fired)).sort(), state };
 	}
 
@@ -122,7 +122,7 @@ describe("--untrusted-project", () => {
 		expect(state).not.toContain(PROMPT_MARKER);
 	}, 60_000);
 
-	it("is what stops them: the same checkout configures omp without the flag", async () => {
+	it("is what stops them: the same checkout configures Scient Agent without the flag", async () => {
 		const all = [
 			"bunfig-preload",
 			"configured-extension",

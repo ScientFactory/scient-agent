@@ -305,7 +305,7 @@ describe("zai oauth flow", () => {
 		expect(requests[5]?.body).toEqual({ clientType: "zcode", clientVersion: expect.any(String) });
 	});
 
-	it("reuses OMP's existing key instead of ZCode's or creating another", async () => {
+	it("reuses Scient Agent's existing key instead of ZCode's or creating another", async () => {
 		const { fetchMock, requests } = makeBizFetch({
 			existingKeys: [
 				{ name: "zcode-api-key", apiKey: "zcode-key", secretKey: "*****aaaa" },
@@ -368,7 +368,7 @@ describe("zai oauth flow", () => {
 			},
 		);
 
-		it("fails on an OMP-named key without an ID instead of creating a duplicate", async () => {
+		it("fails on a Scient Agent-named key without an ID instead of creating a duplicate", async () => {
 			const { fetchMock, requests } = makeBizFetch({ existingKeys: [{ name: "oh-my-pi" }] });
 			vi.spyOn(globalThis, "fetch").mockImplementation(fetchMock as typeof fetch);
 

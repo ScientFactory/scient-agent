@@ -187,8 +187,8 @@ describe("AgentSession eval preludes", () => {
 	});
 
 	it.each([
-		["always", "omp takes over every window and element input call"],
-		["foreground", "omp takes over input to a window the user has in front"],
+		["always", "Scient Agent takes over every window and element input call"],
+		["foreground", "Scient Agent takes over input to a window the user has in front"],
 		["fallback", "reruns in takeover when the route is unavailable"],
 		["refuse", "`{ takeover: true }` is refused"],
 	] as const)("renders only the %s takeover line in the computer guide", async (takeover, line) => {
@@ -198,8 +198,8 @@ describe("AgentSession eval preludes", () => {
 		const guide = session.getEvalPreludes().find(prelude => prelude.name === "computer")?.firstCallDocumentation;
 		expect(guide).toContain(line);
 		const others = [
-			"omp takes over every window",
-			"omp takes over input to a window",
+			"Scient Agent takes over every window",
+			"Scient Agent takes over input to a window",
 			"reruns in takeover when the route",
 			"is refused",
 		];

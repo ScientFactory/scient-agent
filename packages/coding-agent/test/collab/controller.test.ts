@@ -773,7 +773,7 @@ describe("CollabController", () => {
 
 	it.each([
 		["a session switch", switchSession],
-		["a move to a new file because another omp process has it open", moveSessionFile],
+		["a move to a new file because another Scient Agent process has it open", moveSessionFile],
 	])("revokes the old room before publishing the next generation on %s", async (_, change) => {
 		const { ctx, state, host: first, controller } = await autoStarted();
 		const goodbye = Promise.withResolvers<void>();

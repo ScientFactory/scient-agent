@@ -7,7 +7,7 @@ Use them only when the conversation context cannot answer{% if rounds %}; at mos
 {% for usage in tern %}
 - `{{ usage }}`
 {% endfor %}
-`capture` of a block drawn natively (omp, file blocks) needs `--surfaces`.
+`capture` of a block drawn natively (Scient Agent, file blocks) needs `--surfaces`.
 {% if actions %}
 Open a block, tab, session, or file ONLY when the user asks for it. New blocks start the default shell; NEVER claim you ran, typed, moved, or closed anything there.
 {% endif %}

@@ -35,7 +35,7 @@ const proxyModel = (spec: Partial<ModelSpec> & { id: string }) =>
 const render = (source: ModelsListingSource, kind?: ModelKind | "all", json = false) =>
 	captureStdout(() => renderProviderModels(source, "ls", undefined, json, kind));
 
-describe("omp models kind filtering", () => {
+describe("scient-agent models kind filtering", () => {
 	it("accepts every advertised kind and rejects invalid values", async () => {
 		const config: CliConfig = { bin: "omp", version: "test", commands: new Map() };
 		const parseKind = async (...argv: string[]) => (await new Models(argv, config).parse(Models)).flags.kind;
@@ -73,7 +73,7 @@ describe("omp models kind filtering", () => {
 	});
 });
 
-describe("omp models image support column", () => {
+describe("scient-agent models image support column", () => {
 	const DEEPSEEK = "deepseek-v4-flash";
 	const NO_STRIP = { stripImageInput: false };
 	const previous = Bun.env.PI_OPENROUTER_RESPONSES;
@@ -123,7 +123,7 @@ describe("omp models image support column", () => {
  * `runModelsListing` loads extensions (CLI `-e` paths and configured `settings.extensions`)
  * before listing, so extension-registered models appear, while ambient hooks never execute.
  */
-describe("omp models extension loading", () => {
+describe("scient-agent models extension loading", () => {
 	let tmp: TempDir;
 	const providerExtension = (provider: string, id: string, compat?: unknown) =>
 		`export default pi => pi.registerProvider(${JSON.stringify(provider)}, ${JSON.stringify({

@@ -26,7 +26,7 @@ it.each([
 it.each([
 	["a ConPTY TTY when GetConsoleWindow returns null", { nativeConsole: false, tty: [true, true, true] }, true],
 	["the native console for fully redirected stdio", { nativeConsole: true, tty: [false, false, false] }, true],
-	["`omp -p '...' > out.txt` (stdout-only redirect)", { tty: [true, false, true] }, true],
+	["`scient-agent -p '...' > out.txt` (stdout-only redirect)", { tty: [true, false, true] }, true],
 	["no native-console or TTY evidence", { nativeConsole: false, tty: [false, false, false] }, false],
 ] as const)(
 	"consoleAttached: %s → %p",

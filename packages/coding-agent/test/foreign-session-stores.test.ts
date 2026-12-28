@@ -1010,7 +1010,7 @@ describe("AgySessionStore", () => {
 		]);
 	});
 
-	it("imports agy commands, reads and edits as omp's bash, read and edit with their results", async () => {
+	it("imports agy commands, reads and edits as Scient Agent's bash, read and edit with their results", async () => {
 		const manager = await loadOnly([
 			agyStep(0, "USER_INPUT", { content: "go" }),
 			agyStep(1, "PLANNER_RESPONSE", {
@@ -1079,7 +1079,7 @@ describe("AgySessionStore", () => {
 	});
 });
 
-it("persists a foreign session with a fresh OMP identity and source provenance", async () => {
+it("persists a foreign session with a fresh Scient Agent identity and source provenance", async () => {
 	const { info, store } = await createClaudeFixture();
 	const sessionDir = path.join(tempRoot, "omp-sessions");
 	const persisted = await persistForeignSession(store, info, { sessionDir, suppressBreadcrumb: true });
@@ -1166,7 +1166,7 @@ it("does not claim the destination was Claude's source when the transcript recor
 });
 
 describe("imported tool calls", () => {
-	it("turns Claude's tools into omp's, with exit codes, read lines, edit diffs and the todo list", async () => {
+	it("turns Claude's tools into Scient Agent's, with exit codes, read lines, edit diffs and the todo list", async () => {
 		const file = await writeJsonl(path.join(tempRoot, "claude-tools.jsonl"), [
 			claudeUser("go", { uuid: "u0" }),
 			{
@@ -1291,7 +1291,7 @@ describe("imported tool calls", () => {
 		]);
 	});
 
-	it("turns Codex shells, patches and plans into omp's bash, edit and todo", async () => {
+	it("turns Codex shells, patches and plans into Scient Agent's bash, edit and todo", async () => {
 		const cwd = path.join(tempRoot, "codex-tools");
 		const records: Array<[string, Record<string, unknown>]> = [
 			["session_meta", { id: "codex-tools", cwd }],

@@ -90,9 +90,10 @@ function changed<T>(
 /** Every change, oldest first for each setting. */
 export const DEFAULT_CHANGES: readonly DefaultChange[] = [
 	changed(cfgSteeringTarget, "aside", {
-		about: "What happens to a message you send while omp is working.",
-		before: "omp answers on the side with an extra request and keeps working. Only instructions reach the task.",
-		now: "Your message goes straight into the running task, and omp takes it from there.",
+		about: "What happens to a message you send while Scient Agent is working.",
+		before:
+			"Scient Agent answers on the side with an extra request and keeps working. Only instructions reach the task.",
+		now: "Your message goes straight into the running task, and Scient Agent takes it from there.",
 		why: "Every message reaches the task right away, with no side answer or extra request in between.",
 	}),
 	changed(cfgCompactionMethodOrder, ["remote", "snapcompact", "handoff", "spotlight", "shake", "smolscan", "soft"], {

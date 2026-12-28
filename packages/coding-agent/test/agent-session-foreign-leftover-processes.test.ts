@@ -22,7 +22,7 @@ function alive(pid: number): boolean {
  * Even with interactive cleanup enabled, a second omp opening the same session id
  * must leave a live owner's processes alone. When the owner dies, its leftovers are reclaimable.
  */
-describe.skipIf(process.platform === "win32")("AgentSession leftovers of another omp process", () => {
+describe.skipIf(process.platform === "win32")("AgentSession leftovers of another Scient Agent process", () => {
 	const h = useSessionHarness({});
 	let worker: Subprocess | undefined;
 	let leftoverPid = 0;
@@ -108,7 +108,7 @@ await Bun.sleep(300_000);
 		return { pid: leftoverPid, disposeSession };
 	}
 
-	it("does not reap a process another live omp's bash call left running under the same session id", async () => {
+	it("does not reap a process another live Scient Agent's bash call left running under the same session id", async () => {
 		const { pid, disposeSession } = await startForeignLeftover();
 		await disposeSession();
 		// Proving a kill did not happen needs a real window: the SIGKILL would have landed in it.
@@ -116,7 +116,7 @@ await Bun.sleep(300_000);
 		expect(alive(pid)).toBe(true);
 	}, 60_000);
 
-	it("reaps the `&` leftover of an omp that died without its session-end reap", async () => {
+	it("reaps the `&` leftover of a Scient Agent that died without its session-end reap", async () => {
 		const { pid, disposeSession } = await startForeignLeftover();
 		worker?.kill("SIGKILL");
 		await worker?.exited;

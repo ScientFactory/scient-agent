@@ -123,7 +123,7 @@ function describe(trigger: TextToolCallTrigger, model: Model<Api>): string {
 }
 
 const RISK =
-	"Anything the model reads (a file, a web page, an image) can get it to write out a tool call, and omp cannot tell that from a call it meant to make. If enabled, such calls from this model run like any other, under your approval mode, in this and every later session.";
+	"Anything the model reads (a file, a web page, an image) can get it to write out a tool call, and Scient Agent cannot tell that from a call it meant to make. If enabled, such calls from this model run like any other, under your approval mode, in this and every later session.";
 
 export class TextToolCallConsent {
 	readonly #host: TextToolCallConsentHost;

@@ -174,7 +174,7 @@ describe("AgentStorage model perf aggregates", () => {
 		expect([...storage.getModelPerf().keys()]).toEqual(["openai/gpt-5"]);
 	});
 
-	it("backfills from an omp stats database, excluding errored and stale turns and splitting served tiers", async () => {
+	it("backfills from a Scient Agent stats database, excluding errored and stale turns and splitting served tiers", async () => {
 		const storage = await openStorage();
 		const now = Date.now();
 		const statsDb = writeStatsDb([

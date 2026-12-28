@@ -26,7 +26,7 @@ function userImage(entries: FileEntry[]): ImageContent | undefined {
 	}
 }
 
-describe("omp session pack/unpack archive", () => {
+describe("scient-agent session pack/unpack archive", () => {
 	const dirs = useTempAgentDir("omp-session-transfer-");
 	const cloudCwd = () => path.join(dirs.dir, "cloud", "project");
 

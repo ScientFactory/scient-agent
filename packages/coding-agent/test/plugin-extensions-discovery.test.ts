@@ -80,7 +80,7 @@ describe("plugin extension discovery", () => {
 		return extensions;
 	}
 
-	it("loads an installed omp extension whose detached API methods retain their receiver", async () => {
+	it("loads an installed Scient Agent extension whose detached API methods retain their receiver", async () => {
 		const entry = "dist/extension.ts";
 		const dir = await install("@demo/plugin", "omp", `./${entry}`, {
 			[entry]: `export default function(pi) {

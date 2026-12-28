@@ -47,7 +47,7 @@ describe("withJudgmentAttributes", () => {
 		});
 	});
 
-	it("leaves the cost to Judgment when omp priced the call at zero", async () => {
+	it("leaves the cost to Judgment when Scient Agent priced the call at zero", async () => {
 		const telemetry = resolveTelemetry(withJudgmentAttributes({ tracer }), "conversation");
 		await recordJudgmentTelemetry(telemetry, {
 			provider: "mock-provider",

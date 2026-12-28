@@ -124,7 +124,7 @@ describe("bash internal URLs through the shell filesystem", () => {
 		expect(text).toContain(expected(localRoot));
 	});
 
-	it.skipIf(process.platform === "win32")("hands omp every URL as written, selectors included", async () => {
+	it.skipIf(process.platform === "win32")("hands Scient Agent every URL as written, selectors included", async () => {
 		const script = await argvScript();
 		await fs.writeFile(
 			path.join(tempDir, "scient-agent"),
@@ -133,7 +133,9 @@ describe("bash internal URLs through the shell filesystem", () => {
 				mode: 0o755,
 			},
 		);
-		const { text, isError } = await run(`PATH="$PWD:$PATH" omp read local://data.txt:1-1 --from=local://data.txt`);
+		const { text, isError } = await run(
+			`PATH="$PWD:$PATH" scient-agent read local://data.txt:1-1 --from=local://data.txt`,
+		);
 		expect(isError).toBeUndefined();
 		expect(text).toContain("read\nlocal://data.txt:1-1\n--from=local://data.txt\n");
 	});

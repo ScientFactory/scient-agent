@@ -10,7 +10,7 @@ function ext(kind: ExtensionKind, name: string, description: string): Extension 
 		displayName: name,
 		description,
 		path: `/proj/.scient-agent/${kind}s/${name}`,
-		source: { provider: "native", providerName: "OMP", level: "project" },
+		source: { provider: "native", providerName: "Scient Agent", level: "project" },
 		state: "active",
 		raw: undefined,
 	};

@@ -900,10 +900,10 @@ describe("formatUsageBreakdown", () => {
 		expect(long).toEndWith(" expires in 6h · /usage");
 	});
 
-	const spendsByLastFive = "→ an open interactive omp session spends it by its last 5 min if eligible then";
+	const spendsByLastFive = "→ an open interactive scient-agent session spends it by its last 5 min if eligible then";
 	it.each([
 		["yes", spendsByLastFive, false],
-		["unset", "→ an open interactive omp session asks before spending it", false],
+		["unset", "→ an open interactive scient-agent session asks before spending it", false],
 		["no", "→ not spent automatically", true],
 	])("says what codexResets.autoRedeemWeekly=%s does with a weekly-governed expiring reset", (mode, verdict, lost) => {
 		const text = resetText([codexResetReport("ws-team", 1, [6 * HOUR])], { "codexResets.autoRedeemWeekly": mode });
@@ -1006,7 +1006,7 @@ describe("formatUsageBreakdown", () => {
 			"claudeResets.salvageHorizonHours": 0,
 		});
 		const verdict = text.match(
-			/→ an open interactive omp session spends it by its last 5 min if eligible then {2}\(claudeResets\.autoRedeem\w+: yes\)(.*)\n/,
+			/→ an open interactive scient-agent session spends it by its last 5 min if eligible then {2}\(claudeResets\.autoRedeem\w+: yes\)(.*)\n/,
 		);
 		expect(verdict?.[1]).toBe(eligibleNow ? "" : " · not eligible now");
 		expect(text).not.toContain("will be lost");
@@ -1114,7 +1114,7 @@ describe("usage command configuration", () => {
 	});
 });
 
-describe("omp usage accounts", () => {
+describe("scient-agent usage accounts", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
 	});
@@ -1158,7 +1158,7 @@ describe("omp usage accounts", () => {
 	});
 });
 
-describe("omp usage account policy", () => {
+describe("scient-agent usage account policy", () => {
 	let tempDir: TempDir;
 
 	beforeEach(() => {
@@ -1282,7 +1282,7 @@ describe("omp usage account policy", () => {
 	});
 });
 
-describe("omp usage reset", () => {
+describe("scient-agent usage reset", () => {
 	type ResetRequest = { method: string; path: string; bearer: string | null; body?: Record<string, unknown> };
 	type ListedCredit = { id: string; expiresAt?: string; title?: string };
 	type ListedAccount = { provider: string; credentialId: number; redeemableCount: number; credits: ListedCredit[] } & {
@@ -1446,7 +1446,7 @@ describe("omp usage reset", () => {
 		expect(text).toContain(`[OpenAI Codex · openai-codex/${team}]: 2 saved, 2 usable now, expires ${soon}`);
 		expect(text).toContain(`spare@example.test [OpenAI Codex · openai-codex/${spare}]: 0 saved, 0 usable now`);
 		expect(text).toContain(`dev@example.test · Acme Corp [Anthropic · anthropic/${claude}]: 1 saved, 1 usable now`);
-		expect(text).toContain("omp usage reset <provider>/<credential id>");
+		expect(text).toContain("scient-agent usage reset <provider>/<credential id>");
 		expect(consumes()).toEqual([]);
 		expect(process.exitCode).toBe(0);
 	});
@@ -1601,7 +1601,9 @@ describe("omp usage reset", () => {
 		});
 		await run;
 		expect(consumes()).toEqual([]);
-		expect(stripVTControlCharacters(out.stderr)).toContain("another omp process spent a saved reset on this account");
+		expect(stripVTControlCharacters(out.stderr)).toContain(
+			"another Scient Agent process spent a saved reset on this account",
+		);
 		expect(process.exitCode).toBe(1);
 	});
 
@@ -1758,8 +1760,8 @@ describe("omp usage reset", () => {
 			await reset({ target: `claude/${claude}` });
 
 			const text = stripVTControlCharacters(out.stderr);
-			expect(text).toContain(`omp usage reset anthropic/${claude}:full-reset-2611`);
-			expect(text).toContain(`omp usage reset anthropic/${claude}:launch-2610-fable`);
+			expect(text).toContain(`scient-agent usage reset anthropic/${claude}:full-reset-2611`);
+			expect(text).toContain(`scient-agent usage reset anthropic/${claude}:launch-2610-fable`);
 			expect(consumes()).toEqual([]);
 			expect(process.exitCode).toBe(1);
 		});
@@ -1778,7 +1780,7 @@ describe("omp usage reset", () => {
 			await reset({ target: `claude/${claude}:launch-2610-fable` });
 
 			const text = stripVTControlCharacters(out.stderr);
-			expect(text).toContain(`omp usage reset anthropic/${claude}:full-reset-2611`);
+			expect(text).toContain(`scient-agent usage reset anthropic/${claude}:full-reset-2611`);
 			expect(consumes()).toEqual([]);
 			expect(process.exitCode).toBe(1);
 		});
@@ -1799,7 +1801,7 @@ describe("omp usage reset", () => {
 		["codex/active", "no account is active"],
 		["gemini/1", 'Unknown reset provider "gemini"'],
 		["codex/999", 'No stored account matches "codex/999"'],
-		["codex", "Choose an account with `omp usage reset <provider>/<credential id>`"],
+		["codex", "Choose an account with `scient-agent usage reset <provider>/<credential id>`"],
 	])("refuses %s without spending", async (target, message) => {
 		await reset({ target });
 		expect(stripVTControlCharacters(out.stderr)).toContain(message);
@@ -1897,7 +1899,7 @@ describe("omp usage reset", () => {
 	});
 });
 
-describe("omp usage saved-reset expiry banner", () => {
+describe("scient-agent usage saved-reset expiry banner", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
 	});
