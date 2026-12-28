@@ -8,7 +8,7 @@
  */
 import * as os from "node:os";
 import * as path from "node:path";
-import { getProjectDir, logger } from "@oh-my-pi/pi-utils";
+import { getProjectDir, isProjectTrusted, logger } from "@oh-my-pi/pi-utils";
 // scient(SA-AGENT-PLUGINS): begin - a load without the project ignores what its `.env` chose.
 import { getHostHomeDir } from "@oh-my-pi/pi-utils/dirs";
 // scient(SA-AGENT-PLUGINS): end
@@ -195,6 +195,7 @@ async function loadImpl<T>(
 	const disabledItems = new Set<T & { _source: SourceMeta; _shadowed?: boolean }>();
 	const allWarnings: string[] = [];
 	const contributingProviders: string[] = [];
+	const projectTrusted = isProjectTrusted();
 	// scient(SA-AGENT-PLUGINS): begin - a load follows the settings of the session it serves.
 	const settings = loadSettings(options);
 	// scient(SA-AGENT-PLUGINS): end
@@ -239,6 +240,7 @@ async function loadImpl<T>(
 				allWarnings.push(`[${provider.displayName}] Item missing _source metadata, skipping`);
 				continue;
 			}
+			if (!projectTrusted && itemWithSource._source.level === "project") continue;
 
 			const extensionId = capability.toExtensionId?.(itemWithSource);
 			const isDisabled =

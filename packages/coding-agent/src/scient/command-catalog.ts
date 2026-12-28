@@ -61,15 +61,19 @@ function* groupedServiceTools(
 	getDocs: () => ToolCommandPromptDocs | undefined,
 	only?: ReadonlySet<string>,
 ) {
-	if (!state?.mountedNames.size || !state.isActive("read")) return;
+	if (!state?.mountedNames.size) return;
 	let plannedDocs: ToolCommandPromptDocs | undefined;
 	for (const name of state.mountedNames) {
 		if (only && !only.has(name)) continue;
 		const tool = state.tools.get(name);
 		const key = tool && serviceKey(tool);
 		if (!tool || !key) continue;
-		plannedDocs ??= getDocs();
-		if (plannedDocs?.catalog.has(name)) yield { key, tool };
+		if (!plannedDocs) {
+			if (!state.isActive("read")) return;
+			plannedDocs = getDocs();
+			if (!plannedDocs) return;
+		}
+		if (plannedDocs.catalog.has(name)) yield { key, tool };
 	}
 }
 

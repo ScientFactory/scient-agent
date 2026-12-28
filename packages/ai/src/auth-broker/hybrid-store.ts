@@ -110,7 +110,15 @@ export class HybridAuthCredentialStore implements AuthCredentialStore, Credentia
 		this.#local.acknowledgeLocalChanges();
 	}
 
-	// scient(SA-AUTH-BROKER-UNIX): begin - limit the broker side of this split.
+	// scient(SA-AUTH-BROKER-UNIX): begin - Unlock credentials wherever this app stores them locally.
+	async unlockSealedCredentials(provider: string): Promise<void> {
+		if (this.#usesLocal(provider)) await this.#local.unlockSealedCredentials(provider);
+	}
+
+	hasSealedCredentials(provider: string): boolean {
+		return this.#usesLocal(provider) && this.#local.hasSealedCredentials(provider);
+	}
+
 	#usesLocal(provider: string): boolean {
 		return (
 			(this.#sharedProvider !== undefined && provider !== this.#sharedProvider) || this.#localProviders.has(provider)

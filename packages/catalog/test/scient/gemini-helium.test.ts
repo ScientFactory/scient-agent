@@ -63,7 +63,7 @@ describe("Gemini Helium on Google", () => {
 		expect(model.api).toBe("google-interactions");
 		expect(getSupportedEfforts(model)).toEqual(MIN_TO_XHIGH);
 		expect(model.thinking?.defaultLevel).toBe(Effort.High);
-		expect(model.input).toEqual(["text", "image"]);
+		expect(model.input).toEqual(["text", "image", "audio", "video"]);
 		expect([model.contextWindow, model.maxTokens]).toEqual([1_048_576, 65_536]);
 		expect(model.cost).toEqual(HELIUM_LIST_PRICE);
 	});
@@ -74,7 +74,7 @@ describe("Gemini Helium on Google", () => {
 		expect(model.thinking?.mode).toBe("google-level");
 		expect(getSupportedEfforts(model)).toEqual(MIN_TO_XHIGH);
 		expect(model.thinking?.defaultLevel).toBe(Effort.High);
-		expect(model.input).toEqual(["text", "image"]);
+		expect(model.input).toEqual(["text", "image", "audio", "video"]);
 		expect([model.contextWindow, model.maxTokens]).toEqual([1_048_576, 262_144]);
 		expect(model.cost).toEqual(HELIUM_LIST_PRICE);
 	});

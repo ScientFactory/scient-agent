@@ -13,6 +13,7 @@ import {
 	// scient(SA-AGENT-PLUGINS): end
 	getProjectDir,
 	isEnoent,
+	isProjectTrusted,
 	logger,
 	normalizePathForComparison,
 	parseFrontmatter,
@@ -1132,6 +1133,7 @@ export async function isForeignUserConfigRoot(root: string, configDirName: strin
  * uninstall, list, upgrade, discovery, and doctor. Deterministic for a given `cwd`.
  */
 export async function resolveActiveProjectRegistryPath(cwd: string): Promise<string | null> {
+	if (!isProjectTrusted()) return null;
 	return resolveProjectRegistryPath(cwd, getProjectDiscoveryCeilings());
 }
 
@@ -1383,7 +1385,7 @@ async function readPluginRoots(
 ): Promise<PluginRootsResult> {
 	// scient(SA-DISCOVERY): end
 	// scient(SA-AGENT-PLUGINS): begin - a load without the project reads only the user's registries.
-	if (ctx?.withoutProject) cwd = undefined;
+	if (ctx?.withoutProject || !isProjectTrusted()) cwd = undefined;
 	// scient(SA-AGENT-PLUGINS): end
 	// scient(SA-AGENT-PLUGINS): begin - a load without the project reads only the user's registries.
 	const { ompRegistryPath, resolvedProjectPath, files } = await resolvePluginRegistryFiles(
