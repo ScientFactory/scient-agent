@@ -6958,6 +6958,13 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 				const generation = customToolGenerations.get(scopeKey);
 				if (generation) toolSession.customToolPaths = generation.paths;
 			};
+			// scient(SA-AGENT-PLUGINS): begin - refresh hook handlers with their extension modules.
+			const refreshPluginHooks = async (cwdNow: string, roots: EffectiveExtensionRoots) => {
+				pluginHooks = await reloadSessionPluginHooks(pluginHooks, pluginHookOptions(cwdNow, roots));
+				toolSession.pluginHooks = pluginHooks ?? null;
+				if (extensionRunner.portableHooks !== pluginHooks) extensionRunner.setPortableHooks(pluginHooks);
+			};
+			// scient(SA-AGENT-PLUGINS): end
 			extensionRunner.setExtensionReloader(
 				async () => {
 					const cwdNow = sessionManager.getCwd();
@@ -6966,6 +6973,9 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 					// Drops cached real paths too: a symlinked extension may point somewhere new.
 					clearPluginRootsAndCaches();
 					resetCapabilities();
+					// scient(SA-AGENT-PLUGINS): begin - pick up edits to hooks.json on /reload.
+					await refreshPluginHooks(cwdNow, roots);
+					// scient(SA-AGENT-PLUGINS): end
 					const reloadPaths =
 						pinnedReloadPaths ??
 						(await discoverSessionExtensionPaths({ ...options, extensionRoots: () => roots }, cwdNow, settings));
@@ -7113,9 +7123,7 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 					}
 				}
 				// scient(SA-AGENT-PLUGINS): begin - plugin hooks follow the session's project and the `extensions` setting, as extensions do.
-				pluginHooks = await reloadSessionPluginHooks(pluginHooks, pluginHookOptions(cwdNow, roots));
-				toolSession.pluginHooks = pluginHooks ?? null;
-				if (extensionRunner.portableHooks !== pluginHooks) extensionRunner.setPortableHooks(pluginHooks);
+				await refreshPluginHooks(cwdNow, roots);
 				// scient(SA-AGENT-PLUGINS): end
 				if (!restrictToolNames && !customToolGenerations.has(scopeKey)) {
 					const generation = await loadCustomToolGeneration(cwdNow, scopeKey, roots);

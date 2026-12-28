@@ -1385,7 +1385,7 @@ async function readPluginRoots(
 ): Promise<PluginRootsResult> {
 	// scient(SA-DISCOVERY): end
 	// scient(SA-AGENT-PLUGINS): begin - a load without the project reads only the user's registries.
-	if (ctx?.withoutProject) cwd = undefined;
+	if (ctx?.withoutProject || !isProjectTrusted()) cwd = undefined;
 	// scient(SA-AGENT-PLUGINS): end
 	// scient(SA-AGENT-PLUGINS): begin - a load without the project reads only the user's registries.
 	const { ompRegistryPath, resolvedProjectPath, files } = await resolvePluginRegistryFiles(
